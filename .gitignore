@@ -4,3 +4,7 @@
 .DS_Store
 
 /.worktrees/
+
+# Session handoffs belong in docs/handoff/, never at the repository root
+/handoff_*.md
+/.session-progress.md

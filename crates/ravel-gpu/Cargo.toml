@@ -10,12 +10,10 @@ repository.workspace = true
 [dependencies]
 ravel-core = { workspace = true }
 thiserror = { workspace = true }
-anyhow = { workspace = true }
 wgpu = { workspace = true }
 naga = { workspace = true }
 bytemuck = { workspace = true }
 pollster = { workspace = true }
-log = { workspace = true }
 tracing = { workspace = true }
 sha2 = { workspace = true }
 notify = { workspace = true, optional = true }
@@ -51,6 +49,9 @@ objc2-metal = { version = "0.3.2", default-features = false, features = [
   "MTLTexture",
   "MTLTypes",
 ] }
+
+[dev-dependencies]
+anyhow = { workspace = true }
 
 [features]
 # Shader hot-reload (file watching). Enabled by default for development builds;

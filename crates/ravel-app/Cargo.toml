@@ -25,7 +25,9 @@ rust-embed = { workspace = true }
 ravel-audio = { workspace = true, features = ["playback"] }
 ravel-core = { workspace = true }
 ravel-dock = { workspace = true }
-ravel-gpu = { workspace = true }
+# Shader hot-reload is a development convenience of the GUI; the headless
+# `ravel-cli` leaves it (and its file watcher) out.
+ravel-gpu = { workspace = true, features = ["hot-reload"] }
 ravel-i18n = { workspace = true }
 ravel-media = { workspace = true }
 ravel-nodes = { workspace = true }
@@ -47,18 +49,9 @@ futures = { workspace = true }
 # directory — see the module docs.
 notify = { workspace = true }
 image = { workspace = true }
-rayon = { workspace = true }
 sha2 = { workspace = true }
 smallvec = { workspace = true }
 tracing = { workspace = true }
-
-# Naming wgpu here is the device-sharing contract, not a leak: `ZC-8` adopts the
-# window renderer's `wgpu::Device` so the evaluation pipeline and the UI run on
-# one device (REQ-GPU-001). `.agents/rules/rust.md` allows exactly `ravel-gpu`
-# and `ravel-app` to name `interop::context_from_wgpu`, and that entry point
-# takes wgpu objects by definition — the host is the one that owns them.
-# Used only on the wgpu-backed platforms; macOS keeps its Metal path.
-wgpu = { workspace = true }
 
 # **Windows only: use GPUI's wgpu renderer instead of its default D3D11 one.**
 #
@@ -73,6 +66,15 @@ wgpu = { workspace = true }
 # It is landed on its own so the rendering change can be judged on a real
 # machine before any zero-copy wiring rides on it; the sharing itself is a
 # later commit.
+# Naming wgpu here is the device-sharing contract, not a leak: `ZC-8` adopts the
+# window renderer's `wgpu::Device` so the evaluation pipeline and the UI run on
+# one device (REQ-GPU-001). `.agents/rules/rust.md` allows exactly `ravel-gpu`
+# and `ravel-app` to name `interop::context_from_wgpu`, and that entry point
+# takes wgpu objects by definition — the host is the one that owns them.
+# Used only on the wgpu-backed platforms; macOS keeps its Metal path.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))'.dependencies]
+wgpu = { workspace = true }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 gpui_platform = { workspace = true, features = ["wgpu"] }
 # **And the surface API that renderer unlocks.** On Windows the fork gates

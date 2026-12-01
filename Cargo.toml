@@ -25,7 +25,7 @@ repository = "https://github.com/NaruseNia/ravel"
 
 [workspace.dependencies]
 ravel-core = { path = "crates/ravel-core" }
-ravel-gpu = { path = "crates/ravel-gpu" }
+ravel-gpu = { path = "crates/ravel-gpu", default-features = false }
 ravel-media = { path = "crates/ravel-media" }
 ravel-i18n = { path = "crates/ravel-i18n" }
 ravel-ui = { path = "crates/ravel-ui" }

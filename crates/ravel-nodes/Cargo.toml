@@ -22,8 +22,6 @@ base64 = { workspace = true }
 percent-encoding = { workspace = true }
 gltf = { workspace = true }
 tobj = { workspace = true }
-pollster = { workspace = true }
-log = { workspace = true }
 tracing = { workspace = true }
 zeno = { workspace = true }
 

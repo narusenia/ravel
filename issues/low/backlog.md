@@ -633,3 +633,42 @@ Detail / Primitive / Point / Instance のどれかに書く値）の分だけ矩
 
 影響は表示のずれだけで、選択もドラッグも動く（当たり判定が内容より少し
 小さいだけ）。`BBOX-2` の独立レビューで範囲を切り出した残余。
+
+---
+
+## 2026-12 監査の追加項目
+
+**LOW-CORE-09 | perf | `Evaluator::eval_node` が全訪問ノードで小 `Vec` 確保と `ResolvedParams` 線形走査を行う**
+`crates/ravel-core/src/eval.rs:860-878, 3200, 3324-3326, 4178-4200`
+キャッシュヒット時を含むすべての訪問ノードで `input_values: Vec<Option<Arc<dyn NodeData>>>` と `overlays: Vec<(String, ResolvedValue)>` を確保し、`ResolvedParams::get`/`set` が `Vec<(String, ResolvedValue)>` を毎回線形走査する。
+→ `SmallVec` 化またはスクラッチバッファ再利用にし、パラメータ検索を小配列/インデックス化する。
+
+**LOW-CORE-10 | perf | `to_output_space` が 4K 書き出しごとに 132 MB 確保と単一スレッド色変換を行う**
+`crates/ravel-core/src/media/encode.rs:213-231`
+非 EXR 書き出し（PNG / MP4 / MOV）の毎フレームで `width * height * 4 * 4` バイト（4K で 132 MB）を確保し、シングルスレッドのスカラループで CPU 色変換している（GPU 側には既に `crates/ravel-nodes/src/display.rs` の変換パイプラインがある）。
+→ GPU リードバック前にディスプレイ変換を通すか、最低限 `rayon` 並列化 + バッファ再利用にする（`HIGH-44` と連動）。
+
+**LOW-UI-06 | perf | `OutlinerGpuiPanel::render` が全行クローン＆非仮想化で要素ツリーを構築する**
+`crates/ravel-app/src/panels/outliner.rs:1301-1304`
+Timeline と異なり、`OutlinerGpuiPanel::render` は毎回 `self.rows` を丸ごとクローンし、スクロール領域外の行も含めて全行分の GPUI 要素を生成している。
+→ `Arc` 共有と可視範囲のみの仮想化（または `uniform_list`）にする。
+
+**LOW-APP-34 | debt | 3 パネルに `Rc<Cell<...>>` の prepaint 捕捉セルが 10 個重複し、`ravel-ui` のクレート doc も古い**
+`crates/ravel-app/src/panels/{timeline.rs, node_editor.rs, viewer.rs}`, `crates/ravel-ui/src/lib.rs:14`
+`timeline.rs`（5 個）・`node_editor.rs`（3 個）・`viewer.rs`（2 個）で prepaint ジオメトリをイベントハンドラへ渡す `Rc<Cell<...>>` パターンが重複している。また `ravel-ui/src/lib.rs:14` が今も「built on `gpui_component`'s dock/sheet」と旧構成を記述している。
+→ 共通ヘルパーへ集約し、クレート doc を `ravel-dock` / `ravel-widgets` 構成へ更新する。
+
+**LOW-APP-35 | ui | Timeline のレイヤー名フォントサイズ（14px）が Outliner / MediaBin（12px）と食い違い、パネル各所が `text_xs()` を直書きしている**
+`crates/ravel-app/src/panels/{timeline.rs:5046, outliner.rs:886, media_bin.rs:605, properties.rs}`
+同じ 24px 行高なのに Timeline のレイヤー名だけ `.text_sm()`（14px）、Outliner / MediaBin は `.text_xs()`（12px）。また各パネルが `cx.tokens().text.font_size_compact` ではなく `.text_xs()` を直書きしている。
+→ 24px 行のフォントサイズを `font_size_compact` トークンへ統一する。
+
+**LOW-BLD-01 | deps | `tracing` 標準化後も `ravel-gpu`（11 箇所）と `ravel-nodes`（2 箇所）が `log` クレートを直接呼んでいる**
+`crates/ravel-gpu/src/{device,buffer_pool,staging,texture_pool,transfer}.rs`, `crates/ravel-nodes/src/rasterize/mod.rs:1264, 1703`
+ワークスペース標準は `tracing` だが、計 13 箇所だけ `log::*` が残っているため直接依存が残っている。
+→ 13 箇所を `tracing::*` へ置換し、`ravel-gpu` / `ravel-nodes` から `log` 直接依存を外す。
+
+**LOW-BLD-02 | deps | `ravel-app` が macOS でも無条件に `wgpu` へ直接依存している**
+`crates/ravel-app/Cargo.toml:60`, `crates/ravel-app/src/workspace.rs:1327`
+macOS では GPUI が Metal ネイティブのため wgpu ホストデバイスを採用しないにもかかわらず、`ravel-app` の `wgpu` 依存が `cfg(not(target_os = "macos"))` でゲートされていない。
+→ 非 macOS ターゲット依存へ移す（または実際に不要か精査して整理する）。

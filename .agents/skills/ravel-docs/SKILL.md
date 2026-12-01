@@ -22,7 +22,7 @@ Ravel の文書は役割で分かれており、**同じ問いに複数の文書
 設計意図 docs/specifications/    どう振る舞うべきか（ui/ はビュー別）
 実装状況 docs/ui-impl-status.md  今どこまで動くか
 要件     docs/requirements/      REQ-<領域>-<番号>
-計画     docs/implementation/    backlog=何があるか / roadmap=どの順で / *-plan.md=設計
+計画     docs/implementation/    roadmap=マイルストーン / M*/README.md=単位の状態 / 計画書=設計 / backlog=予定外
 課題     issues/                 何が壊れているか（着手順は持たない）
 ```
 
@@ -37,7 +37,7 @@ Ravel の文書は役割で分かれており、**同じ問いに複数の文書
 
 ```bash
 scripts/docs.sh <keyword>     # 役割別にグループ化して検索
-scripts/docs.sh id PTR-3      # 実装単位（backlog / 計画書 / roadmap）
+scripts/docs.sh id PTR-3      # 実装単位（M*/README.md の表 / 計画書）
 scripts/docs.sh id MED-CORE-09 # issue（個票 / 引受先）
 scripts/docs.sh panel viewer  # 仕様 + 実装状況 + 未実装 + 関連計画 + issue
 scripts/docs.sh check         # リンク切れ / 索引漏れ / issue 件数の一致
@@ -54,7 +54,7 @@ scripts/docs.sh map           # 役割の地図
 | 「今どう動く？」 | `docs/ui-impl-status.md` → 実装コード |
 | 「どう動くべき？」 | `docs/specifications/ui/<view>.md` |
 | 「なぜこの順番？」 | `docs/implementation/roadmap.md` |
-| 「この単位は何をする？」 | 該当 `*-plan.md`（backlog は要約しか持たない） |
+| 「この単位は何をする？」 | 該当計画書（M*/README.md の表は要約しか持たない） |
 | 「これは既知の不具合？」 | `issues/`（深刻度別）→ 個票の引受先 |
 | 「追加するには何を触る？」 | `docs/dev/add-*.md` |
 | 「やってはいけないことは？」 | `.agents/rules/`（`paths` が一致するもの） |
@@ -73,15 +73,15 @@ scripts/docs.sh map           # 役割の地図
 
 1. `docs/dev/doc-checklist.md` の対応表で、触った範囲に該当する行を処理する
 2. `scripts/docs.sh check` を通す（リンク切れ・索引漏れ・issue 件数）
-3. `backlog.md` / `roadmap.md` / `implementation/README.md` の三者は同時に直す
+3. 単位の状態は該当マイルストーンの `README.md` の表だけを直す（`docs/implementation/M*/README.md`）
 4. 未実装を実装済みとして書かない
 
 ## 注意
 
-- `scripts/docs.sh check` の「backlog / roadmap にファイル名で出てこない
-  計画書」は**情報**。単位 ID で参照されている計画は正常
+- `scripts/docs.sh check` の「roadmap / M*/README.md にファイル名で出てこない
+  計画書」は**情報**。マイルストーンの README の「計画」に載せていない計画書を示す
 - issue 件数の照合は解決済みを含む見出し数なので、`（N件解決）` の表記まで
   含めて突き合わせる
 - 新しい文書を足したら索引（`docs/README.md`、`docs/dev/README.md`、
-  `docs/implementation/README.md`、`docs/specifications/ui-spec.md`）の
+  `docs/implementation/roadmap.md`、`M*/README.md`、`docs/specifications/ui-spec.md`）の
   いずれかに載せる。載っていないと `check` が ORPHAN として落とす

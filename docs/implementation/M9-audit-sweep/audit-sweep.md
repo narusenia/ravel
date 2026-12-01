@@ -1,11 +1,7 @@
 # 監査票の一掃計画（issues/ 未解決 110 件）
 
-> **Status**: Draft — 2026-12-01。承認後に backlog / roadmap へ登録する（未登録）
->
-> **移転先**: 波 0 の `SWEEP-0-01` が docs を再編した時点で、この文書は
-> `docs/implementation/M9-audit-sweep/` へ移る。単位表と状態は
-> `M9-audit-sweep/README.md`、本文は `M9-audit-sweep/audit-sweep.md`
-> （接尾辞 `-plan` を落とす）。単位 ID（`SWEEP-*`）は移転後も変えない。
+> 状態と単位表は [`README.md`](README.md)。単位 ID（`SWEEP-*`）は変えない。
+> docs の構成は [ADR-0001](../../adr/0001-docs-structure.md)。
 
 ## 背景
 

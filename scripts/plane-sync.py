@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mirror the backlog units and issues/ into Plane (one way: repo -> Plane).
+"""Mirror the milestone-table units and issues/ into Plane (one way: repo -> Plane).
 
 The repository stays canonical. This script only computes *what* to push; the
 `plane-sync` skill performs the Plane MCP calls and acknowledges each one.
@@ -127,30 +127,28 @@ def md2html(md):
 
 
 def units():
-    section, in_all = None, False
-    for l in open(f"{REPO}/docs/implementation/backlog.md", encoding="utf-8").read().split("\n"):
-        if l.startswith("## "):
-            in_all = l.strip() == "## 全単位"
-            continue
-        if not in_all:
-            continue
-        if l.startswith("### "):
-            # A plan moving to done/ must not move its units to a new module.
-            section = l[4:].replace("`", "").replace("done/", "").strip()
-            continue
-        m = re.match(r"^\| ([A-Z0-9]+-[0-9]+[a-z]?) \| ([^|]*)\| ([^|]*)\| ([^|]*)\|", l)
-        if not m:
-            continue
-        uid, st, name, dep = (x.strip() for x in m.groups())
-        mark = next((k for k in UNIT_STATE if k in st), None)
-        if not mark:  # "→" (moved) and "—" rows are not units of their own
-            continue
-        yield dict(
-            external_id=uid, name=f"{uid} {plain(name)}", state=UNIT_STATE[mark],
-            labels=["unit"] + (["判断待ち"] if mark == "❓" else []), priority="none", module=section,
-            description_html=f"<p><strong>状態</strong>: {mark}</p><p><strong>依存</strong>: {inline(dep) or '—'}</p>"
-                             f"<p><strong>節</strong>: {inline(section)}</p>"
-                             f'<p>正本: <a href="{GH}docs/implementation/backlog.md">docs/implementation/backlog.md</a>（設計は各計画書）</p>')
+    """Rows of every docs/implementation/M*/README.md table (ID | 単位 | REQ | 依存 | 状態 | PR)."""
+    for path in sorted(glob.glob(f"{REPO}/docs/implementation/M*/README.md")):
+        rel = os.path.relpath(path, REPO)
+        section = None
+        for l in open(path, encoding="utf-8").read().split("\n"):
+            if l.startswith("## "):
+                # A plan moving or finishing must not move its units to a new module.
+                section = l[3:].replace("`", "").replace("done/", "").strip()
+                continue
+            m = re.match(r"^\| ([A-Z0-9]+-[0-9]+(?:-[0-9]+)?[a-z]?) \| ((?:[^|\\]|\\.)*)\| ([^|]*)\| ([^|]*)\| ([^|]*)\| ([^|]*)\|", l)
+            if not m or section is None:
+                continue
+            uid, name, _req, dep, st, _pr = (x.strip() for x in m.groups())
+            mark = next((k for k in UNIT_STATE if k in st), None)
+            if not mark:
+                continue
+            yield dict(
+                external_id=uid, name=f"{uid} {plain(name)}", state=UNIT_STATE[mark],
+                labels=["unit"] + (["判断待ち"] if mark == "❓" else []), priority="none", module=section,
+                description_html=f"<p><strong>状態</strong>: {mark}</p><p><strong>依存</strong>: {inline(dep) or '—'}</p>"
+                                 f"<p><strong>節</strong>: {inline(section)}</p>"
+                                 f'<p>正本: <a href="{GH}{rel}">{rel}</a>（設計は各計画書）</p>')
 
 
 ITEM = re.compile(r"^(?:#{2,4} |\*\*)([A-Z]+(?:-[A-Z]+)?-\d+) \| (\w+(?: / \w+)*) \| (.*?)(?:\*\*)?$")

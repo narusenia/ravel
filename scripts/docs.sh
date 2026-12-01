@@ -85,17 +85,60 @@ cmd_id() {
         dim "個票が正。着手順は docs/implementation/roadmap.md、引受先は個票に記載。"
         ;;
     *)
-        echo "backlog:"
-        search "\| *$id *\|" docs/implementation/backlog.md | head -5
+        echo "マイルストーン表 (docs/implementation/M*/README.md):"
+        python3 - "$id" <<'PY'
+import glob, re, sys
+unit = sys.argv[1]
+rows = {}  # ID -> (file, cells); columns: ID | 単位 | REQ | 依存 | 状態 | PR
+for f in sorted(glob.glob('docs/implementation/M*/README.md')):
+    for line in open(f, encoding='utf-8'):
+        cells = [c.strip() for c in re.split(r'(?<!\\)\|', line)[1:-1]]
+        if len(cells) == 6 and cells[0] not in ('ID', '') and not set(cells[0]) <= set('-'):
+            rows[cells[0]] = (f, cells)
+if unit not in rows:
+    print('  (表に無い)')
+    sys.exit(0)
+f, c = rows[unit]
+print(f'  {f}')
+print(f'  {c[0]}  状態 {c[4]}  PR {c[5]}  REQ {c[2]}')
+print(f'  単位: {c[1]}')
+print(f'  依存: {c[3]}')
+
+def expand(dep):
+    toks, prev = [], ''
+    for m in re.finditer(r'波 (\d)|([A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)(?:〜(?:[A-Za-z0-9]+-)*(\w+))?|〜(\d+)', dep):
+        if m.group(1):
+            toks += sorted(k for k in rows if k.startswith(f'SWEEP-{m.group(1)}-'))
+        elif m.group(2):
+            toks.append(m.group(2))
+            if m.group(3):
+                head, _, tail = m.group(2).rpartition('-')
+                if tail.isdigit() and m.group(3).isdigit():
+                    toks += [f'{head}-{n}' for n in range(int(tail) + 1, int(m.group(3)) + 1)]
+    return list(dict.fromkeys(toks))
+
+deps = [t for t in expand(c[3]) if not t.startswith('REQ-')]
+waiting = []
+for d in deps:
+    st = rows[d][1][4] if d in rows else '?'
+    print(f'    {d}: {st}')
+    if st not in ('✅', '❌'):
+        waiting.append(d)
+if c[4] == '✅':
+    print('  判定: マージ済み')
+elif not deps and c[3] not in ('—', ''):
+    print('  判定: 依存欄が自由記述で ID を含まない。手で確認する')
+elif waiting:
+    print(f'  判定: 依存待ち（未了 {len(waiting)} 件: {", ".join(waiting[:8])}）')
+else:
+    print('  判定: 依存はすべて解決済み。着手できる')
+PY
         echo
         echo "計画書:"
-        search "$id" docs/implementation --glob '*-plan.md' 2>/dev/null | head -15 ||
-            grep -rn "$id" docs/implementation/*-plan.md 2>/dev/null | head -15
+        grep -rn --include='*.md' "$id" docs/implementation 2>/dev/null |
+            grep -v -e '/M[0-9]-[a-z-]*/README.md:' -e 'implementation/roadmap.md:' -e 'implementation/backlog.md:' | head -15
         echo
-        echo "roadmap:"
-        search "$id" docs/implementation/roadmap.md | head -8
-        echo
-        dim "単位の内容と完了条件は計画書が正。状態は backlog、順序は roadmap。"
+        dim "単位の内容と完了条件は計画書が正。状態と依存は M*/README.md の表だけ。順序は roadmap.md と ADR-0001。"
         ;;
     esac
 }
@@ -165,8 +208,8 @@ PY
         local name
         name=$(basename "$doc")
         # Indexes that are allowed to introduce a document.
-        if ! grep -rq "$name" docs/README.md docs/dev/README.md docs/implementation/README.md \
-            docs/specifications/ui-spec.md AGENTS.md 2>/dev/null; then
+        if ! grep -rq "$name" docs/README.md docs/dev/README.md docs/implementation/roadmap.md \
+            docs/implementation/M*/README.md docs/specifications/ui-spec.md AGENTS.md 2>/dev/null; then
             echo "  ORPHAN $doc"
             orphans=$((orphans + 1))
         fi
@@ -177,15 +220,15 @@ PY
     echo "  $orphans orphaned"
     [ "$orphans" -gt 0 ] && failures=$((failures + 1))
 
-    # Informational only: backlog and roadmap usually cite plans by unit ID
-    # (ALIGN-1, BLUR-3, …) rather than by filename, so a hit here is a hint to
-    # check by hand, not a failure.
-    bold "── backlog / roadmap にファイル名で出てこない計画書（要確認）"
+    # Informational only: a plan is listed under its milestone README's
+    # 計画 heading by filename; a hit here is a hint to check by hand.
+    bold "── roadmap / M*/README.md にファイル名で出てこない計画書（要確認）"
     local unlisted=0
-    for plan in docs/implementation/*-plan.md; do
+    for plan in docs/implementation/*-plan.md docs/implementation/M*/*.md; do
         local name
         name=$(basename "$plan")
-        if ! grep -q "$name" docs/implementation/backlog.md docs/implementation/roadmap.md 2>/dev/null; then
+        [ "$name" = "README.md" ] && continue
+        if ! grep -q "$name" docs/implementation/roadmap.md docs/implementation/M*/README.md 2>/dev/null; then
             echo "  CHECK $name"
             unlisted=$((unlisted + 1))
         fi
@@ -264,7 +307,7 @@ cmd_map() {
   設計意図 docs/specifications/  どう振る舞うべきか（ui/ はビュー別）
   実装状況 docs/ui-impl-status.md 今どこまで動くか
   要件     docs/requirements/    REQ-<領域>-<番号>
-  計画     docs/implementation/  backlog=何があるか / roadmap=どの順で / *-plan.md=設計
+  計画     docs/implementation/  roadmap=マイルストーン / M*/README.md=単位の状態 / 計画書=設計 / backlog=予定外
   課題     issues/               何が壊れているか（着手順は持たない）
 
   食い違ったときは実装が正。文書の更新義務は docs/dev/doc-checklist.md。

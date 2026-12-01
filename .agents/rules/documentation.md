@@ -19,6 +19,11 @@ paths:
 - A new requirement is not discoverable until it is listed in
   `docs/requirements/overview.md`. Add the row in the same change that adds the
   `## REQ-*` section; `mise run docs:check` fails otherwise.
+- A unit's state and dependencies live in exactly one place: the table in its
+  milestone's `docs/implementation/M*/README.md`. Do not copy the state into
+  the plan, `roadmap.md`, or `backlog.md` — a second copy goes stale and costs
+  every parallel pull request a merge conflict. A unit's own pull request does
+  not edit the table or `issues/`; the caller records the merge afterwards.
 - Keep `AGENTS.md` concise and durable. Put task-specific plans in
   `docs/implementation/`.
 - When a change alters a public API, a registration path (node processors,

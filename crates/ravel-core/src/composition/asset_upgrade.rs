@@ -10,7 +10,7 @@
 //! [`AudioSource`](super::AudioSource), and the `media` node parameter an
 //! exposed declaration is bound to. Deleting an asset freed the name, so the
 //! next import of a file with that stem quietly adopted every reference the
-//! deletion left behind (`docs/implementation/done/asset-identity-plan.md`).
+//! deletion left behind (`docs/implementation/M2-format/asset-identity.md`).
 //!
 //! Deserialization has already done the first half: [`AssetId`]'s deserializer
 //! accepts a pre-v9 key and mints an id for it, recording the pairing in

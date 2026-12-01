@@ -7,7 +7,7 @@
 `field.expression` ノードの式入力。要件は `REQ-CORE-014`（式言語）、
 `REQ-CORE-015`（フィールド式）、`REQ-UI-002`。
 
-前段は `done/expression-language-plan.md`（`EXPR-4`）。あちらは「式を書ける」
+前段は `M3-responsiveness/expression-language.md`（`EXPR-4`）。あちらは「式を書ける」
 までで、書く体験（補完・色分け・エラー位置の表示）は **非対象のまま残った**。
 本計画はそこを埋める。
 

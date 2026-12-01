@@ -5,8 +5,8 @@
 
 対象: Ravel が立つ GPUI 実装と、UI コンポーネント層の土台。
 関連要件: REQ-UI-002/003/013（UI の作り込み）、REQ-GPU-001（device 共有）。
-関連: `done/zero-copy-viewer-plan.md`、`done/gpu-device-loss-recovery-plan.md`、
-`done/free-pane-docking-plan.md`。
+関連: `M3-responsiveness/zero-copy-viewer.md`、`M8-platform/gpu-device-loss-recovery.md`、
+`M3-responsiveness/free-pane-docking.md`。
 
 ## 問題
 
@@ -353,7 +353,7 @@ GPUI の型の世界は動かないので、共存の問題そのものが起き
 ### `ravel-dock` を捨てるかは移行後に決める
 
 `ravel-dock` は 2,190 行で、`gpui_component::dock` の配線を置き換えるために
-書いた（`done/free-pane-docking-plan.md`）。`gpui-base` にも `dock` がある。
+書いた（`M3-responsiveness/free-pane-docking.md`）。`gpui-base` にも `dock` がある。
 **移行と同時に判断しない** — 2 つの大きな変更を 1 つにすると、
 どちらが壊したのか分からなくなる。`KIT-4` で独立に測る。
 

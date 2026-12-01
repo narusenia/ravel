@@ -56,7 +56,7 @@
 
 ## Viewer のプレビュー解像度
 
-計画: [`done/viewer-preview-resolution-plan.md`](../done/viewer-preview-resolution-plan.md)
+計画: [`M5-ux/viewer-preview-resolution.md`](viewer-preview-resolution.md)
 （**完了** — 2026-08-24）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
@@ -95,8 +95,8 @@ format version もマイグレーションも増えていない（`Layer.audio` 
 | TOOLX-4 | polygon / star のドラッグ描画（PR #491） | — | — | ✅ | — |
 | TOOLX-5 | ロケールと文書（ツールのラベルは TOOLX-1 / TOOLX-4 で入れたので、この単位は仕様書 / 要件 / 実装状況の散文だけ） | — | TOOLX-1〜4 ✅ | ✅ | — |
 
-**この計画は閉じた**（`done/`）。TOOLX-1 は `MED-APP-15` を引き受ける単位で、
-`done/pointer-feedback-plan.md` が見送った Hand / Zoom のカーソルもここで入った。
+**この計画は閉じた**。TOOLX-1 は `MED-APP-15` を引き受ける単位で、
+`M1-correctness/pointer-feedback.md` が見送った Hand / Zoom のカーソルもここで入った。
 REQ-UI-011 が v2 に送った 3 項目（ピクセル精度のヒットテスト、殻変換が非恒等な
 レイヤーでの編集、パスアニメーション）は**引受先を持たないまま**である。
 
@@ -115,11 +115,11 @@ REQ-UI-011 が v2 に送った 3 項目（ピクセル精度のヒットテス�
 | OVL-6 | ロケール / 文書（#441） | — | OVL-1〜5, OVL-7〜9 | ✅ | — |
 
 OVL-2 は `EvalRequest` を触る 3 つ目の計画。独自経路は作らず
-`done/attribute-spreadsheet-plan.md` 単位 1 の multi-target 化に乗る。
+`M5-ux/attribute-spreadsheet.md` 単位 1 の multi-target 化に乗る。
 
 OVL-7 は選択 bbox の 8 ハンドルを**初めて機能させる**単位（現状は描画だけで
 スケール・回転のジェスチャーが存在しない）。`VEC-5` には依存しない — 殻は
-最初から `[AnimationChannel; 2]`。`done/pointer-feedback-plan.md` が保留した
+最初から `[AnimationChannel; 2]`。`M1-correctness/pointer-feedback.md` が保留した
 `Resize*` / 回転カーソルもこの単位で入る。
 
 ## Properties の複合パラメータエディタ
@@ -217,7 +217,7 @@ Timeline の `crates/ravel-widgets/src/curve_editor.rs` とは座標変換と
 **リリース前は `NGR-1`〜`NGR-3` だけ**、`NGR-4` 以降はリリース後
 （`roadmap.md` のフェーズ UX）。
 
-## インスタンスをピースとして配り分ける（`done/instance-pieces-plan.md`）
+## インスタンスをピースとして配り分ける（`M5-ux/instance-pieces.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -238,7 +238,7 @@ Timeline の `crates/ravel-widgets/src/curve_editor.rs` とは座標変換と
 掛けられない（`MOD-*` が読む属性）。既定は今の挙動なので既存プロジェクトは
 1 つも動かない。
 
-## bbox が測るものを 1 箇所にする（`done/geometry-drawn-bounds-plan.md`）**完了**
+## bbox が測るものを 1 箇所にする（`M5-ux/geometry-drawn-bounds.md`）**完了**
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -294,7 +294,7 @@ Timeline の `crates/ravel-widgets/src/curve_editor.rs` とは座標変換と
 #346 で解消し、`WRG-4` の分岐（spare parameter が既存の露出モデルに乗るか）は
 **案 A（2 段）で決着**した（2026-08-09）。着手条件は残っていない。
 
-## 式エディタの補完とハイライト（`done/expression-editor-assist-plan.md`）
+## 式エディタの補完とハイライト（`M5-ux/expression-editor-assist.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -335,3 +335,29 @@ SHEET-1 と SIM-3 と OVL-2 は同じ型（`EvalRequest` / `EvalUpdate`）を触
 ので、OVL-2 と SIM-3 は新しい形に**相乗りするだけ**になり、同じ概念が 3 回
 実装される事態は消えた。`results` は `nodes` と同じ長さ・同じ順序で埋まり、
 失敗したターゲットも `Err` としてスロットを保つ（位置引きが成り立つ）。
+
+## 完了した計画
+
+単位表を持たない完了計画。
+
+| 計画 | 題名 | 状態 | PR |
+|---|---|---|---|
+| [`viewer-comp-coordinate-scale.md`](viewer-comp-coordinate-scale.md) | Viewer コンプ座標スケール修正計画 | ✅ | #129 |
+| [`tool-system.md`](tool-system.md) | ツールシステム実装計画（REQ-UI-011） | ✅ | #138〜#151 |
+| [`outliner-comp-management.md`](outliner-comp-management.md) | Outliner + コンポジション管理実装計画（REQ-UI-013） | ✅ | — |
+| [`curve-editor.md`](curve-editor.md) | カーブエディタ実装計画（REQ-UI-012） | ✅ | #146 |
+| [`ui-spec-restructure.md`](ui-spec-restructure.md) | UI 仕様書の分割と現状合わせ 実装計画 | ✅ | #213 |
+
+単位は上の表にある。計画書:
+
+- [`attribute-spreadsheet.md`](attribute-spreadsheet.md)
+- [`expression-editor-assist.md`](expression-editor-assist.md)
+- [`geometry-drawn-bounds.md`](geometry-drawn-bounds.md)
+- [`instance-pieces.md`](instance-pieces.md)
+- [`node-transform-section.md`](node-transform-section.md)
+- [`viewer-overlay-manipulator.md`](viewer-overlay-manipulator.md)
+- [`viewer-preview-resolution.md`](viewer-preview-resolution.md)
+- [`viewer-snap-guides.md`](viewer-snap-guides.md)
+- [`viewer-tool-extensions.md`](viewer-tool-extensions.md)
+- [`ui-component-layer.md`](ui-component-layer.md)
+- [`scene-info-nodes.md`](scene-info-nodes.md)

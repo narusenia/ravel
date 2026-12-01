@@ -195,6 +195,6 @@ C3 の他の単位とは独立しているので、いつ着手してもよい�
 
 - `responsiveness-stage3-plan.md`（`RESP3-7` の完了条件）
 - `roadmap.md` フェーズ C3
-- `done/free-pane-docking-plan.md`（`DOCK-*` — レイアウトツリーとタブの由来）
+- `M3-responsiveness/free-pane-docking.md`（`DOCK-*` — レイアウトツリーとタブの由来）
 - `issues/medium/ui-rendering.md` `MED-UI-02`
 - `docs/dev/perf-baseline.md`（sync 回数の測り方）

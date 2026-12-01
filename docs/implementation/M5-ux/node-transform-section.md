@@ -122,7 +122,7 @@ processor.map(|inner| transform_section::wrap(node, inner))
 `ResolvedParams` から `Geometry` を返す関数に切り出し、**ノードも
 セクションも同じ関数を呼ぶ**。`ops::stroke_reach` を
 `rasterize` と `drawn_bounds` で共有したのと同じ形
-（`done/geometry-drawn-bounds-plan.md` の `BBOX-2`）。
+（`M5-ux/geometry-drawn-bounds.md` の `BBOX-2`）。
 
 - 恒等のときは**入力をそのまま返す**（既存の処理が既に恒等を短絡している）
 - 切り出し先は `ravel-nodes`（プロセッサもラッパーも同じクレート）。
@@ -211,14 +211,14 @@ Position ロールを宣言するかどうかの判断（下記）が逆にな�
 - `text.layout` に `rotation` を入れると、`text.to_path` を通した結果が
   回った文字列になる（`geometry.transform` を挿した結果と一致）
 - `geometry.from_image` の出力をセクションで回すと、`drawn_bounds` が
-  **回した矩形の外接矩形**を返す（`done/geometry-drawn-bounds-plan.md` の
+  **回した矩形の外接矩形**を返す（`M5-ux/geometry-drawn-bounds.md` の
   `placed_rect` がそう測る）
 - `shape.rect` の `center` の挙動が変わらない。`center` と
   セクションの `translate` は**足し合わさる**（どちらが先かを決めて固定する）
 - セクションを持つ全ノードで、パラメータが**既定値のままの文書の出力が
   この変更の前と 1 ビットも変わらない**
 - `.ravprj` のフォーマット版を**上げない**（パラメータの追加は加算的で、
-  持たない文書は既定で読まれる。`done/layer-content-size-plan.md` の
+  持たない文書は既定で読まれる。`M7-output-layer/layer-content-size.md` の
   「フォーマット版の変更」節と同じ根拠）
 
 ### 単位 3（`TFORM-3`）: Viewer と Properties
@@ -265,7 +265,7 @@ Position ロールを宣言するかどうかの判断（下記）が逆にな�
 - **フレームを出すノードの Transform。** レイヤー殻が `comp.transform`
   （`NodeRole::Transform`）で既に持っている。ピクセルの変換は
   ラスタの範囲（RoD）の話に触るので、そちらが動くまで触らない
-  （`done/layer-content-size-plan.md` の範囲外節）
+  （`M7-output-layer/layer-content-size.md` の範囲外節）
 - **3D の `orient` / `scale3`。** `geometry.transform` は既に
   `channel3_parameter` なので Z 成分は通るが、インスタンスの
   `rot` / `scale` は 2D 専用属性のまま（`InstanceTransform` の doc）。

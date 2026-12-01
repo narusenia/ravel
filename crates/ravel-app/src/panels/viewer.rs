@@ -408,7 +408,7 @@ impl ViewerPointerHint {
             Self::PathAnchor | Self::ShellAnchor => CursorStyle::PointingHand,
             Self::PenClose => CursorStyle::DragCopy,
             // The scale grips finally have a gesture behind them, which is
-            // what `done/pointer-feedback-plan.md` was waiting for before
+            // what `M1-correctness/pointer-feedback.md` was waiting for before
             // assigning `Resize*` (a cursor is a promise about what works).
             Self::ResizeUpLeftDownRight => CursorStyle::ResizeUpLeftDownRight,
             Self::ResizeUpRightDownLeft => CursorStyle::ResizeUpRightDownLeft,
@@ -653,7 +653,7 @@ pub struct ViewerPanel {
 
 impl ViewerPanel {
     /// **Deliberately outside the panel visibility gate** (`MED-UI-02`,
-    /// `docs/implementation/done/panel-visibility-plan.md`).
+    /// `docs/implementation/M3-responsiveness/panel-visibility.md`).
     ///
     /// The other document-mirroring panels delay their sync while their tab is
     /// behind another one, because a rebuilt row model nobody can see is pure
@@ -4945,7 +4945,7 @@ const TANGENT_SYMMETRY_TOLERANCE: f32 = 1e-4;
 /// Read off the values, with no flag stored anywhere — a point that *is*
 /// symmetric behaves as smooth and a point that is not behaves as split, so
 /// there is nothing to persist, migrate, or keep in sync with the geometry
-/// (the decision `done/viewer-tool-extensions-plan.md` records).
+/// (the decision `M5-ux/viewer-tool-extensions.md` records).
 ///
 /// A point with no tangents at all (a corner the pen placed) is not smooth: it
 /// has no arms to mirror, and the overlay draws neither handle for it.
@@ -11345,7 +11345,7 @@ mod tests {
         }
     }
 
-    /// The cursor a tool promises. `done/pointer-feedback-plan.md` held these
+    /// The cursor a tool promises. `M1-correctness/pointer-feedback.md` held these
     /// two back until the gestures existed; they exist now.
     #[test]
     fn the_navigation_tools_promise_their_own_cursors() {

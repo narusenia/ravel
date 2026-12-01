@@ -18,7 +18,7 @@
 | RESP-2 | ドキュメント世代でパネル再構築をゲートする（HIGH-07） | — | — | ✅ | #192 |
 | RESP-3 | パラメータ編集で GPU パイプラインを再コンパイルしない（HIGH-06） | — | — | ✅ | #193 |
 
-第1段は完了（`done/ui-responsiveness-plan.md`）。ただし**実測では体感の主因は
+第1段は完了（`M1-correctness/ui-responsiveness.md`）。ただし**実測では体感の主因は
 第2段**だった — HIGH-05（シェル合成の CPU per-pixel）と HIGH-04（リードバック）。
 第2段は `M3-responsiveness/gpu-compositing.md` に降りている（下表）。第3段は
 `responsiveness-stage3-plan.md` に降りた（下表 `RESP3-*`）。
@@ -39,7 +39,7 @@ hover 判定は既存ヒットテストの再利用に限り、新しいレイ�
 8 ハンドルは**操作が未実装なのでカーソルを付けない** — フェーズ E で機能と
 同じ単位に入れる。
 
-## インスタンス配置の厳密な合成（フェーズ A6、`done/instance-transform-shear-plan.md`）
+## インスタンス配置の厳密な合成（フェーズ A6、`M1-correctness/instance-transform-shear.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -50,7 +50,7 @@ hover 判定は既存ヒットテストの再利用に限り、新しいレイ�
 
 せん断は予約属性 `shear`（F32、無ければ 0）で持つ（2026-09-30 決定）。無い列を 0 と読むので既存の書き手の意味は変わらず、`merge` のゼロ埋めもそのまま正しい。計画時、`expand_instances` は既に厳密で、描画・バウンズ・ピースだけが近似だった。IXF-1〜4 で全経路が厳密な合成になった。
 
-## 不在属性の埋め値（フェーズ A6、`done/absent-attribute-fill-plan.md`）
+## 不在属性の埋め値（フェーズ A6、`M1-correctness/absent-attribute-fill.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -63,7 +63,7 @@ hover 判定は既存ヒットテストの再利用に限り、新しいレイ�
 
 連結の 3 箇所（`merge` / 展開 / ピース）は欠けた行を型ゼロで埋めていたが、読み手は `scale` を `(1, 1)`、`alpha` を 1、`pscale` を 2、Instance の `Cd` を白と読む。`fill` / `stroke_width` / Primitive の `Cd` / `stroke_color` の「無い」は `rasterize` のパラメータや囲むインスタンスからの継承で、密な列では表せない — テンプレート既定で埋め、他の属性へのフォールバックは同じ側の参照先を行ごとに写す。`field.apply` の作成も同じ不在値を使う（2026-10-05 決定）。
 
-## 結果の前提照合（フェーズ A6、`done/result-provenance-plan.md`）
+## 結果の前提照合（フェーズ A6、`M1-correctness/result-provenance.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -90,10 +90,10 @@ INSP-1 は**設定できるのに効かない**フィールドの解消なので
 先に入れる（`roadmap.md` フェーズ A5）。表示オプションは `.ravprj` にも
 `ui_state.json` にも保存しない（セッション内のパネル状態）。
 
-**この計画は閉じた**（`done/`）。`INSP-5` は 4 種を引き取らず
+**この計画は閉じた**。`INSP-5` は 4 種を引き取らず
 `M5-ux/viewer-scopes.md` に切る判断で終わっている。
 
-## レンダーの警告経路（`done/render-warning-channel-plan.md`）
+## レンダーの警告経路（`M1-correctness/render-warning-channel.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -122,3 +122,24 @@ INSP-1 は**設定できるのに効かない**フィールドの解消なので
 | AUDIO-5 | 波形表示 | — | — | 🟡 | — |
 | AUDIO-6 | 解析ノード（RMS / ピーク） | — | — | 🟡 | — |
 | AUDIO-7 | バンクのタグ・試聴 | — | AUDIO-5 | ⬜ | — |
+
+## 完了した計画
+
+単位表を持たない完了計画。
+
+| 計画 | 題名 | 状態 | PR |
+|---|---|---|---|
+| [`data-safety.md`](data-safety.md) | データ保全・失敗可視化計画 | ✅ | #205 |
+
+単位は上の表にある。計画書:
+
+- [`audio-correctness.md`](audio-correctness.md)
+- [`audio-editing-readiness.md`](audio-editing-readiness.md)
+- [`pointer-feedback.md`](pointer-feedback.md)
+- [`result-provenance.md`](result-provenance.md)
+- [`render-warning-channel.md`](render-warning-channel.md)
+- [`ui-responsiveness.md`](ui-responsiveness.md)
+- [`absent-attribute-fill.md`](absent-attribute-fill.md)
+- [`instance-transform-shear.md`](instance-transform-shear.md)
+- [`viewer-inspection.md`](viewer-inspection.md)
+- [`media-import.md`](media-import.md)

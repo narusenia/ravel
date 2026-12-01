@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Measurement harness for the viewer round-trip breakdown, the decision gate
-//! of `docs/implementation/done/zero-copy-viewer-plan.md` (ZC-1). It measures
+//! of `docs/implementation/M3-responsiveness/zero-copy-viewer.md` (ZC-1). It measures
 //! rather than asserts, so it stays out of the normal test run:
 //!
 //! ```text

@@ -12,7 +12,7 @@ default = ["playback"]
 # re-export. On by default because playing sound is what an audio crate is
 # for — but separable, because an offline render is not playback and a
 # headless render node must not require CoreAudio or ALSA to link
-# (`docs/implementation/done/render-export-plan.md`, unit 4).
+# (`docs/implementation/M3-responsiveness/render-export.md`, unit 4).
 playback = ["dep:cpal"]
 # FFmpeg-backed decoding for `mixdown::decode_full_audio`. Off by default so
 # a plain build needs no FFmpeg shared libraries; every other module works

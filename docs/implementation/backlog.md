@@ -20,7 +20,7 @@
 | Lua / 式 | REQ-CODE-001 / REQ-PLUGIN-003。REQ-MOGRAPH-001 と REQ-CORE-010 の受入条件が 1 つずつこれ待ちで残る |
 | トランジション | REQ-MOGRAPH-005 の受入条件だがタイムライン側の仕事。計画なし |
 | REQ-DATA 全体 | CSV/JSON → Table → 属性バインディング。データ駆動インフォグラフィックスの柱ごと欠落。計画なし |
-| REQ-RENDER-002 Write ノード | 評価純粋性とディスクキャッシュ設計の問題。`done/render-export-plan.md` の非対象 |
+| REQ-RENDER-002 Write ノード | 評価純粋性とディスクキャッシュ設計の問題。`M3-responsiveness/render-export.md` の非対象 |
 | Fuse / パス自己交差解消 | 空間分割構造が要る |
 | ビート検出 | FFT 見送りの延長 |
 | レイヤー制約（look-at / パス追従） | ジオメトリ側は VEC-3 で解決するが、レイヤー殻には無い |
@@ -78,7 +78,7 @@
 | 要件 | 未達の受入条件 | 担当計画 |
 |---|---|---|
 | REQ-CORE-010 | 属性の削除 / Lua 式からの参照 | MOD-4 / なし |
-| REQ-CORE-011 | 全部 | `done/stateful-eval-plan.md` |
+| REQ-CORE-011 | 全部 | `M6-expression/stateful-eval.md` |
 | REQ-MOGRAPH-001 | フィールド変調 / 変調結果 / Lua 式 | MOD-1〜5 / なし |
 | REQ-MOGRAPH-004 | 全部 | `M6-expression/typography.md` |
 | REQ-MOGRAPH-005 | ほぼ全部 | `M6-expression/effects-library.md`（トランジション除く） |

@@ -24,7 +24,7 @@
 //! re-reads instead of re-decoding a GOP.
 //!
 //! The type key was renamed from `video` to `media` when the kinds were
-//! unified (`docs/implementation/done/media-import-plan.md`, decision 2).
+//! unified (`docs/implementation/M1-correctness/media-import.md`, decision 2).
 //! Documents persisted with `type_key: "video"` are rewritten on load by
 //! [`ravel_core::composition::Document::normalize_node_type_aliases`], and
 //! the processor dispatch accepts both keys.
@@ -141,7 +141,7 @@ impl MediaProcessor {
 
     /// Log `detail` once per asset and yield a transparent frame at the
     /// evaluation resolution. An offline or undecodable asset must not fail
-    /// the surrounding composition (`docs/implementation/done/media-import-plan.md`,
+    /// the surrounding composition (`docs/implementation/M1-correctness/media-import.md`,
     /// decision 7); the warn-once set keeps per-frame evaluations from
     /// flooding the log.
     ///
@@ -291,7 +291,7 @@ impl NodeProcessor for MediaProcessor {
         // error. Since `.ravprj` v9 an `AssetId` is never reused, so deleting
         // an asset — or copying a layer out of another project — leaves
         // exactly this state behind by design, and the composition around it
-        // still has to render (`docs/implementation/done/asset-identity-plan.md`).
+        // still has to render (`docs/implementation/M2-format/asset-identity.md`).
         // A reference that is not a decimal id at all lands here too: it names
         // no asset either way, and refusing to draw would turn a hand edit
         // into a failed render.
@@ -579,7 +579,7 @@ mod tests {
     /// failed the evaluation. Since v9 an `AssetId` is never reused, so a
     /// deleted asset — or a layer pasted from another project — leaves a
     /// reference that resolves to nothing *by design*
-    /// (`docs/implementation/done/asset-identity-plan.md`). Failing the render for
+    /// (`docs/implementation/M2-format/asset-identity.md`). Failing the render for
     /// the designed outcome would make deleting one clip break the whole
     /// composite, so it degrades exactly like an offline asset.
     #[test]

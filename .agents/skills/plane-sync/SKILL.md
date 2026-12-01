@@ -17,7 +17,7 @@ description: >-
 
 | 元 | Plane の state | label | module |
 |---|---|---|---|
-| 単位 🟡 | Todo | `unit` | M*/README.md の `##` 節（`done/` は除いた名前） |
+| 単位 🟡 | Todo | `unit` | M*/README.md の `##` 節 |
 | 単位 ⬜ / ❓ | Backlog | `unit`（❓ は `判断待ち` も） | 同上 |
 | 単位 ✅ / ❌ | Done / Cancelled | `unit` | 同上 |
 | issue（open） | Todo | `issue` + 種別 | なし |

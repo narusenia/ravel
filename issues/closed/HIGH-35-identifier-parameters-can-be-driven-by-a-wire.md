@@ -68,7 +68,7 @@ Scalar を繋ぐと `param_port_overlay` が `ResolvedValue::Int` に変換す�
 ## 修正方針
 
 **決着済み**: 案 3（評価時に無視して警告する）を
-`docs/implementation/done/render-warning-channel-plan.md` の `WARN-1` / `WARN-2` が
+`docs/implementation/M1-correctness/render-warning-channel.md` の `WARN-1` / `WARN-2` が
 実施する（`HIGH-34` と同じ警告経路を共有する）。以下は判断の記録。
 
 **決めが要る。** 3 つの案があり、それぞれ代償が違う。

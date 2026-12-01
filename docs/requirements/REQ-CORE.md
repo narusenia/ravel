@@ -110,7 +110,7 @@
   体感（スクラブ・再生・キャッシュ済み範囲の表示）に効くのは出力段だけなので、
   三層の定義を出力段に移した。ディスク層の格納先は、実装が
   「未保存プロジェクトでも効く」ことを理由に既にグローバルを選んでいた
-  （`docs/implementation/done/media-import-plan.md`）ことと、`.ravprj` の展開
+  （`docs/implementation/M1-correctness/media-import.md`）ことと、`.ravprj` の展開
   ディレクトリ運用が未実装であることから、要件側を実装に合わせた。
   設計は `docs/implementation/M3-responsiveness/cache.md`。
 

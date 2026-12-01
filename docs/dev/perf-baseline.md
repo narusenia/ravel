@@ -2,7 +2,7 @@
 
 > **Status**: Reference — measurement record
 
-計画: `done/eval-render-performance-plan.md`。計測日: 2026-07-17。
+計画: `M0-foundation/eval-render-performance.md`。計測日: 2026-07-17。
 環境: Apple M5 / macOS 26.3 / release ビルド / 512×512 RGBA f32。
 
 ## 計測方法
@@ -228,7 +228,7 @@ GPU/CPU 等価: 自己交差パス 100.000%（0.1 許容内画素）/ coverage �
 開閉路 99.479% / Δ0.012%、ネスト instance + pscale/rot/scale/Cd/alpha
 100.000% / Δ0.037%。しきい値: 画素一致 >99%、coverage Δ<2%。
 
-### 再生（`done/playback-foundation-plan.md` 実装単位 3）完了時
+### 再生（`M0-foundation/playback-foundation.md` 実装単位 3）完了時
 
 シナリオ (e) = 30 fps × 90 フレーム（3 秒）の再生。`PlaybackClock` を
 フレーム間隔で tick し、フレームが進んだときだけ `EvalService` に
@@ -273,7 +273,7 @@ paint コストはヘッドレスで測れないため、提出プリミティ�
 ### RESP-3（シェーダ・パイプライン共有）完了時
 
 計測日: 2026-07-28。環境: Apple M5 / macOS 26.3 / release ビルド / 512×512。
-`done/ui-responsiveness-plan.md` RESP-3（issue HIGH-06）。
+`M1-correctness/ui-responsiveness.md` RESP-3（issue HIGH-06）。
 同一ツリーの変更前コミットを `git worktree` で並べ、同じハーネスの
 シナリオ (b) を各3回走らせて比較した（`register_processors` は
 `Structural` 相当の全プロセッサ再登録スパン）。
@@ -2070,7 +2070,7 @@ before は同じテストを可視性ゲートの前のコードで走らせた�
   超過はエラーで、引き上げはユーザーの明示的な操作。
 
 
-## ステートレス評価パスの退行確認（`done/stateful-eval-plan.md`、REQ-CORE-011）
+## ステートレス評価パスの退行確認（`M6-expression/stateful-eval.md`、REQ-CORE-011）
 
 ステートフル評価の追加（`eval.rs` のパラメータオーバーレイ処理の括り出しと
 `pull_input_at` の分離、`Evaluator` のフィールド追加）がステートレスな評価に

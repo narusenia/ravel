@@ -55,7 +55,7 @@ gpui_platform = { package = "gpui_ce_platform", git = "https://github.com/naruse
 gpui-component = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "b751abf523dc0a2d02a55cb97667b4ea6c341d96" }
 # The behaviour layer under `gpui-component`. Ravel's own widgets are built on
 # this rather than on `gpui-component`'s styled parts
-# (`docs/implementation/done/ui-component-layer-plan.md`, `UIX-2` onward).
+# (`docs/implementation/M5-ux/ui-component-layer.md`, `UIX-2` onward).
 gpui-base = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "b751abf523dc0a2d02a55cb97667b4ea6c341d96" }
 # Renamed with the kit: `gpui-component-assets` → `gpui-kit-assets`.
 gpui-kit-assets = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "b751abf523dc0a2d02a55cb97667b4ea6c341d96" }
@@ -170,7 +170,7 @@ criterion = { version = "0.5", features = ["html_reports"] }
 ffmpeg-the-third = "6"
 
 # Command-line front end (`ravel-cli`). Approved as production dependencies for
-# the render CLI (`docs/implementation/done/render-export-plan.md`, unit 3); none of
+# the render CLI (`docs/implementation/M3-responsiveness/render-export.md`, unit 3); none of
 # them is linked into the GUI binary.
 clap = { version = "4", features = ["derive"] }
 indicatif = "0.17"

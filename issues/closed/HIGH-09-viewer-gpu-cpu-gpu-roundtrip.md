@@ -30,7 +30,7 @@
 > | **Windows** | ✅ 解決（#391） | `ZC-7` / `ZC-8`（GPUI wgpu/DX12 renderer とデバイス採用） |
 >
 > 引受計画:
-> [`../../docs/implementation/done/zero-copy-viewer-plan.md`](../../docs/implementation/done/zero-copy-viewer-plan.md)。
+> [`zero-copy-viewer.md`](../../docs/implementation/M3-responsiveness/zero-copy-viewer.md)。
 > `ZC-1`（#373）が判断ゲートを開け、`ZC-2`（#382）が GPUI の Metal デバイスを
 > 取り込み、`ZC-3`（#384）が surface 経路を通し、`ZC-4`（#386）が寿命を閉じて
 > 既定を有効にした。`ZC-5`（#388）は Linux の描画側、`ZC-7` は Windows の

@@ -5,7 +5,7 @@
 //!
 //! The viewer evaluates the active composition at a **fraction** of the
 //! composition resolution rather than at a hidden absolute cap
-//! (REQ-UI-004, `done/viewer-preview-resolution-plan.md`). A factor keeps the
+//! (REQ-UI-004, `M5-ux/viewer-preview-resolution.md`). A factor keeps the
 //! meaning of a setting the same for a 1080p and an 8K composition — the user
 //! can predict how coarse the preview is — and it leaves a path to inspecting
 //! the output at composition resolution, which an absolute cap denied
@@ -112,7 +112,7 @@ impl ViewerResolution {
     ///   [`ViewerResolution::Quarter`];
     /// - rounding up means the preview is never *smaller* than the exact
     ///   fraction, so the viewer's evaluation-buffer-to-composition transform
-    ///   (`done/viewer-comp-coordinate-scale-plan.md`) magnifies slightly
+    ///   (`M5-ux/viewer-comp-coordinate-scale.md`) magnifies slightly
     ///   less rather than slightly more.
     ///
     /// The aspect ratio is preserved up to the sub-pixel rounding of each

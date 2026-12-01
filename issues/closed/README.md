@@ -8,7 +8,7 @@
 引けるようにするため。
 
 解決の根拠は `docs/implementation/roadmap.md` のフェーズ（`実施結果` 節）と、
-各実装計画書（`docs/implementation/done/`）にある。
+各実装計画書（`docs/implementation/M*/`）にある。
 
 | 深刻度 | 件数 | 形式 |
 |---|---|---|

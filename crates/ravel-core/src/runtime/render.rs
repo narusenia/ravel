@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Sequential render worker and job queue
-//! (`docs/implementation/done/render-export-plan.md`, unit 2).
+//! (`docs/implementation/M3-responsiveness/render-export.md`, unit 2).
 //!
 //! # Why not [`EvalService`](super::EvalService)
 //!

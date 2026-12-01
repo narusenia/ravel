@@ -158,7 +158,7 @@ NonZero と同じ見た目になることが多いが、自己交差するパス
 ### 再読み込み
 
 - ファイルが上書きされたら `content_revision` が上がり、ノードのキャッシュが落ちて
-  読み直す。undo 段は積まない（`done/result-provenance-plan.md` と同じ扱い）
+  読み直す。undo 段は積まない（`M1-correctness/result-provenance.md` と同じ扱い）
 - 下流が `piece` の番号で要素を選んでいると、SVG 側で要素を足したときにずれる。
   `name`（SVG の `id`）で選ぶよう利用者向け文書で勧める
 - オフラインなら空のジオメトリを返す。`media` と同じく評価全体は落とさない

@@ -10,7 +10,7 @@
 //! compile-time guarantee rather than a rule about which branch calls
 //! `application()`. So the CLI is its own crate whose dependency list simply
 //! does not contain `gpui`, exactly as `ravel-project` is GUI-free by
-//! construction (`docs/implementation/done/render-export-plan.md`, "CLI は GPUI に
+//! construction (`docs/implementation/M3-responsiveness/render-export.md`, "CLI は GPUI に
 //! リンクしない別バイナリにする").
 //!
 //! # The shape, and why

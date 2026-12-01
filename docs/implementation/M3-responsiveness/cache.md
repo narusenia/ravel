@@ -56,8 +56,8 @@ VRAM / RAM / Disk のどの層も存在せず、「プレビュー再生時は V
 |---|---|---|
 | `M7-output-layer/motion-blur.md` BLUR-2 | 有効判定を整数 frame ではなく時間基準に | 同計画が `CacheMiss` を独自に増やす |
 | `M7-output-layer/motion-blur.md` BLUR-3 | `quality` を有効判定に参加させる | 同上 |
-| `done/stateful-eval-plan.md` SIM-1 | フレーム連続区間の保持 | 別 map を新設（`M6-expression/evaluation-scope.md:96` で合意済み）。ただし**予算は未定義** |
-| `done/render-export-plan.md` EXPORT-2 | 書き出しが対話用キャッシュを汚さない / 汚されない | 2 本目の `Evaluator` を立てるだけで、精度の取り違えを防ぐ手段がない |
+| `M6-expression/stateful-eval.md` SIM-1 | フレーム連続区間の保持 | 別 map を新設（`M6-expression/evaluation-scope.md:96` で合意済み）。ただし**予算は未定義** |
+| `M3-responsiveness/render-export.md` EXPORT-2 | 書き出しが対話用キャッシュを汚さない / 汚されない | 2 本目の `Evaluator` を立てるだけで、精度の取り違えを防ぐ手段がない |
 | Timeline のキャッシュ帯（本計画で追加） | comp 単位・時間単位のキャッシュ占有範囲 | 問い合わせ API がないので実装できない |
 
 `M6-expression/evaluation-scope.md` は既に「3 機能が同じ制約に別々の回避策で当たって
@@ -271,7 +271,7 @@ pub enum Tier { Vram, Ram, Disk }
 ### sim の長期保持は将来「明示キャッシュノード」に寄せる
 
 暗黙 LRU で数百フレームを守り続けるのではなく、ユーザーが明示的に固定
-できる形（`util.cache` 相当）を将来方向とする。`done/render-export-plan.md`
+できる形（`util.cache` 相当）を将来方向とする。`M3-responsiveness/render-export.md`
 の非対象節が「Write ノードは評価純粋性とディスクキャッシュ設計の問題」として保留
 しているので、**同じ議論に合流させる**。本計画では保護枠までを扱う。
 
@@ -415,7 +415,7 @@ REQ-CORE-014 / REQ-CORE-015 の式が入ると、**`CacheIdentity` に式が参�
 - `TexturePool` の `LruBudget` を `CacheBudget` に従属させる。
 - `cache_stats()` を追加。
 
-`done/image-instancing-plan.md` が入ると、画像を抱えた `Geometry` が VRAM を握る
+`M3-responsiveness/image-instancing.md` が入ると、画像を抱えた `Geometry` が VRAM を握る
 （instance source が `GpuFrameBuffer` を保持したままになる）。**本単位の層別
 会計はこれを勘定に入れること。** 詳細は同計画書の「未解決の依存」を参照。
 
@@ -447,7 +447,7 @@ REQ-CORE-014 / REQ-CORE-015 の式が入ると、**`CacheIdentity` に式が参�
 
 ### 単位 5 (`CACHE-5`): フレームキャッシュ層（comp 単位の無効化）
 
-> **後続**: insert は要求の取り出し時の `InsertTicket` で照合し、`clear` / `invalidate_comp` 後の古い insert を捨てる（`PROV-3`）。受け入れ地点の規則は [`done/result-provenance-plan.md`](../done/result-provenance-plan.md) と `architecture.md`「結果を受け入れる地点での前提照合」。
+> **後続**: insert は要求の取り出し時の `InsertTicket` で照合し、`clear` / `invalidate_comp` 後の古い insert を捨てる（`PROV-3`）。受け入れ地点の規則は [`result-provenance.md`](../M1-correctness/result-provenance.md) と `architecture.md`「結果を受け入れる地点での前提照合」。
 
 **設計時の記述**（2026-07-31。下の「実装時の決定」が上書きした箇所がある）:
 
@@ -519,7 +519,7 @@ REQ-CORE-014 / REQ-CORE-015 の式が入ると、**`CacheIdentity` に式が参�
 
 ### 単位 6 (`CACHE-6`): Timeline のキャッシュ帯と統計
 
-> **後続**: 帯の早期 return は version 単独でなく `(frame cache version, comp, EvalContext)` の鍵で判定する（`PROV-2`）。受け入れ地点の規則は [`done/result-provenance-plan.md`](../done/result-provenance-plan.md) と `architecture.md`「結果を受け入れる地点での前提照合」。
+> **後続**: 帯の早期 return は version 単独でなく `(frame cache version, comp, EvalContext)` の鍵で判定する（`PROV-2`）。受け入れ地点の規則は [`result-provenance.md`](../M1-correctness/result-provenance.md) と `architecture.md`「結果を受け入れる地点での前提照合」。
 
 - `cached_ranges(comp, &EvalContext)` を追加。
 - Timeline にキャッシュ帯を描く（RAM = 緑、将来のディスク = 青）。
@@ -621,7 +621,7 @@ REQ-CORE-014 / REQ-CORE-015 の式が入ると、**`CacheIdentity` に式が参�
 
 ### 単位 8 ✅ (`CACHE-8`): 共有デコードフレームキャッシュ
 
-> **後続**: `FrameKey` とリーダーは素材の版（`MediaAssetEntry::content_revision`）も持ち、素材の監視が版を進める（`PROV-4` / `PROV-5`）。受け入れ地点の規則は [`done/result-provenance-plan.md`](../done/result-provenance-plan.md) と `architecture.md`「結果を受け入れる地点での前提照合」。
+> **後続**: `FrameKey` とリーダーは素材の版（`MediaAssetEntry::content_revision`）も持ち、素材の監視が版を進める（`PROV-4` / `PROV-5`）。受け入れ地点の規則は [`result-provenance.md`](../M1-correctness/result-provenance.md) と `architecture.md`「結果を受け入れる地点での前提照合」。
 
 - `ravel-media` にアセット単位の共有キャッシュを追加。予算は
   `CacheKind::MediaFrame`（**HIGH-16 を回収**）。
@@ -737,8 +737,8 @@ REQ-CORE-014 / REQ-CORE-015 の式が入ると、**`CacheIdentity` に式が参�
 - `docs/requirements/overview.md`: 用語表（三層キャッシュ / sim キャッシュ）。
 - `docs/implementation/M7-output-layer/motion-blur.md`: 単位 2 が本計画の単位 2 に
   統合された旨。
-- `docs/implementation/done/stateful-eval-plan.md`: sim 予約枠の旨。
-- `docs/implementation/done/render-export-plan.md`: `min_precision` で
+- `docs/implementation/M6-expression/stateful-eval.md`: sim 予約枠の旨。
+- `docs/implementation/M3-responsiveness/render-export.md`: `min_precision` で
   キャッシュ汚染を防ぐ旨。
 - `docs/implementation/backlog.md` / `roadmap.md` / `README.md`。
 
@@ -779,7 +779,7 @@ REQ-CORE-014 / REQ-CORE-015 の式が入ると、**`CacheIdentity` に式が参�
 - **近似ヒット**（上位解像度・上位精度からの降格流用）。将来方向として、
   「厳密ヒットが無いときだけ / `resolution` 軸だけ / GPU 経路だけ」に
   限定して足せる。`quality` 軸は降格不可。
-- **明示キャッシュノード**（`util.cache` 相当）。`done/render-export-plan.md` の
+- **明示キャッシュノード**（`util.cache` 相当）。`M3-responsiveness/render-export.md` の
   Write ノード議論に合流させる。
 - **コンパイル済みシェーダのディスクキャッシュ**（REQ-GPU-001 の受入条件。
   未実装）。台帳には載せるが本計画では扱わない。HIGH-06（検証がハッシュ照合の

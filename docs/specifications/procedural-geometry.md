@@ -55,7 +55,7 @@ instance ドメインがスタンプする対象は `InstanceSource` の 2 種�
 | `Geometry` | `Arc<Geometry>` | `scatter.*` / `geometry.repeat` ほか |
 | `Image` | FrameBuffer（CPU / GPU 常駐のいずれか）+ ピクセル寸法 | `geometry.from_image` |
 
-画像ソースの規約（`done/image-instancing-plan.md` 決定 1 / 5 / 7）:
+画像ソースの規約（`M3-responsiveness/image-instancing.md` 決定 1 / 5 / 7）:
 
 - **ソースのピクセル寸法がそのままコンポ単位**。矩形は原点中心で、
   アスペクト比は構造上保たれる。
@@ -620,7 +620,7 @@ Hybrid Pull（REQ-CORE-002）は「フレーム t の値は t だけから決ま
 ### 規約
 
 実装は `ravel-core/src/eval/sim.rs`（設計の経緯は
-[`../implementation/done/stateful-eval-plan.md`](../implementation/done/stateful-eval-plan.md)）。
+[`stateful-eval.md`](../implementation/M6-expression/stateful-eval.md)）。
 
 ```rust
 pub trait StatefulProcessor: Send + Sync + 'static {
@@ -692,7 +692,7 @@ pub trait StatefulProcessor: Send + Sync + 'static {
 ## パーティクル（`particle.simulate`、REQ-MOGRAPH-002）
 
 唯一のステートフルな組み込みノード（`ravel-nodes/src/particle.rs`、計画は
-[`M6-expression/particle.md`](../implementation/M6-expression/particle.md)）。出力は Point ドメインだけの
+[`particle.md`](../implementation/M6-expression/particle.md)）。出力は Point ドメインだけの
 Geometry で、状態そのもの。サブネットは作らず、エミッタとフォースは入力で渡す。
 描画は既存のポイントスプライト（`pscale` / `Cd` / `alpha`）で、専用の描画ノードは無い。
 

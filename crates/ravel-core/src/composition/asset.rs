@@ -238,7 +238,7 @@ fn utf8_char_len(first: u8) -> usize {
 // ===========================================================================
 
 /// What kind of media an asset holds. One `media` node handles all three
-/// (see `docs/implementation/done/media-import-plan.md`, decision 2).
+/// (see `docs/implementation/M1-correctness/media-import.md`, decision 2).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AssetKind {
     /// A container FFmpeg can open: video with any number of audio streams,
@@ -452,7 +452,7 @@ pub struct MediaAssetEntry {
     /// this**: the map key is an
     /// [`AssetId`](crate::id::AssetId), so the name can be edited and can
     /// repeat without any reference changing meaning
-    /// (`docs/implementation/done/asset-identity-plan.md`).
+    /// (`docs/implementation/M2-format/asset-identity.md`).
     ///
     /// Added in `.ravprj` v9, where it took over the string that used to be
     /// the key. `default` so a v8 entry still deserializes; the v8 → v9

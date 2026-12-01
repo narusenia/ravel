@@ -71,7 +71,7 @@ Sequence ノード / Track・Clip の記述は「参考情報」としても残�
 Track/Clip モデルが現行だと仮定しないこと」と明記しているものを、仕様書側が
 繰り返し提示している状態を終わらせる。
 
-歴史的経緯が必要なら `docs/implementation/archive/` を見れば足りる。
+歴史的経緯が必要なら `docs/implementation/M0-foundation/task-*.md` を見れば足りる。
 
 ### 未実装パネルは「パネル一覧」に残すが、状態を書く
 
@@ -152,7 +152,7 @@ Scopes 4 種 / Text Editor / Render Queue / Shader Editor / Lua Console は
 
 ## 非対象
 
-- **ポインタフィードバックの節**。`done/pointer-feedback-plan.md` の `PTR-6` が
+- **ポインタフィードバックの節**。`M1-correctness/pointer-feedback.md` の `PTR-6` が
   実装と同時に書く（先に書くと未実装を実装済みとして書くことになる）
 - **要件（REQ-UI-*）の書き換え**。仕様書と要件は別物で、要件の受入条件は
   各機能計画が更新する

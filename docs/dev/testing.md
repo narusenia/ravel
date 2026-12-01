@@ -109,7 +109,7 @@ docker run --rm --platform linux/arm64 -v "$PWD":/work \
 1. 「入力 → 意図」の写像を純粋関数に切り出して単体テストで覆う
 2. 実機確認の手順と確認した内容を PR 本文に書く
 
-（`done/pointer-feedback-plan.md` がこの形を採っている）
+（`M1-correctness/pointer-feedback.md` がこの形を採っている）
 
 ## 動いているアプリを MCP で確かめる（実機確認）
 

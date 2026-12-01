@@ -214,8 +214,6 @@ PY
             orphans=$((orphans + 1))
         fi
     done < <(find docs -name '*.md' \
-        -not -path 'docs/implementation/archive/*' \
-        -not -path 'docs/implementation/done/*' \
         -not -name 'README.md')
     echo "  $orphans orphaned"
     [ "$orphans" -gt 0 ] && failures=$((failures + 1))

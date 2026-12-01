@@ -6,7 +6,7 @@
 
 対応要件: REQ-CORE-014 / 015、REQ-CORE-007 / 010 / 012、REQ-INFRA-007。
 実装計画と設計判断の理由は
-[implementation/done/expression-language-plan.md](../implementation/done/expression-language-plan.md)。
+[`expression-language.md`](../implementation/M3-responsiveness/expression-language.md)。
 
 **この文書の綴りは `.ravprj` に永続化される。** 式ソースは文字列のまま
 プロジェクトに保存されるので、名前や意味を後から変えることは保存済み
@@ -19,7 +19,7 @@ Properties パネルはノードパラメータへの式の付け外しと編集
 （[実装状況](../ui-impl-status.md)）。**レイヤーの殻プロパティに式を付ける
 UI はまだ無い** — 殻のチャネルも式を評価するが、付け外しの操作はノード
 パラメータにしかない。設計判断の理由は
-[implementation/done/expression-language-plan.md](../implementation/done/expression-language-plan.md)。
+[`expression-language.md`](../implementation/M3-responsiveness/expression-language.md)。
 
 ## 1. 流儀
 

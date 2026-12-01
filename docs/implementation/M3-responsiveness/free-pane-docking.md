@@ -201,7 +201,7 @@ ravel-app（配線）
 - gallery で D&D 分割・合流・複製分割・閉じるが機能する。
 - ドロップゾーン計算のユニットテスト（境界値）。
 - ドラッグ中のカーソルフィードバックが
-  `done/pointer-feedback-plan.md` の規約に従う。
+  `M1-correctness/pointer-feedback.md` の規約に従う。
 
 ### DOCK-5: gpui-ce-ravel フォークパッチ
 

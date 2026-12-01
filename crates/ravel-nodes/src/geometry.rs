@@ -88,7 +88,7 @@ impl NodeProcessor for GeometryTransformProcessor {
 
 /// The body of `geometry.transform`, shared with the **transform section** a
 /// template declares with `NodeTemplate::with_transform_section`
-/// (`docs/implementation/done/node-transform-section-plan.md`). A node that
+/// (`docs/implementation/M5-ux/node-transform-section.md`). A node that
 /// declares the section reads the same parameter spellings, so one function
 /// serves both and the two can never drift apart.
 ///
@@ -966,7 +966,7 @@ impl NodeProcessor for GeometryNullProcessor {
 ///
 /// Feeding the result to `scatter.*` nests it one level deep and repeats the
 /// picture; that is the whole point (`REQ-MOGRAPH-001`, decision 3 of
-/// `docs/implementation/done/image-instancing-plan.md`).
+/// `docs/implementation/M3-responsiveness/image-instancing.md`).
 ///
 /// The frame is wrapped in whichever representation it arrived in, CPU or
 /// GPU-resident: no conversion, and therefore no readback (decision 6). The

@@ -140,12 +140,12 @@ tsukumoe の ADR-0014 に揃える。Ravel 向けの調整点は末尾の表。
 
 | M | ディレクトリ | 吸収するフェーズ | 代表的な計画（現ファイル名） |
 |---|---|---|---|
-| M0 | `M0-foundation/` | TASK-ID 世代（`archive/`）、初期の基盤 | `archive/task-*`、`done/layer-network-model-plan.md`、`done/gpui-command-focus-refactor-plan.md`、`done/playback-foundation-plan.md`、`M0-foundation/developer-docs.md` |
-| M1 | `M1-correctness/` | A, A2, A3, A4, A5, A6, B3 | `done/data-safety-plan.md`、`done/audio-correctness-plan.md`、`done/pointer-feedback-plan.md`、`done/result-provenance-plan.md`、`done/render-warning-channel-plan.md` |
-| M2 | `M2-format/` | B, B2 | `done/asset-identity-plan.md`、`done/discrete-keyframes-plan.md`、`done/parameter-groups-plan.md`、`done/exposed-parameters-plan.md` |
-| M3 | `M3-responsiveness/` | C, C2, C3, C4 | `M3-responsiveness/settings-screen.md`、`M3-responsiveness/cache.md`、`M3-responsiveness/gpu-compositing.md`、`done/zero-copy-viewer-plan.md`、`done/render-export-plan.md`、`done/gpu-device-loss-recovery-plan.md` |
+| M0 | `M0-foundation/` | TASK-ID 世代（`archive/`）、初期の基盤 | `archive/task-*`、`M0-foundation/layer-network-model.md`、`M0-foundation/gpui-command-focus-refactor.md`、`M0-foundation/playback-foundation.md`、`M0-foundation/developer-docs.md` |
+| M1 | `M1-correctness/` | A, A2, A3, A4, A5, A6, B3 | `M1-correctness/data-safety.md`、`M1-correctness/audio-correctness.md`、`M1-correctness/pointer-feedback.md`、`M1-correctness/result-provenance.md`、`M1-correctness/render-warning-channel.md` |
+| M2 | `M2-format/` | B, B2 | `M2-format/asset-identity.md`、`M2-format/discrete-keyframes.md`、`M2-format/parameter-groups.md`、`M2-format/exposed-parameters.md` |
+| M3 | `M3-responsiveness/` | C, C2, C3, C4 | `M3-responsiveness/settings-screen.md`、`M3-responsiveness/cache.md`、`M3-responsiveness/gpu-compositing.md`、`M3-responsiveness/zero-copy-viewer.md`、`M3-responsiveness/render-export.md`、`M8-platform/gpu-device-loss-recovery.md` |
 | M4 | `M4-color/` | CM | `M4-color/color-management.md` |
-| M5 | `M5-ux/` | UX, E | `M5-ux/workflow-ux.md`、`done/viewer-*-plan.md`、`done/tool-system-plan.md` |
+| M5 | `M5-ux/` | UX, E | `M5-ux/workflow-ux.md`、`done/viewer-*-plan.md`、`M5-ux/tool-system.md` |
 | M6 | `M6-expression/` | D, F | `M6-expression/effects-library.md`、`M6-expression/typography.md`、`M6-expression/particle.md`、`M6-expression/style-attributes.md`、`M6-expression/vector-field.md` |
 | M7 | `M7-output-layer/` | G | `M7-output-layer/layer-shell-wiring.md`、`M7-output-layer/motion-blur.md` |
 | M8 | `M8-platform/` | H, I | `M8-platform/gpu-backend.md`、`M8-platform/plugin-system.md`、`M8-platform/ofx-host.md`、`M8-platform/gpui-kit-migration.md`、`M8-platform/gpu-resident-geometry.md` |
@@ -231,11 +231,11 @@ tsukumoe の ADR-0014 に揃える。Ravel 向けの調整点は末尾の表。
   `M*/` へ移し、`archive/tasks/` 52 本は削除して、`done/` と `archive/` を
   消す。完了した計画は**中身を書き換えない**（ADR-0014 の「残すが更新しない」）。
   リンクだけを直す。M の README 表に完了行として載せる
-- **主に触るファイル**: `docs/implementation/done/`・`archive/`（移動）、
+- **主に触るファイル**: `docs/implementation/` の `done/`・`archive/`（移動）、
   `docs/implementation/M*/README.md`、リンク元の文書とソース、
   `scripts/docs.sh`（`done/` / `archive/` を除外していた検査）
 - **依存**: SWEEP-0-02
-- **完了条件**: `done/` と `archive/` が存在しない。`git grep -n 'implementation/done/\|implementation/archive/'`
+- **完了条件**: `done/` と `archive/` が存在しない。`git grep -n 'implementation/\(done\|archive\)/'`
   が 0 件。`mise run docs:check` が通る
 
 ### SWEEP-0-04 引き継ぎファイルの整理と skill リンク

@@ -15,7 +15,7 @@
 > `DetachedWindowHandles` と `reattach_window` は削除した。多重インスタンス化に
 > よりクローズは非可逆でも喪失にならない（同じパネルは View トグルで出し直せる）。
 > 統合テスト: `tests/detached_window_host.rs`。設計は
-> `docs/implementation/done/free-pane-docking-plan.md` の `DOCK-6`。
+> `docs/implementation/M3-responsiveness/free-pane-docking.md` の `DOCK-6`。
 
 **該当**: `crates/ravel-app/src/workspace.rs:566-605`, `crates/ravel-ui/src/shell.rs:132-145`
 
@@ -29,7 +29,7 @@
 **修正方針**: 分離ウィンドウに `on_window_should_close` を登録し、
 `shell.reattach_window(id)` を呼んでパネルをドックへ復帰させる。
 
-**引受先**: `docs/implementation/done/free-pane-docking-plan.md` の `DOCK-6`。
+**引受先**: `docs/implementation/M3-responsiveness/free-pane-docking.md` の `DOCK-6`。
 全ウィンドウ同型モデルでは分離窓クローズ = インスタンス破棄となり、
 「シングルトンの行方不明」という故障モード自体が消える。現行系への
 先行修正はしない（計画の決定事項）。
@@ -774,14 +774,14 @@ GUI で調整した設定がそのまま効くという期待も裏切る。
 ドラッグ経路（`:453`, `:527`）も同じ関数に依存している。
 
 **修正方針**: 評価済み Geometry から bbox を出す。設計と実装単位は
-`docs/implementation/done/viewer-overlay-manipulator-plan.md` 単位 3
+`docs/implementation/M5-ux/viewer-overlay-manipulator.md` 単位 3
 （`shape_node_bounds` の廃止を含む）。**推測値と実測値を並存させない** —
 並存させると評価前後で bbox が飛ぶ。
 
 **検証**: `type_key` を知らないノードで bbox が描かれるテスト。
 `geometry.transform` を経た形状の bbox が変換後になるテスト。
 
-> **解決済み**: `done/viewer-overlay-manipulator-plan.md` 単位 3。`shape_node_bounds` を
+> **解決済み**: `M5-ux/viewer-overlay-manipulator.md` 単位 3。`shape_node_bounds` を
 > 削除し、bbox・点・パス・クリック判定・レイヤードラッグのすべてを**評価済み
 > Geometry** から引くようにした（`crates/ravel-app/src/panels/viewer/geometry.rs`）。
 > 対象ノードの評価は `EvalRequest::scoped` に載せてコンプ要求と同じ
@@ -854,7 +854,7 @@ GUI で調整した設定がそのまま効くという期待も裏切る。
 > なるかは `ViewerPanel::left_mouse_down` の網羅 `match` 1 か所が決めるので、
 > Hand / Zoom 中は選択・シェイプ描画・ペン・オーバーレイハンドル・ガイドの
 > どれも始まらない。カーソルも同時に付いた（Hand = `OpenHand`、パン中 =
-> `ClosedHand`、Zoom = `Crosshair`）ので、`done/pointer-feedback-plan.md` の
+> `ClosedHand`、Zoom = `Crosshair`）ので、`M1-correctness/pointer-feedback.md` の
 > 保留も解消している。
 
 ツールバーは Hand / Zoom を提供し 'H' 押下で Hand に切り替わるが、
@@ -865,8 +865,8 @@ Hand の左ドラッグパンも Zoom のクリックズームもハンドラが
 **修正方針**: Hand は左ドラッグをパン経路へ、Zoom はクリック / alt+クリックを `zoom_toward` へ
 ルーティングする。または実装まではツールを外す。
 
-**引受先**: `docs/implementation/done/viewer-tool-extensions-plan.md` の `TOOLX-1`
-（実装する方を採る）。`docs/implementation/done/pointer-feedback-plan.md` は
+**引受先**: `docs/implementation/M5-ux/viewer-tool-extensions.md` の `TOOLX-1`
+（実装する方を採る）。`docs/implementation/M1-correctness/pointer-feedback.md` は
 この 2 ツールのカーソルを意図的に見送っており、`TOOLX-1` がカーソルも同時に付ける
 （機能が無いものに UI の約束をしないため）。
 
@@ -1172,7 +1172,7 @@ Timeline に書き込み操作を足すこと**（ホイールを縦ズームに
 `vector.construct.vec4` から駆動できる。残るのは Properties の描画だけ。
 
 **修正方針**: 色かどうかをレジストリのテンプレート側で宣言する
-（`done/viewer-overlay-manipulator-plan.md` が導入する `ParamRole` と同じ層に
+（`M5-ux/viewer-overlay-manipulator.md` が導入する `ParamRole` と同じ層に
 `Color` の区別を置くのが素直）。宣言が無い `Channel4` は `Vector` として
 4 成分表示にする。
 
@@ -1285,7 +1285,7 @@ let names = match components.len() {
 
 **修正方針**: 根は 3 票とも同じで、「このパラメータは色か、ベクタか」が
 テンプレート側で宣言されていないこと。`MED-APP-19` が挙げている方針
-（`done/viewer-overlay-manipulator-plan.md` の `ParamRole` と同じ層に `Color` の
+（`M5-ux/viewer-overlay-manipulator.md` の `ParamRole` と同じ層に `Color` の
 区別を置く）に相乗りさせ、宣言が無い 3 / 4 成分は `X` / `Y` / `Z` / `W` に
 する。**3 票まとめて片付ける**のが素直。
 
@@ -1311,7 +1311,7 @@ let names = match components.len() {
 > `network::set_custom_port_type` と同じ規則（相手側が新しい型を受け取れる
 > エッジは残す）で破棄される。参照が解決できないときは型を変えない
 > （`CPO-4`）。数値スクラブとレジストリ静的候補の話は
-> [`../../docs/implementation/done/contextual-parameter-options-plan.md`](../../docs/implementation/done/contextual-parameter-options-plan.md)
+> [`contextual-parameter-options.md`](../../docs/implementation/M2-format/contextual-parameter-options.md)
 > にある。
 
 **該当**: `crates/ravel-core/src/registry/builtin.rs:529-540`（`layer_ref`）
@@ -1337,7 +1337,7 @@ let names = match components.len() {
 ドロップダウンはレイヤーフィールドの別経路、パラメータ → 出力ポート型の追随は
 どこにも無い（`set_params` が retype するのはパラメータポートだけ）。
 複数クレートに跨るので Design gate に当たる。
-→ [`../../docs/implementation/done/contextual-parameter-options-plan.md`](../../docs/implementation/done/contextual-parameter-options-plan.md)
+→ [`contextual-parameter-options.md`](../../docs/implementation/M2-format/contextual-parameter-options.md)
 の `CPO-1`〜`CPO-7`。この issue はその単位が入った時点で閉じる。
 
 **残余**: v13 より前の文書で `port` に `"frame"` 以外が入っていた `layer.ref`
@@ -1359,7 +1359,7 @@ let names = match components.len() {
 > **テスト**: `panels::viewer::tests::an_image_geometry_layer_has_a_grabbable_bbox`
 > （`layer_comp_rect` が 320×180 の中心合わせ矩形を返し、中心が
 > `MovableBody` になる）、`geometry::ops::tests::an_image_instance_measures_the_images_rectangle`。
-> 計画は `docs/implementation/done/geometry-drawn-bounds-plan.md`。
+> 計画は `docs/implementation/M5-ux/geometry-drawn-bounds.md`。
 
 **該当**: `crates/ravel-app/src/panels/viewer/geometry.rs` の `geometry_bounds`
 

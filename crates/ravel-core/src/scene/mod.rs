@@ -13,7 +13,7 @@
 //! An image is not a content kind of its own: a frame buffer reaches a scene
 //! as a [`Geometry`] whose instance source carries it, so one placement
 //! mechanism serves both the 2D repeater and the 3D renderer
-//! (`docs/implementation/done/image-instancing-plan.md`).
+//! (`docs/implementation/M3-responsiveness/image-instancing.md`).
 //!
 //! A scene also carries its [`Light`]s, the way it carries cameras: only the
 //! top level counts, and a nested scene's lights are not promoted into its
@@ -120,7 +120,7 @@ impl Transform3D {
 ///
 /// There is no image variant: a frame buffer becomes a [`Geometry`] that
 /// carries it as an instance source, so the scene never has to know how a
-/// picture is held (`docs/implementation/done/image-instancing-plan.md`).
+/// picture is held (`docs/implementation/M3-responsiveness/image-instancing.md`).
 #[derive(Clone, Debug)]
 pub enum SceneContent {
     /// A geometry — `Primitive::Path` or `Primitive::Mesh`, with a `P` column
@@ -338,7 +338,7 @@ impl Scene {
     /// A `Geometry` reports `false` today — it holds attribute columns in
     /// host memory and does not override the flag. The recursion is what
     /// makes that answer follow the content once a geometry can carry a
-    /// resident frame (`docs/implementation/done/image-instancing-plan.md`);
+    /// resident frame (`docs/implementation/M3-responsiveness/image-instancing.md`);
     /// nothing here needs to change then.
     fn holds_gpu_resident(&self) -> bool {
         self.objects.iter().any(|object| match &object.content {
@@ -747,7 +747,7 @@ mod tests {
     /// `Geometry` holds host columns, and a nested scene can only hold more
     /// of the same. Residency becomes reachable again when a geometry can
     /// carry a resident frame
-    /// (`docs/implementation/done/image-instancing-plan.md`), which is why
+    /// (`docs/implementation/M3-responsiveness/image-instancing.md`), which is why
     /// `holds_gpu_resident` still recurses.
     #[test]
     fn a_cpu_scene_is_not_gpu_resident() {

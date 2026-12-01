@@ -9,7 +9,7 @@
 > `MED-GPU-05` の 10 件。`MED-UI-05` も **#400 で closed**（この計画の外で
 > MediaBin 側を片付けた）。`MED-UI-02` も **`VIS-2`〜`VIS-4` で closed** —
 > 残っていた「パネル非表示のときスキップ」を
-> [`panel-visibility-plan.md`](panel-visibility-plan.md) が入れた。
+> [`panel-visibility-plan.md`](panel-visibility.md) が入れた。
 > **未解決の項目は無く、フェーズ C3 は `完了`。**
 > 実施結果の要約は `roadmap.md` フェーズ C3 の `実施結果`。
 >
@@ -19,7 +19,7 @@
 
 ## 問題
 
-第1段（`done/ui-responsiveness-plan.md`、`CRIT-01` / `HIGH-06` / `HIGH-07`）と
+第1段（`M1-correctness/ui-responsiveness.md`、`CRIT-01` / `HIGH-06` / `HIGH-07`）と
 第2段（`M3-responsiveness/gpu-compositing.md`、`HIGH-04` / `HIGH-05` / `HIGH-08`）は
 **呼ばれる回数**と**1 ピクセルあたりのコスト**を落とした。第3段が扱うのは
 残った軸 — **要素数に対する 1 回あたりのコスト**である。
@@ -262,7 +262,7 @@ project notify を吸収できる。
 > `VIS-2` で入った。** タブの可視性がパネルへ届く経路が無かったのがこの単位で
 > やらなかった理由で（`ravel-dock` はタブの `active: usize` を持つがそれを
 > `PaneContent` 側へ伝えない）、配線はドッキング層とパネル層をまたぐ設計ゲート
-> 規模の作業として [`panel-visibility-plan.md`](panel-visibility-plan.md) に
+> 規模の作業として [`panel-visibility-plan.md`](panel-visibility.md) に
 > 分けた。`VIS-4` の完了でフェーズ C3 も `完了` になった。
 
 ### `RESP3-8` Timeline の垂直カリング
@@ -399,7 +399,7 @@ project notify を吸収できる。
 ## 関連文書
 
 - `roadmap.md` フェーズ C3
-- `done/ui-responsiveness-plan.md`（第1段）
+- `M1-correctness/ui-responsiveness.md`（第1段）
 - `M3-responsiveness/gpu-compositing.md`（第2段）
 - `M3-responsiveness/cache.md`（`CacheIdentity` と無効化の粒度）
 - `docs/dev/perf-baseline.md`（測定シナリオ）

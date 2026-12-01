@@ -175,11 +175,11 @@ ID は確定（backlog 登録済み）。
 
 - 「パラメータを設定」「レイヤーを追加」「ノードをつなぐ」などを、引数を持つ
   型付きの操作として定義し、`Document` → `Document` の純粋関数で適用する
-- 置き場所は `ravel-core::edit`（`done/edit-operations-plan.md` で決定。`ravel-cli` が直接呼べる）。アプリの
+- 置き場所は `ravel-core::edit`（`M8-platform/edit-operations.md` で決定。`ravel-cli` が直接呼べる）。アプリの
   `commit_document` も、将来の自動化スクリプトも、これを呼ぶ
 - 設計の範囲が複数クレートにまたがるので、着手前に `AGENTS.md` の Design gate に
   従って実装計画を別に書く
-- 詳細は `done/edit-operations-plan.md`（`AI-2a`〜`AI-2d` に割る）
+- 詳細は `M8-platform/edit-operations.md`（`AI-2a`〜`AI-2d` に割る）
 
 **完了条件**
 
@@ -271,7 +271,7 @@ ID は確定（backlog 登録済み）。
 `EditOp` が触れるのはノードのパラメータの定数だけ。エージェントは動きを付けられず、
 レイヤーの位置・不透明度・時間配置も変えられない。アニメ済みのパラメータへの
 `set_parameter` は、MCP からは `local_frame` を渡せないので `AnimatedParameter` で
-拒否される。編集層の計画（`done/edit-operations-plan.md` の「非対象」）が
+拒否される。編集層の計画（`M8-platform/edit-operations.md` の「非対象」）が
 「必要になった時点で後続の単位として足す」とした範囲で、ここで単位にする。
 
 - **キーフレームの操作**を `EditOp` に足す。対象はノードのパラメータ
@@ -356,7 +356,7 @@ ID は確定（backlog 登録済み）。
 ## 決定事項（2026-10-27、`AI-3` の前）
 
 10. **駆動されたパラメータへの書き込み**: 式・ブレンド・ノード出力で駆動された
-    チャンネルへの `SetParameter` は拒否する（`done/edit-operations-plan.md` の
+    チャンネルへの `SetParameter` は拒否する（`M8-platform/edit-operations.md` の
     「残した制約（#615）」を閉じる）。編集層は既定で拒否し（`driven-parameter`）、
     `EditContext::allow_driven_overwrite` を立てる UI のスクラブだけが従来どおり
     定数に置き換える。ライブ口と MCP は拒否する

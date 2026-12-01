@@ -6,7 +6,7 @@
 対象要件: REQ-RENDER-001（キューベースバックグラウンドレンダリング）、
 REQ-RENDER-005（CLI ヘッドレスレンダリング）。
 関連: REQ-CORE-005、REQ-CORE-009、REQ-MEDIA、REQ-PROJ-006。
-前提計画: `M7-output-layer/motion-blur.md`（品質段階）、`done/exposed-parameters-plan.md`（`--param`）。
+前提計画: `M7-output-layer/motion-blur.md`（品質段階）、`M2-format/exposed-parameters.md`（`--param`）。
 
 ## 2026-08-03 改訂の要点
 
@@ -190,7 +190,7 @@ Linux では出せない。
 そうではなかった — 取り込みも Viewer も FFmpeg エンコーダも伝達関数を
 適用しておらず、バッファは display-referred（sRGB エンコード済みの 0–1）で
 自己整合していた。その但し書きは
-[`M4-color/color-management.md`](../M4-color/color-management.md) のフェーズ CM が
+[`color-management.md`](../M4-color/color-management.md) のフェーズ CM が
 撤回した。作業空間がリニア Rec.709 になり、出力変換が `Encoder` の手前の段に
 入ったので、**EXR は作業空間のまま（リニア 32bit float）**、PNG と動画は
 sRGB へ変換されて書かれる。4 経路の一致は「同じ値」ではなく
@@ -436,7 +436,7 @@ GUI ダイアログ（単位 5）は後から載せる。
 - 利用不可な形式を理由付きで無効表示
 - レンダーキューパネル: ジョブ一覧・進捗・キャンセル。
   `PanelKind::RenderQueue` は**既に enum に存在する**ので、
-  `done/free-pane-docking-plan.md` の DOCK-2（既定スロット挿入）完了後なら
+  `M3-responsiveness/free-pane-docking.md` の DOCK-2（既定スロット挿入）完了後なら
   View メニューから到達できる
 - コマンド（`File ▸ Export…`）、キーバインド、ロケール
 

@@ -152,7 +152,7 @@ bbox を描くため、放置すると**表にいるパネルに古い枠が出�
 ## ノードの発見性
 
 ノードが「何をするものか」を製品内で知るための仕組み。設計判断の経緯は
-[`../../implementation/done/node-discoverability-plan.md`](../../implementation/done/node-discoverability-plan.md)。
+[`node-discoverability.md`](../../implementation/M3-responsiveness/node-discoverability.md)。
 
 ### ラベルと説明のロケール化
 

@@ -9,7 +9,7 @@
 限定する。関連要件: REQ-CORE-009、REQ-GPU-001、REQ-GPU-003、
 REQ-CORE-005。
 
-**順序**: `done/per-instance-modulation-plan.md` の後、`M6-expression/particle.md` の前。
+**順序**: `M6-expression/per-instance-modulation.md` の後、`M6-expression/particle.md` の前。
 変調でフィールドと属性のインターフェースが固まってから GPU に写し、
 最初の実利用者であるパーティクルに間に合わせる。
 
@@ -38,7 +38,7 @@ REQ-CORE-005。
 
 ### それでも書く理由
 
-**同じ罠を一度踏んでいる。** `done/eval-render-performance-plan.md` は
+**同じ罠を一度踏んでいる。** `M0-foundation/eval-render-performance.md` は
 #65〜#69 の 5 PR をかけて、ノード単位の CPU↔GPU 往復を剥がす作業だった。
 実測で 1 tick 14.6 ms のうち **8.8 ms（約 60%）が往復**。
 
@@ -84,7 +84,7 @@ CPU 経路が本番で動いていて剥がすのが高い。
 | D | C → `rasterize`（GPU）まで含む end-to-end | 同上 |
 
 各シナリオで **CPU 評価時間・アップロード時間・GPU 時間**を分けて記録する。
-シナリオ B / C は `done/per-instance-modulation-plan.md` の完了が前提
+シナリオ B / C は `M6-expression/per-instance-modulation.md` の完了が前提
 （未完了なら手組みのフィールドチェーンで代用する）。
 
 ### 判断基準
@@ -172,7 +172,7 @@ pub enum GpuInput<'a> {
 | 境界 | 理由 |
 |---|---|
 | CPU 専用ノード | `attribute.transfer`（近傍探索）、`attribute.path_sample` |
-| 属性スプレッドシート | 構造上 CPU で値を読む（`done/attribute-spreadsheet-plan.md`） |
+| 属性スプレッドシート | 構造上 CPU で値を読む（`M5-ux/attribute-spreadsheet.md`） |
 | ゴールデンテスト | CPU 参照経路が検証のオラクル |
 | エクスポート | 決定的出力 |
 
@@ -277,7 +277,7 @@ REQ-GPU-003 の「フィールドの WGSL 評価」に相当。
   `field.attribute` / `field.constant` / 二項合成の WGSL 版。
   ベクタ場（`M6-expression/vector-field.md`）が入っている場合は戻り値が
   `vec2<f32>` になるだけで、1 フィールド = 1 WGSL 関数の構造は変わらない。
-- `field.apply` の combine（`done/per-instance-modulation-plan.md` 単位 1 の
+- `field.apply` の combine（`M6-expression/per-instance-modulation.md` 単位 1 の
   `CombineMode` と成分マスク）を 1 カーネルにまとめる。
 
 **完了条件**
@@ -411,7 +411,7 @@ REQ-GPU-003 の「フィールドの WGSL 評価」に相当。
   インスタンスを後にする分割が安い（点の `flatten` は 10 万で 2.29 ms、
   インスタンスは 8.75 ms）。
 
-**`done/image-instancing-plan.md` が入ると本単位の前提が変わる。** instance source に
+**`M3-responsiveness/image-instancing.md` が入ると本単位の前提が変わる。** instance source に
 テクスチャという新種が混ざり、「属性列だけを GPU に送る / トポロジは CPU 残留」
 では説明できなくなる。詳細は同計画書の「未解決の依存」を参照。
 

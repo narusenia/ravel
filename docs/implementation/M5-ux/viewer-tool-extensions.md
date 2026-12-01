@@ -4,7 +4,7 @@
 > PR #487, 2026-09-02; TOOLX-3 complete — PR #489, 2026-09-02;
 > TOOLX-4 complete — PR #491, 2026-09-02; TOOLX-5 complete — 2026-09-03
 
-対象: `done/tool-system-plan.md` が v1 として切り出した後の残り
+対象: `M5-ux/tool-system.md` が v1 として切り出した後の残り
 （REQ-UI-011 の v1.5 項目）と、機能が無いまま UI にあるツールの実装。
 関連要件: REQ-UI-011。
 
@@ -20,7 +20,7 @@
 パンできるのは中ボタンドラッグだけで、これはトラックパッドのユーザーには
 実質使えない。issue: `MED-APP-15`（本計画が引き受ける）。
 
-この状態のため `done/pointer-feedback-plan.md` は Hand / Zoom のカーソル
+この状態のため `M1-correctness/pointer-feedback.md` は Hand / Zoom のカーソル
 （`OpenHand` / 虫眼鏡相当）を**意図的に見送っている** — 掴めるように見えて
 動かない状態を作らないため。本計画がその保留も解消する。
 
@@ -32,7 +32,7 @@ NodeEditor には矩形選択がある（`DragMode::SelectBox`）が、Viewer �
 
 ### 3. REQ-UI-011 が v1.5 / v2 に送った項目が引受先を持っていない
 
-`done/tool-system-plan.md` は完了して `done/` に移っており、REQ-UI-011 の
+`M5-ux/tool-system.md` は完了して `done/` に移っており、REQ-UI-011 の
 本文が挙げる次の項目は**どの live 計画にも無い**。
 
 | 項目 | REQ-UI-011 での位置づけ |
@@ -78,7 +78,7 @@ REQ-UI-011 の v1.5 記述どおり、アクティブレイヤー内でヒット
 ### 点の挿入 / 削除とハンドル分離は `PathPoints` の中だけで完結させる
 
 パスの編集は `ParameterValue::PathPoints` の書き換えなので、既存の
-undo・永続化・Properties 経路に乗る（`done/tool-system-plan.md` の設計を
+undo・永続化・Properties 経路に乗る（`M5-ux/tool-system.md` の設計を
 変えない）。`in_tan` / `out_tan` の対称連動を切るのは点ごとのフラグではなく
 **値そのもの**で表す（対称かどうかは 2 つの接線を見れば分かる。フラグを増やすと
 永続化とマイグレーションが増える）。
@@ -90,7 +90,7 @@ undo・永続化・Properties 経路に乗る（`done/tool-system-plan.md` の�
 - Hand: 左ドラッグでパン（一時ハンドと常時ハンドの両方）
 - Zoom: クリックで拡大 / Alt+クリックで縮小 / ドラッグで矩形ズーム
 - どのツール中でも中ボタンドラッグはパン（既存挙動を維持）
-- `done/pointer-feedback-plan.md` が保留したカーソル（Hand は `OpenHand` /
+- `M1-correctness/pointer-feedback.md` が保留したカーソル（Hand は `OpenHand` /
   ドラッグ中 `ClosedHand`、Zoom は `Crosshair`）をこの単位で付ける
 - `MED-APP-15` を解消する
 
@@ -381,11 +381,11 @@ undo・永続化・Properties 経路に乗る（`done/tool-system-plan.md` の�
 ## 非対象
 
 - **ピクセル精度のヒットテスト**（REQ-UI-011 の v2）。評価済みアルファを
-  読む必要があり、`done/viewer-inspection-plan.md` のピクセル読み取りと同じ
+  読む必要があり、`M1-correctness/viewer-inspection.md` のピクセル読み取りと同じ
   データ経路になるので、そちらが入ってから判断する
 - **殻変換が非恒等なレイヤーでの編集**（REQ-UI-011 の v2）。
-  `done/viewer-overlay-manipulator-plan.md` の `OVL-7`（殻マニピュレータ）が
+  `M5-ux/viewer-overlay-manipulator.md` の `OVL-7`（殻マニピュレータ）が
   殻を直接編集できるようにするので、その後に再検討する
 - **パスアニメーション**（点列の時間変化）。`docs/specifications/path-channel.md` の設計メモ
   のみで実装は保留
-- **吸着**。`done/viewer-snap-guides-plan.md` の担当
+- **吸着**。`M5-ux/viewer-snap-guides.md` の担当

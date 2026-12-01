@@ -123,7 +123,7 @@
   件数で示す。
 - **計画書が引き受けた issue はクラスタから外す**（`M3-responsiveness/cache.md` が 7 件、
   `M3-responsiveness/gpu-compositing.md` が 5 件、`M3-responsiveness/settings-screen.md` が 2 件、
-  完了した `done/ui-responsiveness-plan.md` が 3 件）。同じ関数を 2 方向から
+  完了した `M1-correctness/ui-responsiveness.md` が 3 件）。同じ関数を 2 方向から
   直して衝突させないため。
 - クラスタ行に完了条件は書かない。issue 個票の「修正方針」と「検証」が正。
 

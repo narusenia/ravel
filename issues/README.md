@@ -35,7 +35,7 @@
 | 音声・A/V 同期 | 完了（フェーズ A3「音声の正しさ」） |
 | 音声の準備と停止（実機で発覚） | 完了（フェーズ A4「音声が編集に追いつくこと」） |
 | NodeEditor 固有の再描画 + 操作の即効修正 | 完了（フェーズ A） |
-| もっさり 第1段（評価・レンダー回数） | 完了（`done/ui-responsiveness-plan.md`） |
+| もっさり 第1段（評価・レンダー回数） | 完了（`M1-correctness/ui-responsiveness.md`） |
 | もっさり 第2段（描画1回あたり） | フェーズ H（`M3-responsiveness/gpu-compositing.md`。`HIGH-05` は済） |
 | もっさり 第3段（評価器のアルゴリズム）+ パネル1回あたり | 完了（フェーズ C3「応答性の残り」） |
 | もっさり 第4段（メディア・スクラブ） | フェーズ C2（`M3-responsiveness/cache.md`）と C3 |
@@ -57,7 +57,7 @@
 ### 第1段: 評価・レンダー回数を減らす（変更は小さく効果は最大）
 
 **完了**（PR #191 / #192 / #193）。設計と実装単位は
-`docs/implementation/done/ui-responsiveness-plan.md`（RESP-1〜3）。
+`docs/implementation/M1-correctness/ui-responsiveness.md`（RESP-1〜3）。
 ただし実測の結論は「体感の主因は第1段ではなく第2段」だった。
 
 1. **[CRIT-01](closed/CRIT-01-eval-update-notifies-whole-workspace.md)** — 解決済み
@@ -96,7 +96,7 @@
 ### 第3段: 評価器のアルゴリズム的コスト
 
 **解決済み**（フェーズ C3、`RESP3-1`〜`RESP3-4`）。設計と実装単位は
-`docs/implementation/done/responsiveness-stage3-plan.md`。
+`docs/implementation/M3-responsiveness/responsiveness-stage3.md`。
 
 8. **[HIGH-01](closed/HIGH-01-evaluator-no-adjacency-index.md)** — 解決済み（2026-08-13、#395）
    隣接インデックスが無く、ノード訪問ごとに全エッジ走査（1回の pull が O(N·E)）。

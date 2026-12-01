@@ -252,7 +252,7 @@ pub enum ParameterValue {
     /// keyframe on `16_777_217` reads back as `16_777_216`. That is the price
     /// of reusing the f32 keyframe model rather than making
     /// `AnimationChannel` generic (382 references — see
-    /// `docs/implementation/done/…discrete-keyframes` decision notes), and it
+    /// `docs/implementation/M2-format/discrete-keyframes.md` decision notes), and it
     /// is a ceiling no builtin parameter reaches: these are counts, divisions
     /// and enum-like selections. A parameter that needs the full `i32` range
     /// animated needs an integer channel, not this one.

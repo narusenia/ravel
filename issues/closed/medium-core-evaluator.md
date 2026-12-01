@@ -265,7 +265,7 @@ O(キャッシュサイズ) の走査が走る。
 Viewer 側で背景色っぽい quad を描く方式は採らない（書き出しで背景が消え、
 Viewer と出力が食い違う）。ハードコードされた黒 quad は撤去する。
 
-**引受先**: `docs/implementation/done/viewer-inspection-plan.md` の `INSP-1`
+**引受先**: `docs/implementation/M1-correctness/viewer-inspection.md` の `INSP-1`
 （チェッカーボード表示と同じ単位。背景の描き方をまとめて扱う）
 
 ---
@@ -341,7 +341,7 @@ Viewer と出力が食い違う）。ハードコードされた黒 quad は撤�
 >
 > **テスト**: `panels::viewer::geometry::tests::the_core_and_the_viewer_measure_one_rectangle`
 > （点だけ / インスタンスだけ / 両方 / 空 の 4 つで同じ矩形）。
-> 計画は `docs/implementation/done/geometry-drawn-bounds-plan.md`。
+> 計画は `docs/implementation/M5-ux/geometry-drawn-bounds.md`。
 
 **該当**: `crates/ravel-core/src/geometry/container.rs` の
 `Geometry::positions_bounds`（`GeometricData::bounds` の実装）
@@ -500,7 +500,7 @@ group の種まきを拒否している）。
 **修正方針**: 予約属性について「列が無いときの値」を ravel-core に 1 つ置き、
 連結の 3 箇所・`field.apply` の作成・`style` の `unset`・`rasterize` の読みを
 すべてそこへ寄せる。予約されていない列は型ゼロのまま。継承する属性の扱いは
-利用者の判断が要る。計画は `docs/implementation/done/absent-attribute-fill-plan.md`。
+利用者の判断が要る。計画は `docs/implementation/M1-correctness/absent-attribute-fill.md`。
 
 **severity の根拠**: bug（出力そのものが誤り、かつ無言）。high に近いが、
 片側に列が無いマージ・展開という条件を踏んだときだけで、データは壊れないので medium。

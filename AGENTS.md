@@ -61,8 +61,8 @@ in `.agents/rules/` (see **Path-specific rules**), not here.
 - `docs/implementation`: per-feature implementation plans, grouped by
   milestone (`M{n}-*/`). `roadmap.md` lists the milestones; each milestone's
   `README.md` table is the **only** place a unit's state and dependencies live
-  (ADR-0001). `backlog.md` holds only items with no plan yet. The historical
-  TASK-ID generation in `docs/implementation/archive/` is provenance only
+  (ADR-0001). `backlog.md` holds only items with no plan yet. The earliest
+  TASK-ID-generation plans in `M0-foundation/` (`task-*.md`) are provenance only
 - `docs/adr`: design-decision records (the template and ADR-0001)
 - `issues`: audit findings split by severity (`high`, `medium`, `low`), indexed
   by `issues/README.md`, which covers **open findings only**. Known debt,
@@ -88,7 +88,7 @@ Important references:
   `scripts/docs.sh id <ID>`)
 - `docs/implementation/backlog.md` (items with no plan yet)
 - `docs/adr/0001-docs-structure.md` (why the docs are laid out this way)
-- `docs/implementation/done/layer-network-model-plan.md` (per-layer node network
+- `docs/implementation/M0-foundation/layer-network-model.md` (per-layer node network
   model, implemented; requirements in `docs/requirements/REQ-LAYER.md`)
 
 ## Path-specific rules
@@ -126,7 +126,7 @@ A change that spans multiple crates, multiple panels, or reworks a subsystem
 plan in `docs/implementation/` before code is written. The plan states the
 problem, the target architecture, reviewable implementation units, and
 per-phase completion criteria — use
-`docs/implementation/done/gpui-command-focus-refactor-plan.md` as the template.
+`docs/implementation/M0-foundation/gpui-command-focus-refactor.md` as the template.
 Small fixes and single-panel features do not need a plan.
 
 ## Verification and review

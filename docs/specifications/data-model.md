@@ -180,7 +180,7 @@ variant を位置で索引するので、途中に挿入すると既存 journal 
 > サブグラフ」および「Composition 全体の平坦化コンパイル（Evaluator 変更不要）」
 > を撤回。**1 レイヤー = 殻 + 1 ノードネットワーク**（Houdini 的）に移行。
 > 詳細要件は REQ-LAYER、実装計画は
-> `docs/implementation/done/layer-network-model-plan.md` を参照。
+> `docs/implementation/M0-foundation/layer-network-model.md` を参照。
 
 #### Composition
 
@@ -425,7 +425,7 @@ im::HashMap<AssetId, MediaAssetEntry>` が評価時のアセット表
 （`ravel-core::composition::asset`）。キーは採番される `AssetId` で、
 表示名（`MediaAssetEntry::name`）とは別物 — 参照は ID なので MediaBin から
 自由に改名でき、同名の素材が 2 つあってもよい
-（`docs/implementation/done/asset-identity-plan.md`）。
+（`docs/implementation/M2-format/asset-identity.md`）。
 `media` ノードは `asset_id` パラメータでこの表を引き、`AssetKind` に応じて
 3 経路でフレームを得る。`Container` はレイヤーローカル時間（秒）から
 `media_frame = floor(t · media_fps)`（ストリーム末尾に clamp）でフレームを
@@ -600,7 +600,7 @@ format v3 の `MediaAssetEntry { path: PathBuf }`（常に絶対）がそのま�
 - **読み込み時**、`path` をプロジェクトルート（`.ravprj` を置くディレクトリ）と
   変数表で解決して `resolved` を埋める。解決できなければ `None` = オフライン。
   オフラインのアセットを指す `media` ノードは評価を失敗させず、ctx の解像度の
-  透明フレームを返す（`docs/implementation/done/media-import-plan.md` の決定 7）。
+  透明フレームを返す（`docs/implementation/M1-correctness/media-import.md` の決定 7）。
 - **`Save As` でプロジェクトルートが変わったとき**、新しいルートを基準に
   `path` を相対化し直し、`resolved` を張り直す（`rebase_asset_references`）。
   `Variable`（`${PROJECT_ROOT}/…`）はユーザーが選んだ形なので書き換えず、

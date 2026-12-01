@@ -133,7 +133,7 @@ sim はサブフレーム状態を持たないため、N 回評価しても同�
 
 副次的な効果:
 
-- `done/per-instance-modulation-plan.md` が「`sample` が `u64` しか取らず量子化
+- `M6-expression/per-instance-modulation.md` が「`sample` が `u64` しか取らず量子化
   される」ことを理由に採った時間オフセットの回避設計が不要になる。
 - FX-5 のタイムリマップが整数フレームに丸めずに済む。
 - 24fps コンプに 30fps 素材を載せたときの補間が正しくなる。
@@ -180,7 +180,7 @@ sim はサブフレーム状態を持たないため、N 回評価しても同�
 - 品質切替でキャッシュが無効化されるテスト。
 - Viewer が `Preview`、レンダーワーカーが `Final` を要求するテスト。
   後半はこの単位の時点でレンダーワーカーが存在せず果たせなかった。
-  `done/render-export-plan.md` の `EXPORT-2` が `RenderQueue` と同時に回収済み。
+  `M3-responsiveness/render-export.md` の `EXPORT-2` が `RenderQueue` と同時に回収済み。
 - `ViewerResolution` の係数と `quality` が独立に効くテスト
   （`Full` × `Preview`、`Quarter` × `Final` が両方成立する）。
 

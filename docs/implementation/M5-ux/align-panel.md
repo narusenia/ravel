@@ -40,7 +40,7 @@ REQ-UI-011、REQ-LAYER。
 
 レイヤーの見た目の矩形は**そのレイヤーのネットワークを評価しないと
 分からない**。Viewer は既に選択レイヤーのバウンディングボックスを
-オーバーレイ表示しているはずなので（`done/tool-system-plan.md` の
+オーバーレイ表示しているはずなので（`M5-ux/tool-system.md` の
 選択ツール）、**その経路を再利用する**。
 
 再利用できない場合は、position のみを基準にした整列（要素の大きさを
@@ -79,7 +79,7 @@ UI で示す。
 
 ### 単位 2: パネルと配線
 
-- `PanelKind::Align` を追加（`done/attribute-spreadsheet-plan.md` 単位 3 の
+- `PanelKind::Align` を追加（`M5-ux/attribute-spreadsheet.md` 単位 3 の
   登録先一覧と同じ手順）。
 - レイヤー選択を読み、`LayerTransform` の position チャネルをオフセット。
 - 1 undo ステップ。

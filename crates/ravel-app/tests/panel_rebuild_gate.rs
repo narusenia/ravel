@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! The panel rebuild gate (RESP-2 of
-//! `docs/implementation/done/ui-responsiveness-plan.md`, issue HIGH-07) and the
+//! `docs/implementation/M1-correctness/ui-responsiveness.md`, issue HIGH-07) and the
 //! per-gesture sync cost measured through `panels::sync_probe`.
 //!
 //! Every panel that mirrors the document observes `ProjectState`, and the

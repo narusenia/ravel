@@ -8,7 +8,7 @@
 
 シェイプ生成（`shape.*` 5 種）・複製（`scatter.*` 4 種）・属性操作
 （`attribute.*` 4 種）・ラスタライズは
-`done/geometry-pipeline-ui-plan.md`（#60–#63）で完了済み。本計画はその上に載る
+`M0-foundation/geometry-pipeline-ui.md`（#60–#63）で完了済み。本計画はその上に載る
 **変調（modulation）層**だけを対象とする。
 
 ## 問題
@@ -454,7 +454,7 @@ Lua は REQ-CODE-001 のコード Layer 専用で未達だが、per-instance 変
   `M6-expression/vector-field.md`。
 - **フィールドの GPU 評価**。`M8-platform/gpu-resident-geometry.md` の単位 2。
   本計画は境界を開けておくだけで、WGSL は書かない。
-- **属性スプレッドシート UI**。`done/attribute-spreadsheet-plan.md` に分離。
+- **属性スプレッドシート UI**。`M5-ux/attribute-spreadsheet.md` に分離。
   変調結果の目視検査はそちらが担う。
 - REQ-MOGRAPH-002（パーティクル）以降。004 プロシージャルタイポグラフィが
   本計画の直後の対象。

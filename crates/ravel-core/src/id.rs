@@ -209,7 +209,7 @@ impl fmt::Display for LayerId {
 /// left behind by the deletion surface as offline instead of silently
 /// attaching to the new file. The same property is what makes a layer copied
 /// between projects fail to resolve rather than resolve to something else
-/// (`docs/implementation/done/asset-identity-plan.md`).
+/// (`docs/implementation/M2-format/asset-identity.md`).
 ///
 /// Before `.ravprj` v9 an asset was keyed by that display string directly;
 /// [`Deserialize`] still accepts the old form, which is what makes the v8 → v9

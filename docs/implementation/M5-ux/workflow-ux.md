@@ -228,7 +228,7 @@ Position と Scale）。修飾なしは置換。同じキーをもう一度押�
 プロパティ行の値を Timeline 上で直接いじる。**Properties への往復を消す**のが
 目的で、往復基準に直接効く単位。
 
-- 既存の `ScrubInput` の挙動に合わせる（`done/param-range-scrub-input-plan.md`）
+- 既存の `ScrubInput` の挙動に合わせる（`M0-foundation/param-range-scrub-input.md`）
 - **コミットは 1 ジェスチャー 1 undo**。`HIGH-28`（スクラブ中の再構築で
   `Commit` が失われる）と同じ穴を作らないこと。着手時に `HIGH-28` の
   修正が入っているかを確認し、入っていなければ先に直す

@@ -888,7 +888,7 @@ impl Composition {
 /// Keyed by [`AssetId`] since `.ravprj` v9. The display string that used to be
 /// the key lives on [`MediaAssetEntry::name`], so renaming an asset breaks no
 /// reference and a re-imported file is a different asset rather than the same
-/// one (`docs/implementation/done/asset-identity-plan.md`).
+/// one (`docs/implementation/M2-format/asset-identity.md`).
 pub type MediaAssets = im::HashMap<AssetId, MediaAssetEntry>;
 
 /// Unified document snapshot containing the node graph and all compositions.
@@ -1437,7 +1437,7 @@ fn backfill_template_params(graph: &Graph, registry: &NodeRegistry) -> Graph {
 /// Rewrite renamed node type keys to their canonical form in one graph.
 ///
 /// Currently the only rename is `video` → `media` (the unified media node,
-/// `docs/implementation/done/media-import-plan.md` decision 2). Aliases are
+/// `docs/implementation/M1-correctness/media-import.md` decision 2). Aliases are
 /// resolved on load rather than registered twice so every later lookup —
 /// registry templates, processor dispatch, param ranges — sees only the
 /// canonical key. Subnet inner graphs are normalized recursively.
@@ -2158,7 +2158,7 @@ impl Document {
     /// reserved, and everything else is in this list. That is what makes a
     /// static scan enough to warn about: a render never discovers a
     /// reference this did not already know was dead
-    /// (`docs/implementation/done/render-warning-channel-plan.md`).
+    /// (`docs/implementation/M1-correctness/render-warning-channel.md`).
     ///
     /// A connected parameter port counts too, and is reported as
     /// [`DynamicIdentifier::ParameterPort`] in preference to whatever the

@@ -65,7 +65,7 @@ issue: `MED-CORE-09`（本計画が引き受ける）。
 ### 透過表示は「背景の描き方」のオプションで、オーバーレイではない
 
 チェッカーボードは絵の下に敷くもので、絵の上に重ねる
-`done/viewer-overlay-manipulator-plan.md` の機構には乗らない。背景の描画モード
+`M5-ux/viewer-overlay-manipulator.md` の機構には乗らない。背景の描画モード
 （コンプ背景色 / チェッカーボード / 単色）として持つ。
 
 ### チャンネル単独表示は表示経路の変換で行う
@@ -278,6 +278,6 @@ REQ-UI-004 は波形モニタ / ベクトルスコープ / ヒストグラム / 
   評価パイプライン全体の話なので本計画では扱わない（`INSP-5` の判断対象）
 - **A/B 比較・差分表示・外部モニタ出力**。REQ-UI-004 の「将来」項目
 - **ROI（作業領域）枠**。部分レンダリングの機能が無いので、枠だけ描いても
-  何にも使われない。`M3-responsiveness/cache.md` / `done/render-export-plan.md` が部分評価を
-  持った時点で引き取る（`done/viewer-overlay-manipulator-plan.md` の棚卸し表に
+  何にも使われない。`M3-responsiveness/cache.md` / `M3-responsiveness/render-export.md` が部分評価を
+  持った時点で引き取る（`M5-ux/viewer-overlay-manipulator.md` の棚卸し表に
   見送りとして記録済み）

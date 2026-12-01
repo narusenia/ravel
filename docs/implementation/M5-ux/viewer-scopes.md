@@ -1,13 +1,13 @@
 # スコープ 4 種（波形 / ベクトル / ヒストグラム / パレード）実装計画
 
-> **Status**: 計画のみ — 2026-08-25（`done/viewer-inspection-plan.md` の `INSP-5` が
+> **Status**: 計画のみ — 2026-08-25（`M1-correctness/viewer-inspection.md` の `INSP-5` が
 > 引き取りを判断してこの計画に切り出した）
 
 対象: REQ-UI-004 が Must で要求する波形モニタ / ベクトルスコープ /
 ヒストグラム / パレードの 4 パネル。関連要件: REQ-UI-004、REQ-UI-005
 （多重インスタンスと Document / View 分離）。
 
-## なぜ `done/viewer-inspection-plan.md` から切り出したか
+## なぜ `M1-correctness/viewer-inspection.md` から切り出したか
 
 `INSP-5` は「本計画で引き取るか、別計画に切るか」を決める単位だった。
 別計画にした理由は 3 つある。
@@ -27,7 +27,7 @@
    表示参照の測り方は色管理の計画へ送る（下の「非対象」）
 
 つまり AGENTS.md の Design gate に当たる規模（複数クレート・複数パネル・
-評価経路）なので、`done/viewer-inspection-plan.md`（Viewer の表示オプション）に
+評価経路）なので、`M1-correctness/viewer-inspection.md`（Viewer の表示オプション）に
 足すのではなく独立した計画にした。
 
 ## すでにあるもの
@@ -209,4 +209,4 @@ DisplayTransform                      ScopeSummary（Global、1 フレーム 1 �
 - **スコープからの操作**（波形をドラッグしてリフト / ゲインを動かす等）。
   カラコレノードが揃ってからの話
 - **スコープ専用の ROI**。部分評価が無いので枠だけ描いても使われない
-  （`done/viewer-inspection-plan.md` の非対象と同じ理由）
+  （`M1-correctness/viewer-inspection.md` の非対象と同じ理由）

@@ -125,7 +125,7 @@ EvalContext.resolution   ← 既存。評価はこれだけを見る
 評価 → FrameBuffer → ViewerImage（BGRA）→ GPUI
         ▲
         └ ビューアは表示時にコンポ座標へスケールする（既存の仕組み。
-          `done/viewer-comp-coordinate-scale-plan.md`）
+          `M5-ux/viewer-comp-coordinate-scale.md`）
 ```
 
 **`viewer_resolution()` は係数の適用に置き換わり、`VIEWER_MAX_DIM` は消える。**
@@ -249,7 +249,7 @@ EvalContext.resolution   ← 既存。評価はこれだけを見る
 ## 落とし穴
 
 - **`VIEWER_MAX_DIM` の撤去はビューアのスケール表示に触る。**
-  `done/viewer-comp-coordinate-scale-plan.md` が入れた「評価バッファ解像度と
+  `M5-ux/viewer-comp-coordinate-scale.md` が入れた「評価バッファ解像度と
   コンポ座標の変換」がそのまま効くはずだが、上限が消えて評価解像度が
   コンポ解像度と一致しうる（`Full`）ので、**スケール 1.0 の経路を確認する**
 - ~~**`ViewerImage::from_frame_buffer` は毎ピクセルの CPU ループ**で、
@@ -272,5 +272,5 @@ EvalContext.resolution   ← 既存。評価はこれだけを見る
 - `M8-platform/gpu-backend.md` の `GPUBK-9`（本計画の判断根拠となる計測）
 - `M3-responsiveness/gpu-compositing.md` の `GPUCOMP-11`（`VIEWER_MAX_DIM` の判断。
   本計画へ委譲）
-- `done/viewer-comp-coordinate-scale-plan.md`（評価バッファとコンポ座標の変換）
-- `done/render-export-plan.md`（書き出しはコンポ解像度。係数は掛からない）
+- `M5-ux/viewer-comp-coordinate-scale.md`（評価バッファとコンポ座標の変換）
+- `M3-responsiveness/render-export.md`（書き出しはコンポ解像度。係数は掛からない）

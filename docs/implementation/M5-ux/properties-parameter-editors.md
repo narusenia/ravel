@@ -32,7 +32,7 @@ Properties では `PropertyField::String` になり、`"0:0,0.5:0.8,1:1"` を
 ロード時変換が拾う。**残っているのは Properties 側の受け皿**（単位 2）で、
 現状は読み取り専用サマリ（`N points`）が出るだけ。
 
-`field.curve_remap` は変調の中核ノードで、`done/per-instance-modulation-plan.md` が
+`field.curve_remap` は変調の中核ノードで、`M6-expression/per-instance-modulation.md` が
 用意する変調層の要になる。
 
 ### 2. カラーランプの置き場所が無い
@@ -450,7 +450,7 @@ Blender の ColorRamp 相当。`ParameterValue::Ramp` の値ドメインの消�
 - 入力が範囲外のとき両端にクランプされるテスト ✅
   （`out_of_range_input_clamps_to_the_end_stops`）
 - `layer.info(index) → color.ramp` でレイヤーごとに色が変わる結合テスト
-  （`layer.info` は `done/scene-info-nodes-plan.md` 単位 2 が追加した）
+  （`layer.info` は `M5-ux/scene-info-nodes.md` 単位 2 が追加した）
   → **`layer.info` 版は `INFO-2` で追加する。** `layer.info` が未実装のため、
   駆動源を `math.scalar` に差し替えた結合テストで代替した
   （`a_driven_value_changes_the_colour`: 上流のスカラーが変われば出力色が
@@ -505,5 +505,5 @@ Blender の ColorRamp 相当。`ParameterValue::Ramp` の値ドメインの消�
 - **カーブ / ランプ自体のアニメーション**。上記の決定事項どおり v1 では扱わない
 - **プリセット（イージングライブラリ）**。値の表現が固まってから
 - **`PathPoints` のエディタ化**。Viewer のペンツールが担当
-  （`done/tool-system-plan.md`）。Properties 側は現状の ReadOnly 表示を維持する
+  （`M5-ux/tool-system.md`）。Properties 側は現状の ReadOnly 表示を維持する
 - **LUT の編集**。`M6-expression/effects-library.md` が `.cube` 読み込みとして扱う

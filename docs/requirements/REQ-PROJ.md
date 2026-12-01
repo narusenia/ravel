@@ -75,7 +75,7 @@
   なので、他人が作ったプリセットをそのまま置ける。層マージがフィールド単位なのに
   対し、バインドはコマンド単位でマージし chord を別コマンドから外す規則を持つ）。
   ワークスペース配置も層化しないので別ファイル。判断の根拠は
-  [`../implementation/M3-responsiveness/settings-screen.md`](../implementation/M3-responsiveness/settings-screen.md)。
+  [`settings-screen.md`](../implementation/M3-responsiveness/settings-screen.md)。
   項目がファイルとして扱いにくい規模に育ったら分割を再検討する。
 - **グローバル設定構造**（`<config_base>` は OS 別の設定ベース。上記参照）:
   ```text
@@ -122,7 +122,7 @@
 
 - **優先度**: Must
 - **ステータス**: Implemented（2026-08-03 新設。機構は
-  `implementation/done/exposed-parameters-plan.md`、CLI からの差し替えは
+  `implementation/M2-format/exposed-parameters.md`、CLI からの差し替えは
   `render-export-plan.md` の `EXPORT-3` で実装済み。UI で作った宣言を
   `ravel-cli render --param` で差し替えて書き出す往復を実機で確認済み）
 - **説明**: 「名前・型・既定値・説明を宣言し、内部のパラメータに束縛する」という

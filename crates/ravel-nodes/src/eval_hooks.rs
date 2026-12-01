@@ -15,7 +15,7 @@
 //! and the [`RenderQueue`](ravel_core::runtime::RenderQueue) the headless
 //! `ravel-cli` spawns. A hooks implementation that only a GUI binary could
 //! reach would make "the CLI renders through the same worker" impossible to
-//! hold (`docs/implementation/done/render-export-plan.md`).
+//! hold (`docs/implementation/M3-responsiveness/render-export.md`).
 
 use ravel_core::cache_budget::SharedCacheBudget;
 use ravel_core::composition::Document;

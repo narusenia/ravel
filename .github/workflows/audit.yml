@@ -1,0 +1,40 @@
+name: Dependency audit
+
+# Advisories appear against code that has not changed, so this runs on a
+# schedule as well as when the lockfile or the policy changes. It is a separate
+# workflow from `ci.yml` so a weekly run does not rebuild the matrix.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "Cargo.lock"
+      - "deny.toml"
+      - ".github/workflows/audit.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Licenses and bans are decided by `deny.toml` and are clean today, so
+      # they gate.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check licenses bans
+
+      # The first run found real advisories (ZIP extraction, an unsound
+      # `im`, unmaintained crates) that need a dependency decision, not a
+      # workflow edit. Reported but not gating until they are triaged; make
+      # this blocking by removing `continue-on-error`.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        continue-on-error: true
+        with:
+          command: check advisories

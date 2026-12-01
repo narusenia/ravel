@@ -4,14 +4,14 @@
 
 ## 着手前
 
-1. **`docs/implementation/backlog.md` で単位を探す。** 「今すぐ着手できるもの」の
-   表が依存の解決済みなもの
-2. **順序の根拠は `docs/implementation/roadmap.md`。** backlog は「何があるか」、
-   roadmap は「どの順でやるか、なぜその順か」
-3. 設計は各計画書（`docs/implementation/*-plan.md`）が正。**古い計画文書と
+1. **`scripts/docs.sh id <ID>` か `docs/implementation/M*/README.md` の表で単位を探す。**
+   状態 `🟡` が依存の解決済みなもの
+2. **マイルストーンは `docs/implementation/roadmap.md`。** 順序の判断基準は
+   `docs/adr/0001-docs-structure.md` の付録
+3. 設計は各計画書（`docs/implementation/` の計画書）が正。**古い計画文書と
    実装が食い違うときは実装が正**
 4. バグ・負債・性能問題は `issues/`（深刻度別）。issue は実装単位ではないので
-   backlog には載らない
+   マイルストーンの表には載らない
 
 ## 設計ゲート
 
@@ -46,7 +46,7 @@
 対応表は [doc-checklist.md](doc-checklist.md) が持つ（ここには複製しない）。
 要点だけ:
 
-- `backlog.md` / `roadmap.md` / `implementation/README.md` の**三者は同時に直す**
+- 単位の状態は該当マイルストーンの `README.md` の表**だけ**を直す
 - UI の挙動を変えたら `specifications/ui/<view>.md`（設計意図）と
   `ui-impl-status.md`（実装状況）の**両方**
 - 登録経路とアセット形式を変えたら `docs/dev/` の該当手順（規約で義務）

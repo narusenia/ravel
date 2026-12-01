@@ -1,7 +1,7 @@
 ---
 name: plane-sync
 description: >-
-  docs/implementation/backlog.md の実装単位と issues/ を Plane（workspace
+  docs/implementation/M*/README.md の単位表と issues/ を Plane（workspace
   `ravel` / project `RAVEL`）へ一方向に写す。scripts/plane-sync.py が差分を
   出し、このスキルが Plane MCP で反映する。リポジトリが正本で、Plane 側の
   手編集は次の同期で上書きされる。
@@ -17,7 +17,7 @@ description: >-
 
 | 元 | Plane の state | label | module |
 |---|---|---|---|
-| 単位 🟡 | Todo | `unit` | backlog の `###` 節（`done/` は除いた名前） |
+| 単位 🟡 | Todo | `unit` | M*/README.md の `##` 節（`done/` は除いた名前） |
 | 単位 ⬜ / ❓ | Backlog | `unit`（❓ は `判断待ち` も） | 同上 |
 | 単位 ✅ / ❌ | Done / Cancelled | `unit` | 同上 |
 | issue（open） | Todo | `issue` + 種別 | なし |

@@ -30,21 +30,22 @@
 
 ## 計画・課題を動かしたとき
 
-`backlog.md` / `roadmap.md` / `implementation/README.md` の**三者は同時に直す**。
-片方だけ直さない。
+**単位の状態の置き場は、該当マイルストーンの `README.md` の表 1 か所だけ**
+（[`../implementation/roadmap.md`](../implementation/roadmap.md) が M の一覧、
+[ADR-0001](../adr/0001-docs-structure.md)）。計画書・`roadmap.md`・`backlog.md`
+に状態を写さない。
 
 | したこと | 直すもの |
 |---|---|
-| 計画書を新規作成 | [`../implementation/README.md`](../implementation/README.md) の In progress / Planned 表、[`../implementation/backlog.md`](../implementation/backlog.md) にセクション、[`../implementation/roadmap.md`](../implementation/roadmap.md) にフェーズ割り当て |
-| 実装単位を追加 / 削除 / 分割 | 計画書と `backlog.md` の表（依存列も） |
-| 単位を着手可能にした（依存が解けた） | `backlog.md` の状態記号（`⬜` → `🟡`） |
-| 単位をマージした | `backlog.md` を `✅` + PR 番号（**行は消さない**） |
-| 計画の全単位が完了した | 計画書を `done/` へ移動、`implementation/README.md` の Done 表へ、ソースの doc コメント参照も移す |
-| フェーズの全単位が完了した | `roadmap.md` の進捗表（状態と完了日）、該当フェーズ節に実施結果 |
-| 着手順の判断を変えた | `roadmap.md`（**根拠も書く**。表だけ動かさない） |
+| 計画書を新規作成 | 該当 M の `README.md`（「計画」へのリンクと単位表）。どの M にも当たらなければ `backlog.md` |
+| 実装単位を追加 / 削除 / 分割 | 計画書と該当 M の `README.md` の表（依存列も） |
+| 単位を着手可能にした（依存が解けた） | 該当 M の `README.md` の状態記号（`⬜` → `🟡`） |
+| 単位をマージした | 該当 M の `README.md` を `✅` + PR 番号。単位の PR 自体はこの表を触らない（マージ後に呼び出し側が main で直す） |
+| マイルストーンの全単位が完了した | `roadmap.md` の完了条件を確かめる |
+| 着手順の判断を変えた | ADR-0001 の判断基準に照らし、根拠を残す |
 | issue を起票した | 深刻度別ファイル、[`../../issues/README.md`](../../issues/README.md) の件数とクラスタ |
-| issue を計画が引き受けた | issue 個票に引受先を追記、`roadmap.md` のクラスタ行から外す |
-| issue を解決した | 個票の冒頭に PR 番号（行は消さない）、`issues/README.md` の件数 |
+| issue を計画が引き受けた | issue 個票に引受先を追記 |
+| issue を解決した | 個票の冒頭に PR 番号、`issues/README.md` の件数（単位の PR では触らない。マージ後に main で） |
 | 要件の受入条件を満たした | `../requirements/REQ-*.md` のチェックボックス |
 
 ## 書いてはいけないこと
@@ -66,7 +67,7 @@
 
 - [ ] 上の対応表で、触った範囲に該当する行をすべて処理した
 - [ ] 追加した文書が索引から辿れる（[`../README.md`](../README.md) /
-      [`README.md`](README.md) / `ui-spec.md` / `implementation/README.md`）
+      [`README.md`](README.md) / `ui-spec.md` / `implementation/roadmap.md` / `M*/README.md`）
 - [ ] 相対リンクが切れていない
 - [ ] 未実装項目に担当計画を書いた
 - [ ] ロケールを追加したなら en と ja の両方に入れた

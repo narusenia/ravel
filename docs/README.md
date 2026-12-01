@@ -27,7 +27,7 @@ After Effects 型の `Composition` / `Layer`。
 
 ```bash
 scripts/docs.sh <keyword>      # 役割別にグループ化して検索
-scripts/docs.sh id PTR-3       # 実装単位（backlog / 計画書 / roadmap）
+scripts/docs.sh id PTR-3       # 実装単位（M*/README.md の表 / 計画書）
 scripts/docs.sh id MED-CORE-09 # issue（個票 / 引受先）
 scripts/docs.sh panel viewer   # 仕様 + 実装状況 + 未実装 + 関連計画 + issue
 scripts/docs.sh map            # 役割の地図
@@ -79,18 +79,26 @@ mise run docs:check            # リンク切れ / 索引漏れ / issue 件数�
 
 | ファイル | 役割 |
 |---|---|
-| [backlog.md](implementation/backlog.md) | **全実装単位を 1 枚に並べた表**。着手できるものを探す入口 |
-| [roadmap.md](implementation/roadmap.md) | **どの順でやるか、なぜその順か**。フェーズと並べる基準 |
-| [README.md](implementation/README.md) | 計画書の索引（進行中 / 予定 / 完了） |
-| [plan.md](implementation/plan.md) | サブシステム別の実装概要 |
+| [roadmap.md](implementation/roadmap.md) | **マイルストーンと完了条件**（1 画面） |
+| `M{n}-*/README.md` | マイルストーンごとの**単位表。状態と依存はここだけで管理する** |
+| `M{n}-*/` の計画書 | 機能ごとの計画書（設計の正） |
+| [backlog.md](implementation/backlog.md) | 予定の決まっていない項目だけ |
+| [plan.md](implementation/plan.md) | サブシステム別の実装概要（`SWEEP-0-02` で削除予定） |
 | [perf-baseline.md](implementation/perf-baseline.md) | 評価とレンダーの測定値 |
-| `*-plan.md` | 機能ごとの計画書（設計の正） |
-| [done/](implementation/done/) | 完了した計画（雛形としても使う） |
+| [done/](implementation/done/) | 完了した計画（`SWEEP-0-03` で `M*/` へ移る） |
 | [archive/](implementation/archive/) | 旧 TASK-ID 世代。**由来の記録であって現行設計ではない** |
+
+## 設計判断（ADR）
+
+[adr/](adr/) — 設計判断の記録。雛形は [0000-template.md](adr/0000-template.md)。
+
+| ファイル | 内容 |
+|---|---|
+| [0001-docs-structure.md](adr/0001-docs-structure.md) | `docs/implementation/` をマイルストーン単位で整理する |
 
 ## 課題
 
 [`../issues/`](../issues/) — 深刻度別（critical / high / medium / low）の台帳。
 索引は [`../issues/README.md`](../issues/README.md)。**着手順は持たない**
 （順序は roadmap が決める）。バグ・性能問題・技術的負債はここで、実装単位は
-backlog で追う。
+各マイルストーンの README 表で追う。

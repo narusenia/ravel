@@ -58,10 +58,12 @@ in `.agents/rules/` (see **Path-specific rules**), not here.
   fonts (`assets/fonts/`)
 - `docs/requirements`: product requirements
 - `docs/specifications`: architecture, data model, and UI specifications
-- `docs/implementation`: per-feature implementation plans, indexed by
-  `docs/implementation/README.md`. Live plans sit at the top level; completed
-  ones move to `docs/implementation/done/`. The historical TASK-ID generation
-  in `docs/implementation/archive/` is provenance only, not current design
+- `docs/implementation`: per-feature implementation plans, grouped by
+  milestone (`M{n}-*/`). `roadmap.md` lists the milestones; each milestone's
+  `README.md` table is the **only** place a unit's state and dependencies live
+  (ADR-0001). `backlog.md` holds only items with no plan yet. The historical
+  TASK-ID generation in `docs/implementation/archive/` is provenance only
+- `docs/adr`: design-decision records (the template and ADR-0001)
 - `issues`: audit findings split by severity (`high`, `medium`, `low`), indexed
   by `issues/README.md`, which covers **open findings only**. Known debt,
   performance problems, and bugs live here rather than in the plans. Resolved
@@ -81,10 +83,11 @@ Important references:
   `docs/specifications/ui/`)
 - `docs/ui-impl-status.md` (what actually works today, per panel)
 - `docs/gpui-ui-guide.md`
-- `docs/implementation/backlog.md` (every implementation unit in one table —
-  start here to find work)
-- `docs/implementation/roadmap.md` (what order to do it in, and why)
-- `docs/implementation/README.md` (live plan index with per-plan status)
+- `docs/implementation/roadmap.md` (the milestones; each links to its
+  `M{n}-*/README.md` unit table — start there to find work, or run
+  `scripts/docs.sh id <ID>`)
+- `docs/implementation/backlog.md` (items with no plan yet)
+- `docs/adr/0001-docs-structure.md` (why the docs are laid out this way)
 - `docs/implementation/plan.md` (current implementation overview by subsystem)
 - `docs/implementation/done/layer-network-model-plan.md` (per-layer node network
   model, implemented; requirements in `docs/requirements/REQ-LAYER.md`)

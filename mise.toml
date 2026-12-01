@@ -1,8 +1,8 @@
 # Tool and task management for Ravel.
 #
 # `mise run check` is the canonical verification entry point; CI and the
-# lefthook pre-commit hook run the same tasks. Run `mise run hooks:install`
-# once after cloning to enable the git hooks.
+# lefthook hooks run the same tasks (clippy on pre-push). Run
+# `mise run hooks:install` once after cloning to enable the git hooks.
 
 [tools]
 rust = { version = "1.95", components = "rustfmt,clippy", profile = "minimal" }
@@ -52,6 +52,10 @@ run = "cargo test --workspace"
 [tasks.nextest]
 description = "Workspace tests under nextest (process per test; needs cargo-nextest)"
 run = "cargo nextest run --workspace"
+
+[tasks.dev]
+description = "Run the app with the interactive profile (heavy crates optimised)"
+run = "cargo run --profile dev-interactive -p ravel-app"
 
 [tasks.check]
 description = "Full verification (fmt + lint + clippy + test)"

@@ -74,5 +74,5 @@ gpui-component ウィジェット内蔵アイコン（chevron 等）は
 ## 4. 検証
 
 - `mise run check`（fmt + pattern lint + clippy -D warnings + tests）
-- 見た目の変更は `cargo run` で起動確認（テーマ両対応を意識）
+- 見た目の変更は `mise run dev` で起動確認（テーマ両対応を意識）
 - PR 前に `ravel-review` スキル（render 純粋性等の文脈依存チェック + gate）

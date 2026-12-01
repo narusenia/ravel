@@ -266,12 +266,14 @@ gallery の `gpui_kit_assets::Assets`。`gpui-kit-assets` が持っているグ�
 
 ### dev プロファイルのこと
 
-描画の重い部品を `ravel-widgets` に足すときは、`Cargo.toml` の
-`[profile.dev.package.*]` を思い出す。**このクレートは `opt-level = 2`**
-（カーブエディタの paint サンプリングが opt-level 0 で 3.4 倍遅い:
-32.7ms vs 9.6ms）で、`gpui-ce` = 2 / `taffy` = 3 は debug build の
-1 フレームのため（600 個の flex 子で 54.0ms → 4.3ms）。debug build の
-体感が「部品のバグ」に見えることがあるが、それはこれ。
+描画の重い部品を `ravel-widgets` に足すときは、`Cargo.toml` のプロファイルを
+思い出す。素の `dev` はワークスペースのクレートを opt-level 0 で作る（ビルドを
+速くするため）。**アプリを触って確かめるときは `mise run dev`** — `dev-interactive`
+プロファイルが `ravel-widgets` を `opt-level = 2` にする（カーブエディタの paint
+サンプリングが opt-level 0 で 3.4 倍遅い: 32.7ms vs 9.6ms）。`gpui-ce` = 2 /
+`taffy` = 3 は素の `dev` でも効いていて、debug build の 1 フレームのため
+（600 個の flex 子で 54.0ms → 4.3ms）。debug build の体感が「部品のバグ」に
+見えることがあるが、それはこれ。
 
 ## Theme トークンの使い方
 

@@ -5283,10 +5283,15 @@ mod tests {
     /// Breaks on: raising [`MAX_EVALUATION_DEPTH`] or growing the per-level
     /// pull frame without growing [`EVAL_THREAD_STACK_SIZE`] (this test then
     /// aborts with a stack overflow instead of failing an assertion).
+    ///
+    /// The one-sixteenth margin holds for optimised code. At opt-level 0 (the
+    /// `dev` profile) frames are several times larger, so an unoptimised build
+    /// is held to the whole worker stack instead.
     #[test]
     fn the_deepest_admitted_evaluation_fits_a_sixteenth_of_the_worker_stack() {
+        let divisor = if cfg!(debug_assertions) { 1 } else { 16 };
         std::thread::Builder::new()
-            .stack_size(EVAL_THREAD_STACK_SIZE / 16)
+            .stack_size(EVAL_THREAD_STACK_SIZE / divisor)
             .spawn(|| {
                 let node_count = MAX_EVALUATION_DEPTH as u64;
                 let mut graph = Graph::new();

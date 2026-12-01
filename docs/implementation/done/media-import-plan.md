@@ -38,7 +38,7 @@
 | 7 | オフライン/デコード失敗のレイヤーは**透明フレームとして継続**。評価全体を失敗させない | 大きなコンポジションで 1 枚壊れると全部見えなくなるのを避ける |
 | 8 | アセットのメタデータ表示とパス編集は `PropertiesTarget::MediaAsset { id }` を追加して Properties に出す。MediaBin は一覧列のみ | `Composition` ターゲットの前例と同型。「ターゲットは identify するだけ、値は毎回ドキュメントから解決」規約に乗る |
 
-> **決定 4 の適用範囲は `refactor-plan-0808.md` の単位 10 が狭めた。**
+> **決定 4 の適用範囲は `M5-ux/workflow-ux.md` の単位 10 が狭めた。**
 > インポートは配置しなくなり、配置は独立した操作になった。開始フレームは
 > 再生ヘッドのまま（メニュー / ダブルクリック / Outliner / Viewer へのドロップ）
 > だが、Timeline へドロップした場合だけポインタの指すフレームになる。
@@ -143,7 +143,7 @@ File ▸ Import…（CommandId::FileImport）      OS からのファイル D&D
   「素材からコンポジションを作成」「Relink…」「プロジェクトから削除」。
   削除は**使用中なら確認**（どのコンプの何レイヤーが参照しているかを数えて出す）。
 - 音声アセットも同じパネルに出す（種別フィルタ = 全て / 映像 / 静止画 / 音声）。
-  音声バンクとしてのタグ・カテゴリは `docs/implementation/audio-plan.md` 側。
+  音声バンクとしてのタグ・カテゴリは `docs/implementation/M1-correctness/audio.md` 側。
 
 ### サムネイル
 
@@ -174,7 +174,7 @@ File ▸ Import…（CommandId::FileImport）      OS からのファイル D&D
    `ExternalPaths` ドロップをワークスペースのルートで受ける）、
    background probe（`MediaProber` 注入可能）、相対化して `media_assets` へ
    1 undo で追加、「レイヤーとして追加」（素材長 + 再生ヘッド）。
-   **インポート時の自動配置は `refactor-plan-0808.md` の単位 10 で外した。**
+   **インポート時の自動配置は `M5-ux/workflow-ux.md` の単位 10 で外した。**
 4. **MediaBin パネル**（ravel-ui / ravel-app）— ✅ 実装済み
    行モデル + 種別フィルタ + 検索、`MediaSelection` Global、
    `SelectedPropertiesTarget` 連携、行コンテキストメニュー、
@@ -271,5 +271,5 @@ File ▸ Import…（CommandId::FileImport）      OS からのファイル D&D
   置き場・更新契機）。判定は「参照が解決しない」まで。
 - 書き出し（エクスポート機能自体が未実装。`ravel-media` の `Encoder` に
   UI 経路が無く、`CommandId` に Export が無い）。
-- 音声の再生・ミックス・解析（`docs/implementation/audio-plan.md`）。
+- 音声の再生・ミックス・解析（`docs/implementation/M1-correctness/audio.md`）。
 - 画像シーケンスの EXR マルチパート / DPX タイムコード解釈。

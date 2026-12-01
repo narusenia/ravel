@@ -4,7 +4,7 @@ Ravel が画素の値を**どの色空間で持ち、どこで変換するか**�
 
 対応要件: REQ-CORE-009（32bit float リニア空間での処理）、
 REQ-RENDER-003（OCIO + GPU LUT カラーマネジメント）。
-実装計画は [color-management-plan.md](../implementation/color-management-plan.md)。
+実装計画は [M4-color/color-management.md](../implementation/M4-color/color-management.md)。
 
 この文書はフェーズ CM の `CM-1`〜`CM-5`（自前の固定変換による骨格）までを
 記述する。`.ocio` 設定の読み込みと GPU LUT（`CM-6`〜`CM-8`）は**変換の中身を
@@ -228,7 +228,7 @@ API とテストだけがこの経路を通る。
 
 **書き出し側は GPU の表示変換を通らない**（出力変換は f32 のまま符号化して
 から量子化する 2 段で、8bit 専用の 1 段変換が使えない）。数字と測定条件は
-[perf-baseline.md](../implementation/perf-baseline.md)。
+[docs/dev/perf-baseline.md](../dev/perf-baseline.md)。
 
 ## 出力変換
 

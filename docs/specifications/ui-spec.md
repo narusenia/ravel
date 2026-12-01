@@ -99,8 +99,8 @@ canvas 上のカーソルは既存の click / drag と同じヒットテスト�
 どのプリセットにも無いが、**17 種すべてに View メニューの表示トグルがある**ので
 プリセットに依らず出せる。担当計画:
 Dopesheet は `PARAM-5`、スコープ 4 種は
-`viewer-scopes-plan.md` の `MON-1〜7`、Text Editor は
-`typography-plan.md`、Shader Editor と Lua Console は REQ-CODE-001。
+`M5-ux/viewer-scopes.md` の `MON-1〜7`、Text Editor は
+`M6-expression/typography.md`、Shader Editor と Lua Console は REQ-CODE-001。
 
 Render Queue はどのプリセットにも無いが実装済みで、View メニューか
 `File ▸ Export…` の後に開く。仕様は [ui/render-queue.md](ui/render-queue.md)。
@@ -116,7 +116,7 @@ Render Queue はどのプリセットにも無いが実装済みで、View メ�
 
 - Subnet ノードはバッジ付きで表示し、ダブルクリックで中へ潜る（パンくず表示）
 - **選択ノードを Subnet に畳む操作（`Ctrl+G` 相当）は未実装。**
-  担当は `network-interface-editing-plan.md` の `NETIF-5`
+  担当は `M2-format/network-interface-editing.md` の `NETIF-5`
 - Composition はレイヤーとして他のコンポジションに置ける
 
 ## 制約・前提条件
@@ -137,6 +137,6 @@ Render Queue はどのプリセットにも無いが実装済みで、View メ�
 - 設定ダイアログの意図した挙動は [ui/settings.md](ui/settings.md)。どの項目が
   今出ていてどれが実際に効くかは [../ui-impl-status.md](../ui-impl-status.md) が
   正典。「出す項目 = 効く項目」が規約なので、前提機能が未実装の設定は画面に
-  存在しない（`settings-screen-plan.md`）
+  存在しない（`M3-responsiveness/settings-screen.md`）
 
 関連要件: REQ-UI-001〜013、REQ-LAYER、REQ-PROJ-004。

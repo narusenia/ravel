@@ -25,7 +25,7 @@
 | アセット形式（locale / keybinding / workspace / theme） | `../specifications/ui/` の該当ファイル、[add-locale.md](add-locale.md)、[write-a-theme.md](write-a-theme.md)（テーマのとき） |
 | テーマスキーマ（`ravel_widgets::tokens` の `ThemeSpec` 周り） | `UPDATE_THEME_SCHEMA=1 cargo test -p ravel-widgets the_shipped_schema` で `../../assets/themes/ravel.schema.json` を再生成、[write-a-theme.md](write-a-theme.md) |
 | ジオメトリ・属性の設計原則に関わる実装 | [`../specifications/procedural-geometry.md`](../specifications/procedural-geometry.md) |
-| 性能を測った | [`../implementation/perf-baseline.md`](../implementation/perf-baseline.md)（warm / cold を明記する） |
+| 性能を測った | [`perf-baseline.md`](perf-baseline.md)（warm / cold を明記する） |
 | 新しい規約を決めた | [`../../.agents/rules/`](../../.agents/rules/)。grep で検出できるなら `scripts/lint-patterns.sh` にも |
 
 ## 計画・課題を動かしたとき

@@ -49,7 +49,7 @@ frame / time / fps / resolution / comp_resolution の 5 つで、レイヤーの
 
 - ノードが縦に伸びて他の用途を圧迫する
 - サブネット内の In はピン境界なので固定ポートを自動追加できず、
-  内外で意味がねじれる（`network-interface-editing-plan.md` の「`f` の自動追加」参照）
+  内外で意味がねじれる（`M2-format/network-interface-editing.md` の「`f` の自動追加」参照）
 
 `layer.ref` に足すのも避ける。あれは「参照先 Out ポートの値をその型のピンで出す」
 単一責務（`layer_ref.rs:88-118`）で、情報を混ぜると `port` パラメータの意味が
@@ -65,13 +65,13 @@ frame / time / fps / resolution / comp_resolution の 5 つで、レイヤーの
 ### 出力ポートは選択式にする
 
 候補は 15 個前後あるが、固定フルセットにするとノード高さがポート数に比例して
-伸び、グラフの見通しが落ちる。`network-interface-editing-plan.md` 単位 3 の
+伸び、グラフの見通しが落ちる。`M2-format/network-interface-editing.md` 単位 3 の
 Ports セクションを流用し、**候補一覧から必要なものだけ生やす**。
 
 型は候補側が持つので型 Select は出さない。名前も固定（自由入力させない）。
 既定は `index` / `size` / `local_t` の 3 つ。
 
-これにより **本計画は `network-interface-editing-plan.md` の単位 1〜3 に依存する**。
+これにより **本計画は `M2-format/network-interface-editing.md` の単位 1〜3 に依存する**。
 
 ### `-1` で自分、それ以外で他レイヤーを指す
 
@@ -207,7 +207,7 @@ InvalidationHint::Shell { comp, layer }
 - 殻の transform を変更したとき、`Shell` ヒント経由で値が更新されるテスト
 - 対象レイヤーが存在しないときのエラーメッセージが対象 id を含むテスト
 - `layer.info(index) → color.ramp` でレイヤーごとに色が変わる結合テスト
-  （`properties-parameter-editors-plan.md` 単位 8 の完了条件からの借り。
+  （`M5-ux/properties-parameter-editors.md` 単位 8 の完了条件からの借り。
   `color.ramp` は実装済みで、当時は `layer.info` が無かったため駆動源を
   `math.scalar` に差し替えて通してある）
 
@@ -231,7 +231,7 @@ InvalidationHint::Shell { comp, layer }
 
 ### 単位 4: 情報ノードのポート選択 UI（**済** — #564）
 
-- `network-interface-editing-plan.md` 単位 3 の Ports セクションを流用し、
+- `M2-format/network-interface-editing.md` 単位 3 の Ports セクションを流用し、
   候補一覧からのチェック追加に切り替える（型 Select と名前入力は出さない）
 - 既定 3 ポートでノードを生成する
 
@@ -311,4 +311,4 @@ InvalidationHint::Shell { comp, layer }
 - **式（Lua）からの情報参照**。REQ-LAYER-004 で v2、REQ-CODE-001 待ち
 - **レイヤー名の文字列による動的参照**。REQ-LAYER-005 で v2
 - **Text 型ポートの下流利用**。`PLAIN_TEXT`（`id.rs:222`）は型として存在するが、
-  文字を消費するノードは `typography-plan.md` の担当
+  文字を消費するノードは `M6-expression/typography.md` の担当

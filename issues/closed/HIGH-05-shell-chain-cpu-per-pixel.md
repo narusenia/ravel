@@ -12,7 +12,7 @@
 > `comp.merge.*` と `comp.merge.adjustment` は GPUCOMP-5 / 6 = PR #199、2026-07-29）。
 > 10 レイヤー / 30 fps 再生形でシェルチェーン由来のリードバックは
 > **10 回 / 完成評価 → 0 回**、`evaluate` 合計は −94%
-> （`docs/implementation/perf-baseline.md`「GPU シェル merge 投入後」）。
+> （`docs/dev/perf-baseline.md`「GPU シェル merge 投入後」）。
 > CPU 実装は `pub` のまま残り、ゴールデンテストが明示登録するリファレンス経路として
 > 単位ごとの一致テストの基準になっている。
 > チェーン全体を pin する回帰テストは GPUCOMP-7 で入れる。
@@ -48,7 +48,7 @@ CPU 実装は残すが、目的は**リファレンス経路**（`shape_layer_go
 アプリは `project_state.rs:196` でアダプタが無ければ起動時に panic する。
 これによりレイヤーネットワーク → 合成 → ビューアの単一リードバックまで GPU 常駐を維持できる。
 
-設計と実装単位: `docs/implementation/gpu-compositing-plan.md`
+設計と実装単位: `docs/implementation/M3-responsiveness/gpu-compositing.md`
 
 ## 検証
 

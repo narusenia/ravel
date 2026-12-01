@@ -5,12 +5,12 @@
 対象要件: REQ-CORE-011（優先度 Must）。関連: REQ-CORE-002（Hybrid Pull）、
 REQ-CORE-005（バックグラウンド評価）、REQ-CORE-006（三層キャッシュ）。
 
-`particle-plan.md`（REQ-MOGRAPH-002）の前提。パーティクルが最初の
+`M6-expression/particle.md`（REQ-MOGRAPH-002）の前提。パーティクルが最初の
 利用者だが、トレイル・物理・時間積分系すべてが同じ機構に乗るため、
 評価エンジンの改修として独立させる（AGENTS.md の design gate が
 「evaluation」のサブシステム改修を明示的に挙げている）。
 
-**前提**: `evaluation-scope-plan.md` の単位 1（`PathSegment` の
+**前提**: `M6-expression/evaluation-scope.md` の単位 1（`PathSegment` の
 スコープ次元）。本計画・FX-5・グラフ内反復が同じキャッシュ制約に
 当たっており、軸を先に共通化しないと機構が 3 つに分裂する。
 
@@ -59,13 +59,13 @@ SimTrack { start_frame: u64, states: Vec<Arc<dyn Any + Send + Sync>>, input_hash
 フレーム連続区間として持つ。フレーム t の pull で
 `[last_cached+1, t]` を順に `step` して埋める。
 
-**`NodeKey` を共有するのが条件**（`evaluation-scope-plan.md` の決定）。
+**`NodeKey` を共有するのが条件**（`M6-expression/evaluation-scope.md` の決定）。
 独自のキー型を作らない。sim を汎用キャッシュに載せない理由は
 「1 ノードに値が 1 つしか置けないから」ではなく、**フレーム連続区間が
 順序に意味を持つ系列で、逐次充填という別のアクセスパターンを持つ**から。
 汎用キャッシュに載せるとスクラブのたびに数百エントリが LRU を汚す。
 
-**バイト予算は `cache-plan.md` の `CacheBudget` から受け取る。** sim は
+**バイト予算は `M3-responsiveness/cache.md` の `CacheBudget` から受け取る。** sim は
 追い出されると再計算が O(フレーム数) で他の層と非対称なので、予算内に
 **保護枠**（既定で総額の 25%、設定可変）を持ち、通常のフレームキャッシュの
 圧力では削られない。枠を超える長期保持は暗黙 LRU で守るのではなく、
@@ -79,7 +79,7 @@ SimTrack { start_frame: u64, states: Vec<Arc<dyn Any + Send + Sync>>, input_hash
 のも同じ規則。
 
 「同一ノードの複数結果を保持できない」という制約そのものは
-`evaluation-scope-plan.md` が `PathSegment` の拡張で解く。
+`M6-expression/evaluation-scope.md` が `PathSegment` の拡張で解く。
 本計画・FX-5・グラフ内反復の 3 つが同じ制約に当たっているので、
 **回避策を各自で持たない**。
 
@@ -331,7 +331,7 @@ spec の制約どおり。sim の下流に sim を繋いだ場合は評価エラ
   `Thinned` は `replay_sim_frames` が保存せずに `step` する。
 - 前提ハッシュは `bincode` による `parameters` の構造的な直列化（float は
   生のビット）で、`Debug` 文字列ではない。範囲は変えていない。
-- 性能: `perf-baseline.md` の「ステートレス評価パスの退行確認」。
+- 性能: `docs/dev/perf-baseline.md` の「ステートレス評価パスの退行確認」。
 
 ### 単位 5（SIM-5）
 

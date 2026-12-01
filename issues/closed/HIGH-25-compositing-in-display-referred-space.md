@@ -86,7 +86,7 @@ grep しても、`composition/asset.rs:765` のメタデータ文字列 `"sRGB"`
 
 ## 修正方針
 
-`docs/implementation/color-management-plan.md` が引き受けた。ロードマップの
+`docs/implementation/M4-color/color-management.md` が引き受けた。ロードマップの
 **フェーズ CM**（`C4` の直後）。以下は着手前の記述で、`CM-1`〜`CM-4` は
 実装済み。
 
@@ -101,7 +101,7 @@ linear を切り替えるフラグは持たない。
 **今やる根拠**（ロードマップ基準 1）: 切り替えは作者が指定した色の意味を
 変えるので `.ravprj` の移行が要る。**対象は後回しにするほど増える**ので、
 移行を伴う変更は早いほど安い。v7 の扱い（変換して開く / 変換できない構成は
-警告する）は `color-management-plan.md` のサポート方針に定めた。
+警告する）は `M4-color/color-management.md` のサポート方針に定めた。
 
 ## 検証
 
@@ -118,6 +118,6 @@ linear を切り替えるフラグは持たない。
 
 - REQ-RENDER-003（OCIO + GPU LUT カラーマネジメント。Must）
 - REQ-CORE-009（32bit float リニア空間の前提）
-- `docs/implementation/color-management-plan.md`
+- `docs/implementation/M4-color/color-management.md`
 - `docs/implementation/done/render-export-plan.md`（`EXPORT-1` が入れた
   「この値は scene-linear ではない」という doc コメントは `CM-4` で撤回する）

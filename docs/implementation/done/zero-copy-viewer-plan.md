@@ -6,9 +6,9 @@
 の残り（GPU→CPU→GPU の往復そのもの）。
 関連要件: REQ-GPU-001（デバイス共有）、REQ-INFRA-009（GPU バックエンドの内製化）、
 REQ-UI-004（スコープ付きビューア）。
-前提計画: [`gpu-backend-plan.md`](../gpu-backend-plan.md)（`GPUBK-9` の判断）、
-[`gpu-compositing-plan.md`](../gpu-compositing-plan.md)（`GPUCOMP-11`）、
-[`color-management-plan.md`](../color-management-plan.md)（`CM-7` が表示変換を GPU へ移した）。
+前提計画: [`M8-platform/gpu-backend.md`](../M8-platform/gpu-backend.md)（`GPUBK-9` の判断）、
+[`M3-responsiveness/gpu-compositing.md`](../M3-responsiveness/gpu-compositing.md)（`GPUCOMP-11`）、
+[`M4-color/color-management.md`](../M4-color/color-management.md)（`CM-7` が表示変換を GPU へ移した）。
 
 ## 問題
 
@@ -39,7 +39,7 @@ REQ-UI-004（スコープ付きビューア）。
 
 ### 残っているコスト
 
-`CM-7` 後の 1920×1080、交互測定（`perf-baseline.md`）で、**GPU 常駐フレームが
+`CM-7` 後の 1920×1080、交互測定（`docs/dev/perf-baseline.md`）で、**GPU 常駐フレームが
 画面に届くまでが 2.14 ms**。CPU の per-pixel 処理はこの経路から消えているので、
 **残っているのはリードバック・再アップロード・包みだけ**。
 
@@ -64,7 +64,7 @@ REQ-UI-004（スコープ付きビューア）。
 `GPUBK-9` が契約として固定し、`crates/ravel-gpu/tests/device_sharing.rs` が
 機械的に確認している）。
 
-> **`HIGH-09` の個票と `gpu-compositing-plan.md` は「前提として `MED-GPU-07`
+> **`HIGH-09` の個票と `M3-responsiveness/gpu-compositing.md` は「前提として `MED-GPU-07`
 > の解消が要る」と書いているが、それは古い。** この計画と同じ変更で直す。
 
 穴は **GPUI 側に 2 つ**（`architecture.md` の「デバイス共有との関係」）:
@@ -140,7 +140,7 @@ REQ-UI-004（スコープ付きビューア）。
 
 **完了条件**
 
-- 内訳が `perf-baseline.md` に測定条件（loadavg、往復回数）付きで載る
+- 内訳が `docs/dev/perf-baseline.md` に測定条件（loadavg、往復回数）付きで載る
 - **「往復を消して何 ms 得られるか」の見積もりが数字で出る**
 - 得が 60 fps 予算の 5% を下回るなら、**この計画を凍結する判断を書く**
   （`GPUCOMP-10` が「非同期リードバックは着手しない」と結論した前例と同じ形）
@@ -366,11 +366,11 @@ BGRA 画像へ直接流し込むため）が、macOS の `rgba_surface_fragment`
 
 - **`HIGH-09` は `issues/high/` に残す。** 個票をプラットフォーム別の現在地へ
   書き換え、`ZC-7` / `ZC-8` を引受先として名指しする
-- `gpu-compositing-plan.md` の `GPUCOMP-11`、`architecture.md` の
-  「デバイス共有との関係」、`gpu-backend-plan.md` の非対象節
-- `perf-baseline.md` に往復除去後の実測
+- `M3-responsiveness/gpu-compositing.md` の `GPUCOMP-11`、`architecture.md` の
+  「デバイス共有との関係」、`M8-platform/gpu-backend.md` の非対象節
+- `docs/dev/perf-baseline.md` に往復除去後の実測
 - **`MED-GPU-07` を前提として引用している古い記述を全部落とす**
-  （`HIGH-09` の個票、`gpu-compositing-plan.md`）
+  （`HIGH-09` の個票、`M3-responsiveness/gpu-compositing.md`）
 
 ## 非対象
 

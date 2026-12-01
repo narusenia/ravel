@@ -126,7 +126,7 @@ rasterize/mod.rs:1036、1378）。`shear` を足すと 6 箇所に同じ読み�
 
 - `data0 = [2.0, off.x, off.y, 0]`、`data1 = [0, 0, half_w, half_h]`、
   `stroke_color = [m00, m01, m10, m11]`（逆行列）
-- `path-shading-plan.md`（`PSHADE-*`）は全 `DrawItem` に「逆 Placement 6 float」を
+- `M6-expression/path-shading.md`（`PSHADE-*`）は全 `DrawItem` に「逆 Placement 6 float」を
   足す計画を持つ。そちらが入った時点で画像も同じ欄へ移る。**この計画は
   `DrawItem` のレイアウトを広げない**ので、どちらが先でも衝突しない
 
@@ -246,7 +246,7 @@ rasterize/mod.rs:1036、1378）。`shear` を足すと 6 箇所に同じ読み�
 
 - `uniform_scale()`（`|sx| + |sy|` の平均）によるストローク幅・スプライト半径・
   miter の近似。`shear` は含めない。非一様スケール下の線幅は
-  `path-shading-plan.md` が既に「別単位で、`PSHADE-3` に合流」としている
+  `M6-expression/path-shading.md` が既に「別単位で、`PSHADE-3` に合流」としている
 - `merge` で片側だけ `scale` を持つと他方が `(0, 0)` で潰れる既存の穴
   （`concat_attribute_sets`）。別の欠陥なので起票して別に直す
 - `orient` / `scale3`（3D 配置、どこからも読まれていない）

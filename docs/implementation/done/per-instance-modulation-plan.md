@@ -81,7 +81,7 @@ F32 フィールドを Vec2 / Vec3 / Vec4 / Color の対象へ適用するとき
 **本計画の範囲ではフィールドはスカラーのまま**だが、これは「スカラーに
 限定する」決定ではない。`Field::sample` の戻り値 `AttributeArray` は既に
 `Vec2` / `Vec3` / `Vec4` / `Color` を持ち、型システム上はベクタ場が通る。
-ベクタ場（look-at、カール noise、フロー）は `vector-field-plan.md` が扱う。
+ベクタ場（look-at、カール noise、フロー）は `M6-expression/vector-field.md` が扱う。
 
 ### 合成モードは属性側の演算として持たせる
 
@@ -128,8 +128,8 @@ pub trait Field: Send + Sync {
 1 箇所にまとまるので**編集箇所は 6 つ**。加えて同ファイルのテスト実装 2 個と
 `nodes/field/mod.rs` のテスト 1 個。`.sample(` の呼び出しは全て同ファイル内。
 
-`FieldSample` はハブになる。`vector-field-plan.md` の VEC-1 がこの型に乗り、
-`gpu-resident-geometry-plan.md` はこれを WGSL のバッチ評価境界として使う。
+`FieldSample` はハブになる。`M6-expression/vector-field.md` の VEC-1 がこの型に乗り、
+`M8-platform/gpu-resident-geometry.md` はこれを WGSL のバッチ評価境界として使う。
 今後フィールドが必要とする入力（属性・sim 状態・オーディオ・`positions_3d`）
 を追加するたびにシグネチャを壊さないよう、ここで構造体にしておく。
 
@@ -138,7 +138,7 @@ pub trait Field: Send + Sync {
 `index` は生成順に振られる固定値で、`scatter.grid` なら行優先。
 したがって本計画だけでは stagger は「行優先で順に」しかできない。
 「左から」「中心から外へ」「ランダムに」は
-`geometry-ops-plan.md` の `geometry.sort`（要素の格納順を並べ替えて
+`M6-expression/geometry-ops.md` の `geometry.sort`（要素の格納順を並べ替えて
 `index` を振り直す）とセットで初めて成立する。
 
 本計画は「index を駆動値にできる」ところまでを担い、
@@ -151,10 +151,10 @@ pub trait Field: Send + Sync {
 
 ### 要素スコープ（group）規約は本計画が `field.apply` に入れる
 
-規約そのものは `evaluation-scope-plan.md` が決めている（空文字列で全要素、
+規約そのものは `M6-expression/evaluation-scope.md` が決めている（空文字列で全要素、
 対象外の要素は入力値をそのまま通す、存在しない group 名は全要素に
 フォールバックして警告）。**その規約を `field.apply` に適用するのは本計画の
-単位 1** で、`evaluation-scope-plan.md` の単位 4 は残る 3 op
+単位 1** で、`M6-expression/evaluation-scope.md` の単位 4 は残る 3 op
 （`attribute.set` / `attribute.promote` / `geometry.transform`）を担う。
 
 規約は決着済みなので単位 4 を待つ必要はない。両計画が同じ変更を自分の担当と
@@ -172,7 +172,7 @@ pub trait Field: Send + Sync {
 
 当初この方式を採った理由の一つは `KeyframeCurve::sample` が `u64` frame しか
 取らずオフセットが量子化・クランプされることの回避だったが、**その制約は
-`motion-blur-plan.md` の単位 1（#187）で解消済み** — `sample(f64)` になり、
+`M7-output-layer/motion-blur.md` の単位 1（#187）で解消済み** — `sample(f64)` になり、
 連続フレーム位置は `EvalContext::sample_frame()` から取れる。
 
 合成方式を維持する判断は変えない（専用ノードを増やさない方が良い）。
@@ -206,7 +206,7 @@ field.constant ─────────┘   curve)    │   combine=multiply
 
 ## GPU 方針
 
-**実測ベースライン（限定的）**: `perf-baseline.md` シナリオ (c) で
+**実測ベースライン（限定的）**: `docs/dev/perf-baseline.md` シナリオ (c) で
 `shape.rect → scatter.grid(500)` のジオメトリ評価は 0.007 ms。ただし
 これは**キャッシュ温**の計測で（同ファイルが「evaluator は構築済み・
 キャッシュ温」と明記）、実質**キャッシュヒットのオーバーヘッド**を
@@ -218,7 +218,7 @@ field.constant ─────────┘   curve)    │   combine=multiply
 
 それでも本計画は **CPU（rayon）で実装する**。理由は速いからではなく、
 インターフェースが未確定なまま GPU に焼き付けたくないから。実コストは
-`gpu-resident-geometry-plan.md` の Phase 0 で測る（そのために
+`M8-platform/gpu-resident-geometry.md` の Phase 0 で測る（そのために
 Phase 0 のシナリオ B / C は**アニメーション中の未キャッシュ評価**を
 測ることにしてある）。
 
@@ -238,10 +238,10 @@ Phase 0 のシナリオ B / C は**アニメーション中の未キャッシュ
   「既存列 op サンプル列」の単一演算に閉じるので、1 カーネルに落ちる。
 
 フィールドが純関数でありバッチ評価であることも、WGSL 側の関数
-シグネチャを単純に保つために効く。ベクタ場（`vector-field-plan.md`）が
+シグネチャを単純に保つために効く。ベクタ場（`M6-expression/vector-field.md`）が
 入っても戻り値が `vec2<f32>` に増えるだけで構造は変わらない。
 
-**着手トリガ**: `gpu-resident-geometry-plan.md` の Phase 0 で
+**着手トリガ**: `M8-platform/gpu-resident-geometry.md` の Phase 0 で
 10 万インスタンスの end-to-end が 16.6 ms を超えた場合。それまでは
 CPU 実装のみ。
 
@@ -451,8 +451,8 @@ Lua は REQ-CODE-001 のコード Layer 専用で未達だが、per-instance 変
   代替し、必要になった時点で別計画にする。
 - **ベクタ場**。本計画ではスカラー場のみを扱い、ベクタ変調は成分マスク +
   複数 `field.apply` で表現する。ベクタ場そのものは
-  `vector-field-plan.md`。
-- **フィールドの GPU 評価**。`gpu-resident-geometry-plan.md` の単位 2。
+  `M6-expression/vector-field.md`。
+- **フィールドの GPU 評価**。`M8-platform/gpu-resident-geometry.md` の単位 2。
   本計画は境界を開けておくだけで、WGSL は書かない。
 - **属性スプレッドシート UI**。`done/attribute-spreadsheet-plan.md` に分離。
   変調結果の目視検査はそちらが担う。

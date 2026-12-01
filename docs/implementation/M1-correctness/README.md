@@ -8,7 +8,7 @@
 
 ## 計画
 
-- [`audio-plan.md`](../audio-plan.md)
+- [`M1-correctness/audio.md`](audio.md)
 
 ## UI 応答性（`issues/README.md` 第1段）
 
@@ -20,7 +20,7 @@
 
 第1段は完了（`done/ui-responsiveness-plan.md`）。ただし**実測では体感の主因は
 第2段**だった — HIGH-05（シェル合成の CPU per-pixel）と HIGH-04（リードバック）。
-第2段は `gpu-compositing-plan.md` に降りている（下表）。第3段は
+第2段は `M3-responsiveness/gpu-compositing.md` に降りている（下表）。第3段は
 `responsiveness-stage3-plan.md` に降りた（下表 `RESP3-*`）。
 
 ## ポインタフィードバック（フェーズ A5）
@@ -84,14 +84,14 @@ hover 判定は既存ヒットテストの再利用に限り、新しいレイ�
 | INSP-2 | チャンネル単独表示（R / G / B / A / マット、PR #479） | — | INSP-1 | ✅ | — |
 | INSP-3 | ピクセル値の読み取り（PR #480） | — | OVL-1 | ✅ | — |
 | INSP-4 | 再生とキャッシュの状態表示（PR #482） | — | （キャッシュ表示のみ CACHE-6 ✅） | ✅ | — |
-| INSP-5 | スコープ 4 種の引き取り判断 → 引き取らず `viewer-scopes-plan.md` へ | — | — | ✅ | — |
+| INSP-5 | スコープ 4 種の引き取り判断 → 引き取らず `M5-ux/viewer-scopes.md` へ | — | — | ✅ | — |
 
 INSP-1 は**設定できるのに効かない**フィールドの解消なので、他の検査機能より
 先に入れる（`roadmap.md` フェーズ A5）。表示オプションは `.ravprj` にも
 `ui_state.json` にも保存しない（セッション内のパネル状態）。
 
 **この計画は閉じた**（`done/`）。`INSP-5` は 4 種を引き取らず
-`viewer-scopes-plan.md` に切る判断で終わっている。
+`M5-ux/viewer-scopes.md` に切る判断で終わっている。
 
 ## レンダーの警告経路（`done/render-warning-channel-plan.md`）
 

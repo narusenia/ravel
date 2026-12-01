@@ -18,7 +18,7 @@ REQ-LAYER-001。
 評価・合成のどこにも現れない。Viewer は黒 quad をハードコードして絵を
 重ねている（`viewer.rs:1614`）。
 
-`layer-shell-wiring-plan.md` が `track_matte` / `time_remap` について指摘した
+`M7-output-layer/layer-shell-wiring.md` が `track_matte` / `time_remap` について指摘した
 「データモデルと永続化が先行して、設定したのに効かないバグに見える」の
 **すでに顕在化した例**。こちらは UI が既にあるので今日踏める。
 
@@ -36,7 +36,7 @@ issue: `MED-CORE-09`（本計画が引き受ける）。
 
 > **2026-08-05 更新**: この節は当初「`ViewerFrame::Frame` が
 > `Arc<FrameBuffer>`（f32）を持っているので 8bit 変換前の評価値はすでに
-> UI 側にある」と書いていた。`gpu-compositing-plan.md` の `GPUCOMP-9`
+> UI 側にある」と書いていた。`M3-responsiveness/gpu-compositing.md` の `GPUCOMP-9`
 > （HIGH-08）が f32→BGRA 変換を評価ワーカーへ移したので、**UI 側にあるのは
 > BGRA u8 の表示画像だけ**になった（`ViewerFrame::Frame { image: ViewerImage }`）。
 > したがって `INSP-3` は f32 値の入手経路を自分で用意する必要がある
@@ -51,7 +51,7 @@ issue: `MED-CORE-09`（本計画が引き受ける）。
 
 `Transport` はドロップフレーム数を数えている（`playback.rs:82, 108`）が、
 どこにも表示されない。プロキシ・解像度低下・キャッシュヒットの状態も同じ。
-`cache-plan.md` の `CACHE-6` は Timeline のキャッシュ帯を持つが、**Viewer 側の
+`M3-responsiveness/cache.md` の `CACHE-6` は Timeline のキャッシュ帯を持つが、**Viewer 側の
 状態表示は誰も持っていない**。
 
 ## 決定事項
@@ -85,7 +85,7 @@ issue: `MED-CORE-09`（本計画が引き受ける）。
 **セッション内のパネル状態**とする。`.ravprj` にも `ui_state.json` にも
 書かない。理由は「同じプロジェクトを別の目的で開くたびに前回の検査モードが
 復元されると邪魔になる」ため。永続化したい要求が出た時点で
-`settings-screen-plan.md` の設定として扱う（表示オプションを設定画面に
+`M3-responsiveness/settings-screen.md` の設定として扱う（表示オプションを設定画面に
 出すのは「設定が挙動を変えるときだけ」という同計画の規約に合う）。
 
 ### 状態表示は「異常時だけ出す」
@@ -181,7 +181,7 @@ LUT 抜きの近似をもう一度掛けるとグラフのどこにも存在し�
 
 - ドロップフレームが続いている間だけ小さく表示する（`Transport::dropped_frames`）
 - 表示解像度がコンプ解像度より低いとき、その旨を表示する
-- キャッシュ状態は `cache-plan.md` の `cache_stats` API が入ってから表示する
+- キャッシュ状態は `M3-responsiveness/cache.md` の `cache_stats` API が入ってから表示する
   （**API より先に作らない**）
 
 **依存**: キャッシュ表示のみ `CACHE-6`
@@ -194,7 +194,7 @@ LUT 抜きの近似をもう一度掛けるとグラフのどこにも存在し�
 
 **実装メモ（2026-08-25）**
 
-`CACHE-6` は済んでいるので、キャッシュ表示も同時に入れた。`cache-plan.md` の
+`CACHE-6` は済んでいるので、キャッシュ表示も同時に入れた。`M3-responsiveness/cache.md` の
 `cache_stats` は作らず、Timeline のキャッシュ帯（`panels::cache_band`）を
 そのまま割合にする — 帯と Viewer の割合が食い違わないのが主な理由で、
 Viewer 専用の集計 API は要らなかった。帯が空（評価前）のときは割合を出さない
@@ -246,7 +246,7 @@ REQ-UI-004 は波形モニタ / ベクトルスコープ / ヒストグラム / 
 - 引き取る場合は単位分割を本計画に追記、切る場合は新計画を作って
   `backlog.md` / `roadmap.md` を更新
 
-**判断（2026-08-25）: 引き取らず、`viewer-scopes-plan.md` に切った。**
+**判断（2026-08-25）: 引き取らず、`M5-ux/viewer-scopes.md` に切った。**
 
 理由は 3 つ。**測るデータが UI に無い** — `GPUCOMP-9` / `CM-7` 以降 UI が持つのは
 表示バイト列だけで、`INSP-3` が入れたリニアフレームの添付は
@@ -261,7 +261,7 @@ REQ-UI-004 は波形モニタ / ベクトルスコープ / ヒストグラム / 
 なお**トグルとレイアウトは既に動いている**（`PanelKind` の 4 種、
 `View ▸ スコープ` = `Alt+6` が `SCOPE_PANELS` をまとめて開閉、
 `assets/workspaces/color.toml` が 4 枚を配置）。残るのは中身だけで、
-`viewer-scopes-plan.md` が `MON-1`〜`MON-7` に分割した。
+`M5-ux/viewer-scopes.md` が `MON-1`〜`MON-7` に分割した。
 
 ## 検証
 
@@ -278,6 +278,6 @@ REQ-UI-004 は波形モニタ / ベクトルスコープ / ヒストグラム / 
   評価パイプライン全体の話なので本計画では扱わない（`INSP-5` の判断対象）
 - **A/B 比較・差分表示・外部モニタ出力**。REQ-UI-004 の「将来」項目
 - **ROI（作業領域）枠**。部分レンダリングの機能が無いので、枠だけ描いても
-  何にも使われない。`cache-plan.md` / `done/render-export-plan.md` が部分評価を
+  何にも使われない。`M3-responsiveness/cache.md` / `done/render-export-plan.md` が部分評価を
   持った時点で引き取る（`done/viewer-overlay-manipulator-plan.md` の棚卸し表に
   見送りとして記録済み）

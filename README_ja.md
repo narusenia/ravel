@@ -65,4 +65,4 @@ UI層 (GPUI)  →  アプリケーション層  →  コアエンジン (DAG評�
 - [アーキテクチャ仕様](docs/specifications/architecture.md)
 - [データモデル仕様](docs/specifications/data-model.md)
 - [UI仕様](docs/specifications/ui-spec.md)
-- [実装計画](docs/implementation/plan.md)
+- [実装計画](docs/implementation/roadmap.md)

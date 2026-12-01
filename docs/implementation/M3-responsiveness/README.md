@@ -8,9 +8,9 @@
 
 ## 計画
 
-- [`settings-screen-plan.md`](../settings-screen-plan.md)
-- [`cache-plan.md`](../cache-plan.md)
-- [`gpu-compositing-plan.md`](../gpu-compositing-plan.md)
+- [`M3-responsiveness/settings-screen.md`](settings-screen.md)
+- [`M3-responsiveness/cache.md`](cache.md)
+- [`M3-responsiveness/gpu-compositing.md`](gpu-compositing.md)
 
 ## 応答性 第3段（`roadmap.md` フェーズ C3）
 
@@ -75,29 +75,29 @@ MediaBin 側を #400 で片付けて closed になった。
 GPUCOMP-1（#197）で測定の土台が入り、readback が **N 回 / 完成評価**であることを
 実測で確認した。10 レイヤー再生形では `comp.transform` が `evaluate` の 78% で、
 その内訳は readback 約 2.2 ms + CPU per-pixel ループ約 1.1 ms（評価1回・1レイヤーあたり）。
-数字は `perf-baseline.md`「GPU シェル合成チェーン baseline」。
+数字は `docs/dev/perf-baseline.md`「GPU シェル合成チェーン baseline」。
 
 GPUCOMP-2 / 3 / 4 で transform / opacity が GPU 経路に移り、`comp.transform` は
 3.32 ms/回 → 0.067 ms/回、`evaluate` 合計は −14%。ただし **readback の回数は
 10 / 完成評価のまま**で、発生位置が transform から merge の `ensure_cpu` に移っただけだった。
-数字は `perf-baseline.md`「GPU シェル transform / opacity 投入後」。
+数字は `docs/dev/perf-baseline.md`「GPU シェル transform / opacity 投入後」。
 
 GPUCOMP-5 / 6 で merge も GPU 化し、**シェルチェーン由来の readback が 0 になった**
 （10 レイヤー再生形で 10 → 0、`evaluate` 合計 −94%、`comp.merge.*` は 1.7〜5.3 ms/回 →
 0.02〜0.05 ms/回）。残る1回はアプリ側 `GpuEvalHooks::finalize` の表示用で、
 「完成評価あたり 1」の pin は GPUCOMP-7 で入れる。
-数字は `perf-baseline.md`「GPU シェル merge 投入後」。
+数字は `docs/dev/perf-baseline.md`「GPU シェル merge 投入後」。
 
 **`GPUCOMP-11` の現在地（2026-08-10 に整理）。** 元の単位は 2 つを抱えていた。
 
 - **`VIEWER_MAX_DIM` の引き上げ** — **`VRES-1`（✅ #300）が回収済み。**
   定数そのものを撤去し、係数モデル（`ViewerResolution`）に置き換えた。
-  判断の根拠は `GPUBK-9` の計測（`perf-baseline.md`、「常時フル解像度は
+  判断の根拠は `GPUBK-9` の計測（`docs/dev/perf-baseline.md`、「常時フル解像度は
   目標に置かない」）で、そこから `done/viewer-preview-resolution-plan.md` が
   生まれている。**`VIEWER_MAX_DIM` という識別子はコードに存在しない**ので、
   文書で見かけたら過去の計測記録としてだけ読むこと
 - **ゼロコピー表示** — **判断は `GPUBK-9`（✅ #296）で済んでいるが、実装の
-  引受先が無い。** `gpu-backend-plan.md` の非対象節が「ゼロコピー表示の実装。
+  引受先が無い。** `M8-platform/gpu-backend.md` の非対象節が「ゼロコピー表示の実装。
   `GPUBK-9` で判断し、必要なら別計画」と書いており、その別計画はまだ無い。
   `HIGH-09` の残りはこれ
 
@@ -122,7 +122,7 @@ GPUCOMP-5 / 6 で merge も GPU 化し、**シェルチェーン由来の readba
 **`ZC-1`（#373）が内訳を測り、ゲートは開いた。** リードバックと CPU 側の
 包みだけで、しきい値（60 fps 予算 16.7 ms の 5% = 0.835 ms）を**全 18 セルが
 超える** — 1080p Quarter で 1.88 倍、4K Full で 3.95〜4.64 倍
-（`perf-baseline.md`）。GPUI のアップロードとアトラス churn は gpui-ce の
+（`docs/dev/perf-baseline.md`）。GPUI のアップロードとアトラス churn は gpui-ce の
 内部にありウィンドウ無しには測れないが、消える側にしか効かないので判断は
 変わらない。凍結条件は成立せず、`ZC-2` 以降へ進む。`MED-GPU-07` は前提では
 ない（解決済み）。障害は GPUI 側で、macOS の gpui が wgpu ではなく Metal
@@ -216,7 +216,7 @@ CACHE-3 / 4 も済み（#230 / #227）。評価キャッシュは `CacheBudget` 
 | SET-16 | 停止位置と起動時コンポの設定を設定画面へ出す | REQ-PROJ-004 | UX-11 ✅ #352 | ✅ | #361 |
 
 **「出す項目 = 実際に効く項目」が規約**なので、SET-9 以降は前提機能の
-マージ後に着手する（`settings-screen-plan.md`）。同じ規約により、`SET-8` は
+マージ後に着手する（`M3-responsiveness/settings-screen.md`）。同じ規約により、`SET-8` は
 キャッシュ設定のうち**効く 4 項目だけ**を出し、ディスク層は据え置いた。
 
 **`SET-1`〜`SET-7` は済み**（#276 / #275 / #278 / #277 / #279）。**環境設定から
@@ -283,7 +283,7 @@ DISC-5 も同じ向きで、アイコンの対応表は UI 側に置き `NodeTem
 
 ## フリードッキング（旧: パネル配置 #181 を吸収）
 
-`panel-placement-plan.md` の PANEL-1〜3 は未着手のまま
+`M5-ux/panel-placement.md` の PANEL-1〜3 は未着手のまま
 `free-pane-docking-plan.md` に supersede。View トグルの解消（#181）は
 DOCK-2 が担う。
 

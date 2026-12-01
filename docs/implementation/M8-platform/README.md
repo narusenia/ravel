@@ -8,13 +8,13 @@
 
 ## 計画
 
-- [`gpu-backend-plan.md`](../gpu-backend-plan.md)
-- [`plugin-system-plan.md`](../plugin-system-plan.md)
-- [`ofx-host-plan.md`](../ofx-host-plan.md)
-- [`gpui-kit-migration-plan.md`](../gpui-kit-migration-plan.md)
-- [`gpu-resident-geometry-plan.md`](../gpu-resident-geometry-plan.md)
-- [`ai-assistant-mcp-plan.md`](../ai-assistant-mcp-plan.md)
-- [`ci-cache-plan.md`](../ci-cache-plan.md)
+- [`M8-platform/gpu-backend.md`](gpu-backend.md)
+- [`M8-platform/plugin-system.md`](plugin-system.md)
+- [`M8-platform/ofx-host.md`](ofx-host.md)
+- [`M8-platform/gpui-kit-migration.md`](gpui-kit-migration.md)
+- [`M8-platform/gpu-resident-geometry.md`](gpu-resident-geometry.md)
+- [`M8-platform/ai-assistant-mcp.md`](ai-assistant-mcp.md)
+- [`M8-platform/ci-cache.md`](ci-cache.md)
 
 ## GPUI Kit 移行（gpui-ce → gpui-pre、gpui-base の採用）
 
@@ -142,7 +142,7 @@ proc-macro のクレート名ハードコードだけだった。**gpui-pre へ�
 | GPU-2 | フィールドの WGSL 評価 | — | GPU-1 | ✅ | #641 |
 | GPU-4 | 文書更新 | — | GPU-1〜3, GPU-5 | ⬜ | — |
 
-**GPU-0 は測定済み（2026-07-29、`perf-baseline.md`「ジオメトリ評価
+**GPU-0 は測定済み（2026-07-29、`docs/dev/perf-baseline.md`「ジオメトリ評価
 スケーリング baseline」）。判断は実施。** 10 万インスタンスの end-to-end が
 直列 18.24 ms（予算 16.6 ms）。
 

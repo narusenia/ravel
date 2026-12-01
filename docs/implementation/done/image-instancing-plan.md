@@ -81,7 +81,7 @@ analytic かつ planar なラスタライザ**で、フラグメントごとに�
 - コピーごとに変えられるのは位置・回転・スケール・色・α だけ
   （= 既存の instance ドメインの属性）
 - **コピーごとにネットワークを再評価しない。**
-  `per-instance-modulation-plan.md` と `evaluation-scope-plan.md` が両方とも
+  `per-instance-modulation-plan.md` と `M6-expression/evaluation-scope.md` が両方とも
   「per-instance subgraph re-evaluation は導入しない」と明記しており、
   その線を越えない
 - 却下した案: コピーごとに別の時刻 / 別パラメータで再評価（C4D の time offset
@@ -176,10 +176,10 @@ FrameBuffer を置きたいユーザーは `geometry.from_image` を 1 つ挟む
   （`crates/ravel-core/src/scene/mod.rs:131-144`）。`ravel-core` は
   `ravel-gpu` を知らないので、この持ち方以外に選択肢が無い
 - **リードバックを発生させない。** `HIGH-04` / `HIGH-08` / `HIGH-09` と
-  `gpu-compositing-plan.md` が消したボトルネックを復活させないことが理由
+  `M3-responsiveness/gpu-compositing.md` が消したボトルネックを復活させないことが理由
 - 代償: **画像を抱えた Geometry は VRAM を握る**（`GpuFrameBuffer` は
   `Arc<PooledHandle>` で、最後のクローンが落ちるまでプールへ返らない —
-  `crates/ravel-gpu/src/frame.rs:32-63`）。`cache-plan.md` の `CACHE-3`
+  `crates/ravel-gpu/src/frame.rs:32-63`）。`M3-responsiveness/cache.md` の `CACHE-3`
   （VRAM 予算）の会計に「画像付きジオメトリ」を入れる必要がある。
   下記「未解決の依存」を参照
 - 却下した案: CPU に正規化して持つ（レイヤー出力を repeat する典型例で
@@ -296,7 +296,7 @@ FrameBuffer ──▶ geometry.from_image ──▶ Geometry ──┬──▶ 
 - `docs/agent-api-reference.md` の `SceneContent` / `FlatContent` /
   `SceneImage` の記述（780・786・805–806 行付近）と `scene.add` の行
   （1122 行付近）を実装に合わせる。
-- `docs/implementation/3d-scene-plan.md` 単位 4 の「FrameBuffer オブジェクトは
+- `docs/implementation/M6-expression/3d-scene.md` 単位 4 の「FrameBuffer オブジェクトは
   テクスチャ付き矩形として描く」と、その完了条件の FrameBuffer 2 項目を、
   「画像を持つ instance source を描く」形へ書き換える。**UV 属性でサンプリング
   する（quad 専用の暗黙 UV にしない）という制約は残す。**
@@ -311,7 +311,7 @@ FrameBuffer ──▶ geometry.from_image ──▶ Geometry ──┬──▶ 
 - 既存の Scene テスト（入れ子の平坦化、`byte_size`、`is_gpu_resident`）が
   ジオメトリだけで書き直されて通ること。
 - `mise run docs:check` が通り、`agent-api-reference.md` と
-  `3d-scene-plan.md` に画像オブジェクトの記述が残っていないこと。
+  `M6-expression/3d-scene.md` に画像オブジェクトの記述が残っていないこと。
 - REQ-3D-001 の本文（「オブジェクトはジオメトリまたは FrameBuffer」、
   受入条件の FrameBuffer 3 項目、既知の制約の「複製できない」）を
   ジオメトリ経由の表現へ修正し、`docs/requirements/overview.md` との整合を
@@ -407,7 +407,7 @@ FrameBuffer ──▶ geometry.from_image ──▶ Geometry ──┬──▶ 
 ### `IMG-4`: `rasterize` のテクスチャ経路（CPU 参照）
 
 CPU 経路はゴールデンテストのオラクルなので先に入れる
-（`gpu-resident-geometry-plan.md` の「CPU 経路は参照実装として残す」と同じ規律）。
+（`M8-platform/gpu-resident-geometry.md` の「CPU 経路は参照実装として残す」と同じ規律）。
 
 - `ensure_planar_paths` の instance source 再帰から画像を外す（決定 8）。
 - `raster_instances`（`rasterize/mod.rs:690`）で選ばれたソースが画像なら、
@@ -462,7 +462,7 @@ CPU 経路はゴールデンテストのオラクルなので先に入れる
   （`ravel_gpu::transfer::stats` の `read_texture` 計数）。
 - 複数ソースの出し分けが GPU でも効くテスト。
 - GPU アダプタが無い CI ではスキップされるので、**アダプタありの実機確認を
-  マージ条件に含める**（`gpu-resident-geometry-plan.md` と同じ扱い）。
+  マージ条件に含める**（`M8-platform/gpu-resident-geometry.md` と同じ扱い）。
 
 ### `IMG-6`: レジストリ / ロケール / 文書
 
@@ -501,7 +501,7 @@ CPU 経路はゴールデンテストのオラクルなので先に入れる
 決定メモが明示的に却下 / 先送りしたもの。**本計画のどの単位もこれらを含まない。**
 
 - **コピーごとのネットワーク再評価**（時刻オフセット、パラメータ変化）。
-  決定 1。`per-instance-modulation-plan.md` / `evaluation-scope-plan.md` の
+  決定 1。`per-instance-modulation-plan.md` / `M6-expression/evaluation-scope.md` の
   「per-instance subgraph re-evaluation は導入しない」を越えない
 - **コピーごとのブレンドモード**（add / multiply / screen）。決定 7
 - **変形**: コーナーピン、ワープ、ページカール、3D 射影、および
@@ -513,7 +513,7 @@ CPU 経路はゴールデンテストのオラクルなので先に入れる
 
 ## 未解決の依存
 
-### `gpu-resident-geometry-plan.md` の `GPU-5` — 前提が変わる
+### `M8-platform/gpu-resident-geometry.md` の `GPU-5` — 前提が変わる
 
 `GPU-5`（`rasterize` が常駐ジオメトリを直接読む）は
 **「属性列だけを GPU に置き、`Primitive` と `instance_sources` の入れ子は
@@ -539,7 +539,7 @@ CPU 側メタデータのまま残す」**という前提で書かれている�
 **どちらが先でもよいが、後から入る方が相手の形を読むこと。**
 本計画は `GPU-5` に依存しないし、`GPU-5` を待たない。
 
-### `cache-plan.md` の `CACHE-3` — VRAM 会計に穴が開く
+### `M3-responsiveness/cache.md` の `CACHE-3` — VRAM 会計に穴が開く
 
 決定 6 の代償。`GpuFrameBuffer` は `Arc<PooledHandle>` で、最後のクローンが
 落ちるまでテクスチャがプールへ返らない。**画像を抱えた `Geometry` は
@@ -583,16 +583,16 @@ VRAM を握り続ける。**
 
 併せて `docs/requirements/overview.md` の該当行を確認すること。
 
-### `geometry-ops-plan.md` / `path-channel-design.md` の instance 規約
+### `M6-expression/geometry-ops.md` / `docs/specifications/path-channel.md` の instance 規約
 
-- `geometry-ops-plan.md` の `OPS-1`（`geometry.blast`）は
+- `M6-expression/geometry-ops.md` の `OPS-1`（`geometry.blast`）は
   「インスタンスドメインの削除では `instance_sources` の参照も整理」と書く。
   `IMG-2` の一般化後も**中身を見ずに**扱えるので記述は成り立つが、
   実装時に画像ソースを落としそこねると VRAM が残る
 - `OPS-7`（`geometry.repeat`）は「元ジオメトリを `instance_source` に置く」。
   画像を持つ `Geometry` を入力にすると深さが 1 増える（`geometry.from_image` →
   `repeat` → 深さ 2）。`MAX_INSTANCE_DEPTH = 4` の範囲内
-- `path-channel-design.md` は instance ドメインに触れないので影響しない
+- `docs/specifications/path-channel.md` は instance ドメインに触れないので影響しない
 
 いずれも**記述の書き換えは不要**。`IMG-2` の実装時に、これらの単位が
 まだ入っていなければ何もしなくてよい。

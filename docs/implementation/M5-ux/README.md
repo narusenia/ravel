@@ -8,16 +8,16 @@
 
 ## 計画
 
-- [`refactor-plan-0808.md`](../refactor-plan-0808.md)
-- [`node-graph-readability-plan.md`](../node-graph-readability-plan.md)
-- [`wrangle-plan.md`](../wrangle-plan.md)
-- [`viewer-scopes-plan.md`](../viewer-scopes-plan.md)
-- [`align-panel-plan.md`](../align-panel-plan.md)
-- [`properties-parameter-editors-plan.md`](../properties-parameter-editors-plan.md)
-- [`panel-placement-plan.md`](../panel-placement-plan.md)
-- [`hands-on-findings-handoff.md`](../hands-on-findings-handoff.md)
+- [`M5-ux/workflow-ux.md`](workflow-ux.md)
+- [`M5-ux/node-graph-readability.md`](node-graph-readability.md)
+- [`M5-ux/wrangle.md`](wrangle.md)
+- [`M5-ux/viewer-scopes.md`](viewer-scopes.md)
+- [`M5-ux/align-panel.md`](align-panel.md)
+- [`M5-ux/properties-parameter-editors.md`](properties-parameter-editors.md)
+- [`M5-ux/panel-placement.md`](panel-placement.md)
+- [`docs/handoff/2026-08-08-hands-on-findings.md`](../../handoff/2026-08-08-hands-on-findings.md)
 
-`hands-on-findings-handoff.md` は計画でなく引き継ぎで、`panel-placement-plan.md` は置き換え済み（由来として残る）。
+`docs/handoff/2026-08-08-hands-on-findings.md` は計画でなく引き継ぎで、`M5-ux/panel-placement.md` は置き換え済み（由来として残る）。
 
 ## シーン情報ノード（REQ-LAYER-002 / 005）
 
@@ -70,7 +70,7 @@
 隠し定数 `VIEWER_MAX_DIM = 1024` は `ViewerResolution`（`Full` / `Half` /
 `Quarter`、既定 `Half`）に置き換わり、ツールバーのセレクトと `Alt+R`
 （循環コマンド）で選べて `ui_state.json` に残る。操作中は 1 段落ちて
-最後の入力から 120 ms で戻る。**係数ごとの実測は `perf-baseline.md` の
+最後の入力から 120 ms で戻る。**係数ごとの実測は `docs/dev/perf-baseline.md` の
 「プレビュー解像度の係数ごと」節**（1080p で `Full` 12.65 ms /
 `Half` 3.74 ms / `Quarter` 1.85 ms）。実機確認済み。
 
@@ -180,7 +180,7 @@ Timeline の `crates/ravel-widgets/src/curve_editor.rs` とは座標変換と
 読んでいた。前送り後の実際の残差は `gpui-base` が 13、`gpui-component` が
 38（しかも 38 は下限）。詳細は計画書の「`KIT-0` の実測」節。
 
-## ワークフロー貫通の UX（`refactor-plan-0808.md`）
+## ワークフロー貫通の UX（`M5-ux/workflow-ux.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -200,7 +200,7 @@ Timeline の `crates/ravel-widgets/src/curve_editor.rs` とは座標変換と
 **`UX-4` 以降は `UX-1`〜`UX-3` に依存しない。** 測定は優先順位付けと
 見落としの発見に使うもので、実装の前提条件ではない（計画書の決定事項）。
 
-## ノードグラフの可読性（`node-graph-readability-plan.md`）
+## ノードグラフの可読性（`M5-ux/node-graph-readability.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -257,7 +257,7 @@ Timeline の `crates/ravel-widgets/src/curve_editor.rs` とは座標変換と
 （散布のピボット）は**触らない** — ユーザーに見える挙動が動く。
 **`LOW-APP-33` は半分だけ閉じた**: `stroke_width` **属性**由来の張り出しは入るが、
 `rasterize` ノードパラメータの基底値はジオメトリから見えないので issue は open のまま
-（筋は `style-attributes-plan.md` に合流）。
+（筋は `M6-expression/style-attributes.md` に合流）。
 
 ## ノードの Transform セクション（`node-transform-section-plan.md`）
 
@@ -278,7 +278,7 @@ Timeline の `crates/ravel-widgets/src/curve_editor.rs` とは座標変換と
 共有したのと同じ形）。`text.layout` の `position` は内在的な位置なので
 **先に単独で入れる**（`feat/text-layout-position`）。
 
-## Wrangle とユーザー定義パラメータ（`wrangle-plan.md`）
+## Wrangle とユーザー定義パラメータ（`M5-ux/wrangle.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|

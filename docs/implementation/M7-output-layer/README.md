@@ -8,8 +8,8 @@
 
 ## 計画
 
-- [`layer-shell-wiring-plan.md`](../layer-shell-wiring-plan.md)
-- [`motion-blur-plan.md`](../motion-blur-plan.md)
+- [`M7-output-layer/layer-shell-wiring.md`](layer-shell-wiring.md)
+- [`M7-output-layer/motion-blur.md`](motion-blur.md)
 
 ## レイヤー殻の未配線フィールド
 
@@ -38,12 +38,12 @@ SHELL-5 は他の 3 つと**向きが逆の取り残し** — `parent` は評価
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
 | BLUR-1 | アニメーションチャネルの連続時間化 | REQ-RENDER-004 | — | ✅ | #187 |
-| BLUR-2 | **`cache-plan.md` の CACHE-2 に統合** | REQ-RENDER-004 | — | — | — |
+| BLUR-2 | **`M3-responsiveness/cache.md` の CACHE-2 に統合** | REQ-RENDER-004 | — | — | — |
 | BLUR-3 | 品質段階 `EvalContext.quality` | REQ-RENDER-004 | — | ✅ | #311 |
 | BLUR-4 | `comp.motion_blur` と殻フィールド | REQ-RENDER-004 | BLUR-3 ✅ | 🟡 | — |
 | BLUR-5 | 文書更新 | REQ-RENDER-004 | BLUR-4 | ⬜ | — |
 
-BLUR-2（キャッシュ有効性を `time` 基準へ）は `cache-plan.md` の CACHE-2 に
+BLUR-2（キャッシュ有効性を `time` 基準へ）は `M3-responsiveness/cache.md` の CACHE-2 に
 統合し、そこで実装した。同じ有効判定を 2 計画で別々に書き換えると衝突するため。
 これが無いと BLUR-3〜5 は「実装したのにブレない」形で静かに壊れていた
 （キャッシュが整数 frame を見ているため 2 サンプル目以降がヒットする）。

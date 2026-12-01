@@ -140,7 +140,7 @@ notify 到来
   - 裏にいる間の再生（`PlaybackPosition` 30 回）で `refresh_values` が 0 回
   - 表に戻したあと、通常どおりプレイヘッドに追従する
 - `RESP3-5` の計装（`crates/ravel-app/src/panels/sync_probe.rs`）で
-  before / after を測り `perf-baseline.md` に記録する
+  before / after を測り `docs/dev/perf-baseline.md` に記録する
 - **テストに歯があることを確認する**: 「不可視 → 可視 の強制同期」を外すと
   上の 2 番目が落ちること。確認結果を PR 本文に書く
 
@@ -163,7 +163,7 @@ notify 到来
 - `docs/specifications/ui/` の該当パネル仕様に、裏のタブでは更新を遅らせ
   表に戻ったときに追いつく、と書く
 - `docs/ui-impl-status.md` を更新する
-- `perf-baseline.md` に測定手順（どのテストが何を測るか）を追加する
+- `docs/dev/perf-baseline.md` に測定手順（どのテストが何を測るか）を追加する
 - `issues/medium/ui-rendering.md` の `MED-UI-02` を閉じ、
   `issues/closed/medium-ui-rendering.md` へ移す
 - `roadmap.md` のフェーズ C3 を `完了` にする。**これが C3 を閉じる最後の単位**
@@ -197,4 +197,4 @@ C3 の他の単位とは独立しているので、いつ着手してもよい�
 - `roadmap.md` フェーズ C3
 - `done/free-pane-docking-plan.md`（`DOCK-*` — レイアウトツリーとタブの由来）
 - `issues/medium/ui-rendering.md` `MED-UI-02`
-- `perf-baseline.md`（sync 回数の測り方）
+- `docs/dev/perf-baseline.md`（sync 回数の測り方）

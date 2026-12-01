@@ -271,7 +271,7 @@ Composition を表示・編集し、レイヤー編集は Document 単位 undo �
 | 画像インスタンスの描画 | ✅ | `geometry.from_image` で包んだ FrameBuffer を `scatter.*` / `geometry.repeat` などで並べた結果が Viewer に出る。CPU 参照経路と GPU 経路の両方が描き、`source_index` でコピーごとに別の画像を選べる。**GPU 経路は GPU 常駐フレームを読み戻さない**（CPU 参照経路だけがソースごとに 1 回読み戻す）。コピーを拡大するとボケるのは仕様（`done/image-instancing-plan.md` 決定 1 / 5）|
 | コンプ背景と透過確認 | ✅ | `Composition.background_color` は `comp.background` として評価結果へ合成。表示下地をコンプ背景 / 固定セルのチェッカーボード / 黒単色からセッション内で切替 |
 | 未選択時プレースホルダ | ✅ | `viewer.no_output` locale キー |
-| 再生・スクラブ・タイム同期 | ✅ | PlaybackController が再生/シーク毎に ProjectState へ root comp 評価を要求（latest-wins、ドロップ数カウント）。音声同期も実装済み: 音声トラックあり + デバイス稼働時は `SyncClock` が再生位置の正（`ClockSource::Audio`）、それ以外は従来の wall clock（`audio-plan.md` 単位 3） |
+| 再生・スクラブ・タイム同期 | ✅ | PlaybackController が再生/シーク毎に ProjectState へ root comp 評価を要求（latest-wins、ドロップ数カウント）。音声同期も実装済み: 音声トラックあり + デバイス稼働時は `SyncClock` が再生位置の正（`ClockSource::Audio`）、それ以外は従来の wall clock（`M1-correctness/audio.md` 単位 3） |
 | GPU テクスチャ共有（ゼロコピー） | ⚠️ | **macOS / Linux / Windows で実装済み**（`ZC-2`〜`ZC-5`、`ZC-7`、`ZC-8`）。macOS は Metal、Linux / Windows は wgpu の出力テクスチャを surface としてそのまま描き、完了通知の後にプールへ返す。Windows は Ravel が GPUI の wgpu/DX12 renderer feature を有効化する。Linux / Windows の実機確認は未了。共有できない場合や context を取得できない場合は評価ワーカーで 1 回読み戻し → `RenderImage`（BGRA u8）の従来経路へフォールバックする。**デバイス喪失は別扱い**: surface 描画は採用したデバイスとレンダラの現デバイスを毎回照合して止まり、ユーザーへはセッションで 1 度だけ通知する（`HIGH-33`）。**Linux / FreeBSD / Windows は復帰する**（`GPULOSS-3`）: 採用元の window のレンダラを 1 秒間隔で polling し、`gpu_device_lost()` が立っている間は zero-copy を切って再描画を促し（GPUI の recovery は Linux / FreeBSD では platform draw の中、Windows では device-lost メッセージの中で走り、後者も復旧後の提示に次の draw を要する。どちらも idle な window は促さないと前に進まない）、レンダラが別デバイスで戻ってきたらそれを `interop::context_from_wgpu` で採り直して `AdoptedHostDevice` を差し替え、`ProjectState::restart_eval_on_gpu`（`GPULOSS-2`）で評価パイプラインを作り直し、交換が始まった場合だけ zero-copy を戻す。**実機未確認**: 実際のデバイス喪失を起こして確認したわけではなく、証明しているのは観測から分岐までの判断（`host_recovery_step` の表）と capability の順序で、cfg の中身は CI のコンパイルしか通っていない（実機確認は `GPULOSS-5`）。なお通知文は喪失の**由来**で分かれる: 採用デバイス（Linux / FreeBSD / Windows）なら「引き継ぐので再起動は不要」、自前デバイス（macOS）なら「このセッションでは復帰しないので再起動を」。**macOS は安全側で確定済み**（`GPULOSS-4`）: Ravel 自前 device の loss callback が立った時点で zero-copy を**セッション中は永久に**無効化し、評価はそのまま続けて CPU フレームを出し続ける。絵は出続けるが**これは復旧ではない** — device は死んだままで、worker も作り直さない（macOS には代わりの device を取る経路が無いので、作り直せば同じ死んだ device に新しい worker を建てることになる）。**GPUI 自身の Metal renderer の喪失を「問う口」は無い**: `gpu_device_lost()` / `gpu_context_full()` は fork の `PlatformWindow` に cfg(linux / freebsd / windows) でしか無く、`gpui_macos` は実装していない（`None` が返るのではなく呼べない）。ただし**別 device への差し替えは毎 paint の照合が捕まえる** — `with_surface_texture` が renderer の現在の device ハンドルを毎回受け取るので、identity が変われば描かずに capability が落ちて CPU 経路へ移る。**残る穴は「identity が変わらないまま device が失われた」場合だけ**で、そのとき macOS は問う手段を持たない（不正なサンプリングは照合が弾くので起きない）。fork に native loss status / epoch の口を足す可否は `MED-APP-40` として別に開けてある |
 | ツールバー（選択/ペン等） | ✅ | 選択 / ペン / 矩形 / 楕円 / 多角形 / 星形 / ハンド / ズーム（`ToolState` Global、REQ-UI-011、`tool-system-plan.md`）。多角形 / 星形は押下点を中心にドラッグ距離を外半径として引く（`TOOLX-4`） |
 | Hand / Zoom ツール | ✅ | Hand は左ドラッグでパン。**一時ハンド（`H` ホールド）と常時ハンド（ツールバー選択）は同じ経路**で、中ボタンドラッグ（どのツール中でも有効）と同じ 1 つの `PanDrag` を使う。Zoom はクリックで拡大 / `Alt`+クリックで縮小 / ドラッグで矩形ズーム。倍率はスクロールズームと同じ指数の段（1 クリック = ホイール 10 ノッチ相当 ≈ 1.49 倍）で、別の倍率体系を作っていない。アンカーもスクロールズームと同じ「カーソル下のコンプ画素が動かない」規約。矩形ズームは短い側の比で合わせるのでコンプの縦横比は変わらず、矩形の中心がパネル中心へ来る。両軸とも 8px 未満のドラッグはクリック扱い。ドラッグ中は矩形を 1px の枠で描き、`Escape` で取り消す。**Hand / Zoom 中は選択・シェイプ描画・ペン・オーバーレイハンドル・ガイドのどれも始まらない**（左ボタンの分岐は `left_mouse_down` の 1 か所）。`TOOLX-1`、`MED-APP-15` |
@@ -297,7 +297,7 @@ Composition を表示・編集し、レイヤー編集は Document 単位 undo �
 再生フレームを間引き、UI スレッドは要求投函のみ。再生位置のクロックは
 音声トラックあり + デバイス稼働時はオーディオデバイス（`SyncClock`）が
 マスター、それ以外は wall clock にフォールバック
-（`docs/implementation/audio-plan.md` 単位 3）。
+（`docs/implementation/M1-correctness/audio.md` 単位 3）。
 
 ### Viewer オーバーレイの制約
 
@@ -320,7 +320,7 @@ Composition を表示・編集し、レイヤー編集は Document 単位 undo �
   受ける（帯はコンプ矩形の外、ガイドは線なので「点からの半径」ヒットテストで
   表現できない）。`Select` ツール限定という条件で描画ツールの押下は奪わない。
 - 吸着の閾値 8px と抑制キー（Cmd / Ctrl）に設定項目は無い。トグルを先に作らず、
-  必要になってから追加する（`settings-screen-plan.md` の規約）。ピクセル
+  必要になってから追加する（`M3-responsiveness/settings-screen.md` の規約）。ピクセル
   グリッドへの吸着、回転の角度スナップ、ノードエディタの吸着ガイドは対象外。
 - ガイドの表示 / 非表示とロックはセッション状態で、プロジェクトに保存されない
   （保存されるのは位置だけ）。定規に数値ラベルは無い。
@@ -393,7 +393,7 @@ gpui-component の `DockArea` 依存は撤去済み（`gpui_component::dock` へ
 |------|------|------|
 | N ウィンドウ × レイアウトツリー | ✅ | 全ウィンドウが同じホスト（`WindowHost`）。メインは `windows[0]`。論理 `WindowId` ↔ GPUI ハンドルは `WindowRegistry`（Global）1 箇所 |
 | 同一パネルの多重インスタンス | ✅ | 全 17 種。タブ 1 枚 = `PanelInstance`。ビューは `PanelInstanceId` キーのレジストリ（`PanelViews`）がキャッシュ |
-| 裏のタブでは更新を遅らせる | ✅ | 各エリアの手前のタブを `WindowHost::show_tree` が `panels::VisiblePanels`（Global。**書き手はここ 1 箇所**）へ置き、ドキュメントを鏡にする 5 パネル（Properties / Timeline / Outliner / MediaBin / NodeEditor）が読む。裏にいる間は sync 関数を呼ばず、**`MirrorEpoch` も記録しない** — 飛ばした更新が借りとして残るので、表に戻った瞬間の 1 回で追いつく（`panels::on_became_visible`）。エンティティは破棄しないのでスクロール位置・展開状態・進行中のジェスチャーは残る。5 パネルすべてを裏に置いたドラッグ 10 move で sync 合計 **40 → 0 回**、Properties を裏に置いた再生 30 フレームで **30 → 0 回**（`tests/panel_rebuild_gate.rs`、数字は `docs/implementation/perf-baseline.md`）。**Viewer は対象外** — 裏でも評価要求を出し続けないと再生とキャッシュの先読みが止まる。スコープ 4 種はまだドキュメントを鏡にしていないので対象外 |
+| 裏のタブでは更新を遅らせる | ✅ | 各エリアの手前のタブを `WindowHost::show_tree` が `panels::VisiblePanels`（Global。**書き手はここ 1 箇所**）へ置き、ドキュメントを鏡にする 5 パネル（Properties / Timeline / Outliner / MediaBin / NodeEditor）が読む。裏にいる間は sync 関数を呼ばず、**`MirrorEpoch` も記録しない** — 飛ばした更新が借りとして残るので、表に戻った瞬間の 1 回で追いつく（`panels::on_became_visible`）。エンティティは破棄しないのでスクロール位置・展開状態・進行中のジェスチャーは残る。5 パネルすべてを裏に置いたドラッグ 10 move で sync 合計 **40 → 0 回**、Properties を裏に置いた再生 30 フレームで **30 → 0 回**（`tests/panel_rebuild_gate.rs`、数字は `docs/dev/perf-baseline.md`）。**Viewer は対象外** — 裏でも評価要求を出し続けないと再生とキャッシュの先読みが止まる。スコープ 4 種はまだドキュメントを鏡にしていないので対象外 |
 | 4 プリセットの表示と切替 | ✅ | `Cmd+F1`〜`F4` と Workspace メニュー。メインウィンドウのツリーだけを差し替え、分離ウィンドウは触らない |
 | View トグル（既定スロット挿入） | ✅ | ツリーに無いパネルは `PanelKind::default_slot()` へ挿入。アクティブプリセットに依存しない |
 | タブ切替・タブ D&D | ✅ | エリア端 1/4 = 分割、中央 = 合流、タブバーの帯 = 合流。ドロップ先はアクセント色でハイライト、結果が変わらないドロップは無効（カーソルが `OperationNotAllowed`）。4px でクリックとドラッグを分ける。Escape とボタン喪失でキャンセル |

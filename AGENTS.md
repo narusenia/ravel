@@ -88,7 +88,6 @@ Important references:
   `scripts/docs.sh id <ID>`)
 - `docs/implementation/backlog.md` (items with no plan yet)
 - `docs/adr/0001-docs-structure.md` (why the docs are laid out this way)
-- `docs/implementation/plan.md` (current implementation overview by subsystem)
 - `docs/implementation/done/layer-network-model-plan.md` (per-layer node network
   model, implemented; requirements in `docs/requirements/REQ-LAYER.md`)
 

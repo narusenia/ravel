@@ -8,21 +8,21 @@
 
 ## 計画
 
-- [`evaluation-scope-plan.md`](../evaluation-scope-plan.md)
-- [`geometry-ops-plan.md`](../geometry-ops-plan.md)
-- [`style-attributes-plan.md`](../style-attributes-plan.md)
-- [`path-shading-plan.md`](../path-shading-plan.md)
-- [`vector-field-plan.md`](../vector-field-plan.md)
-- [`path-ops-plan.md`](../path-ops-plan.md)
-- [`typography-plan.md`](../typography-plan.md)
-- [`particle-plan.md`](../particle-plan.md)
-- [`effects-library-plan.md`](../effects-library-plan.md)
-- [`3d-scene-plan.md`](../3d-scene-plan.md)
-- [`geometry-fracture-plan.md`](../geometry-fracture-plan.md)
-- [`svg-import-plan.md`](../svg-import-plan.md)
-- [`path-channel-design.md`](../path-channel-design.md)
+- [`M6-expression/evaluation-scope.md`](evaluation-scope.md)
+- [`M6-expression/geometry-ops.md`](geometry-ops.md)
+- [`M6-expression/style-attributes.md`](style-attributes.md)
+- [`M6-expression/path-shading.md`](path-shading.md)
+- [`M6-expression/vector-field.md`](vector-field.md)
+- [`M6-expression/path-ops.md`](path-ops.md)
+- [`M6-expression/typography.md`](typography.md)
+- [`M6-expression/particle.md`](particle.md)
+- [`M6-expression/effects-library.md`](effects-library.md)
+- [`M6-expression/3d-scene.md`](3d-scene.md)
+- [`M6-expression/geometry-fracture.md`](geometry-fracture.md)
+- [`M6-expression/svg-import.md`](svg-import.md)
+- [`docs/specifications/path-channel.md`](../../specifications/path-channel.md)
 
-`path-channel-design.md` は計画でなく設計文書。
+`docs/specifications/path-channel.md` は計画でなく設計文書。
 
 ## 評価スコープ軸とグラフ内反復（REQ-CORE-013）
 
@@ -65,14 +65,14 @@
 
 ## パスのシェーディング（頂点色補間と `stroke_align`）
 
-`path-shading-plan.md`。CPU 経路が per-pixel の幾何情報を持たない
+`M6-expression/path-shading.md`。CPU 経路が per-pixel の幾何情報を持たない
 （zeno が被覆マスクしか返さない）ことで止まっている 3 つを 1 本にまとめる。
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
 | PSHADE-1 | #587 `path_sample()`（CPU の per-pixel 評価器）と WGSL 側の情報追加（挙動不変） | — | — | ✅ | — |
 | PSHADE-2 | #587 線の頂点色補間（CPU / GPU）。`MED-GPU-08` の本体 | — | PSHADE-1 | ✅ | — |
-| PSHADE-3 | #588 `stroke_align`（`style-attributes-plan.md` 単位 1 からの繰り延べ） | — | PSHADE-1 | ✅ | — |
+| PSHADE-3 | #588 `stroke_align`（`M6-expression/style-attributes.md` 単位 1 からの繰り延べ） | — | PSHADE-1 | ✅ | — |
 | PSHADE-5 | #588 ゴールデンの拡張と文書、`MED-GPU-08` を閉じる | — | PSHADE-2, PSHADE-3 | ✅ | — |
 | PSHADE-6 | **要素ごとのグラデーション塗り**（位置由来。軸は Primitive の Vec2 属性、評価はジオメトリ空間） | — | FX-3, STYLE-2 | 🟡 | — |
 
@@ -199,7 +199,7 @@ CPU / GPU 両方）。グリフが穴を持つ最初の図形だったので、`
 | PART-6 | GPU シミュレーション（**実施と決定**。VRAM はチェックポイント方式で決着） | REQ-MOGRAPH-002 | PART-5, GPU-1, GPU-5 | ⬜ | — |
 
 **PART-6 は「実施」と決定した**（2026-07-29）。ただし測定
-（`perf-baseline.md`）は**当初の想定と違う根拠**を示している。
+（`docs/dev/perf-baseline.md`）は**当初の想定と違う根拠**を示している。
 
 - **CPU ステップは 10 万点で rayon 0.2 ms 前後**（60fps 予算の 1〜2%）。
   つまり PART-1〜5 の CPU 経路だけで 10 万点は成立する。
@@ -208,7 +208,7 @@ CPU / GPU 両方）。グリフが穴を持つ最初の図形だったので、`
   100 万点で 27.2 ms）。これを消すのは `GPU-1` + `GPU-5` で、
   PART-6 が意味を持つのはその後。
 - **VRAM キャッシュ方式は決着した**（2026-11-10。SIM の疎なチェックポイントを
-  そのまま使い、課金先だけ VRAM にする。`particle-plan.md` の該当節）。
+  そのまま使い、課金先だけ VRAM にする。`M6-expression/particle.md` の該当節）。
   以下は決着前の材料。
   測定はこの問題を解いていない。GPU 状態の読み戻しが
   10 万点で ≈1.35 ms（固定レイテンシ律速）だと分かったので
@@ -272,7 +272,7 @@ OPS-1〜13 / PATH-1〜6 / TYPE-* が入ると合わせて 100 箇所を大きく
 `GPU-1`（GPU 常駐ジオメトリ）には**依存しない**。判断ゲートに 3D を人質に
 取らせないためで、`GPU-0` が「実施」で確定した後もこの判断は変えない。
 毎フレームの頂点アップロードは数十万頂点まで成立する（6.5〜7.9 GB/s 実測、
-`perf-baseline.md`）。条件は**静的メッシュを毎フレーム上げ直さない**こと。
+`docs/dev/perf-baseline.md`）。条件は**静的メッシュを毎フレーム上げ直さない**こと。
 
 ## ジオメトリ破砕（Cell Fracture）
 

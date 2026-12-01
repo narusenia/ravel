@@ -214,7 +214,7 @@
   前提にしない。段階 1 は `ravel-cli mcp`（stdio）で、読み取り・書き出しと、
   **まだ存在しないファイルへの**組み立て（コンプ・レイヤー・ノード・エッジの追加と
   保存）を持つ。段階 2 は起動中のアプリへのローカル接続で、ライブ編集を行う。
-  実装計画は `docs/implementation/ai-assistant-mcp-plan.md`。
+  実装計画は `docs/implementation/M8-platform/ai-assistant-mcp.md`。
 - **設計上の前提**:
   - 編集は REQ-PLUGIN-006 と共有する編集操作の層を通る。MCP 専用の裏口を作らない。
   - 段階 1 は既存の `.ravprj` を書き換えない。開いているアプリとの衝突を原理的に

@@ -9,7 +9,7 @@
 REQ-CORE-010（ジオメトリ属性システム）、REQ-UI-013（パネル管理）。
 
 **前提**: `free-pane-docking-plan.md` の DOCK-8（カットオーバー）の完了
-（旧前提 `panel-placement-plan.md` は同計画に supersede）。**充足済み。**
+（旧前提 `M5-ux/panel-placement.md` は同計画に supersede）。**充足済み。**
 DOCK-2 の既定スロット挿入が入ったので、どのプリセットのレイアウトツリーにも
 無い新規パネルでも View メニュー ▸ 属性スプレッドシートで
 `PanelKind::default_slot()`（本パネルは `Bottom`）へ挿入されて開く。
@@ -307,7 +307,7 @@ SelectedPropertiesTarget ──→ ProjectState.build_viewer_request
 - 単位 1 のキャッシュ共有は `timings` で機械的に検証する（体感ではなく）。
 - パフォーマンス: 仮想スクロール前提なので行数は上限を切らない。
   代わりに**選択ノードの評価が Viewer のフレームレートを落とさないこと**を
-  `perf-baseline.md` の手順で 1 回測る。キャッシュヒットしない構成
+  `docs/dev/perf-baseline.md` の手順で 1 回測る。キャッシュヒットしない構成
   （rasterize の上流に無い孤立ジオメトリノードを選択）が最悪ケース。
 
 ## 非対象

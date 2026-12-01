@@ -177,7 +177,7 @@ CPU 経路は texel を読むので、GPU 常駐フレームで来た画像は�
 ### パスの頂点色と線の整列
 
 `rasterize` が線を引くときの規則。実装は CPU / GPU とも同じ per-pixel 評価
-（`docs/implementation/path-shading-plan.md`）。
+（`docs/implementation/M6-expression/path-shading.md`）。
 
 **頂点色**（線だけ。塗りは常にプリミティブの 1 色）:
 
@@ -620,7 +620,7 @@ Hybrid Pull（REQ-CORE-002）は「フレーム t の値は t だけから決ま
 ### 規約
 
 実装は `ravel-core/src/eval/sim.rs`（設計の経緯は
-[`stateful-eval-plan.md`](../implementation/done/stateful-eval-plan.md)）。
+[`../implementation/done/stateful-eval-plan.md`](../implementation/done/stateful-eval-plan.md)）。
 
 ```rust
 pub trait StatefulProcessor: Send + Sync + 'static {
@@ -692,7 +692,7 @@ pub trait StatefulProcessor: Send + Sync + 'static {
 ## パーティクル（`particle.simulate`、REQ-MOGRAPH-002）
 
 唯一のステートフルな組み込みノード（`ravel-nodes/src/particle.rs`、計画は
-[`particle-plan.md`](../implementation/particle-plan.md)）。出力は Point ドメインだけの
+[`M6-expression/particle.md`](../implementation/M6-expression/particle.md)）。出力は Point ドメインだけの
 Geometry で、状態そのもの。サブネットは作らず、エミッタとフォースは入力で渡す。
 描画は既存のポイントスプライト（`pscale` / `Cd` / `alpha`）で、専用の描画ノードは無い。
 
@@ -753,7 +753,7 @@ Geometry で、状態そのもの。サブネットは作らず、エミッタ�
 `scatter.*` / `geometry.repeat` のソースにしてスタンプすることもできる。
 
 **未対応**（計画の非対象）: 衝突、サブフレームエミッション、多段 sim、トレイル、GPU
-シミュレーション（`particle-plan.md` 単位 6）。エミッタの 3D 位置は未対応。
+シミュレーション（`M6-expression/particle.md` 単位 6）。エミッタの 3D 位置は未対応。
 
 ## 評価スコープ軸（REQ-CORE-002 / REQ-CORE-011 / REQ-CORE-013）
 
@@ -825,7 +825,7 @@ group 専用の型は導入しない。**Bool 属性を group として扱う**
 ## ジオメトリ操作ノード（削除・並べ替え・計測ほか）
 
 「作る」「変える」に加えて、要素を**減らす・並べ替える・測る・反復する**
-ノード群。実装計画は `docs/implementation/geometry-ops-plan.md`。パラメータの
+ノード群。実装計画は `docs/implementation/M6-expression/geometry-ops.md`。パラメータの
 範囲・既定は `registry/builtin.rs`、実装は `geometry/ops.rs`（と `deform.rs` /
 `distribute.rs` / `repeat.rs` / `index_group.rs`）が正。
 
@@ -882,14 +882,14 @@ PolyExtrude、group の AND / OR / NOT 合成、`shape.box`。
   返し、`field.apply` は木全体と combine を 1 カーネルで走らせる（常駐入力は
   読み戻さない）。WGSL 版が無いフィールド（`field.expression`）や CPU が警告して
   既定値に落ちる構成は CPU が答える。GPU パーティクルの力はこの `FieldProgram`
-  を呼ぶ（担当は `particle-plan.md`）。詳細は
-  `implementation/gpu-resident-geometry-plan.md` 単位 2。
+  を呼ぶ（担当は `M6-expression/particle.md`）。詳細は
+  `docs/implementation/M8-platform/gpu-resident-geometry.md` 単位 2。
 - **Mesh は既存のラスタライザで描けない。** 現在の `rasterize.wgsl` は
   フラグメントごとにパスセグメントへの最短距離を評価する解析的方式で、
   頂点バッファを使わず `depth_stencil: None`。Mesh の描画は
   **第 2 のレンダーパイプライン**（頂点/インデックスバッファ、深度添付、
   法線補間）になる。`Primitive::Mesh` の enum 追加とレンダラの実装は
-  別単位として扱う（`3d-scene-plan.md`）。
+  別単位として扱う（`M6-expression/3d-scene.md`）。
 - 描画順は不透明 Mesh が深度バッファ、半透明と Path が**オブジェクト単位の
   代表深度**（変換とカメラ行列から求めた view 空間の重心 z）でのソート、
   という 2 パス（REQ-3D-007）。**奥行き専用の属性は持たない** — 位置は `P`

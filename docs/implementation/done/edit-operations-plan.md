@@ -4,7 +4,7 @@
 
 対象: 「パラメータを設定」「レイヤーを追加」「ノードをつなぐ」を、**引数を持つ型付きの
 操作**として定義し、`Document` → `Document` で適用する層。企画書
-`ai-assistant-mcp-plan.md` の `AI-2` を、着手できる単位（`AI-2a`〜`AI-2d`）に割る。
+`M8-platform/ai-assistant-mcp.md` の `AI-2` を、着手できる単位（`AI-2a`〜`AI-2d`）に割る。
 要件は `REQ-PLUGIN-006`（操作自動化）と `REQ-PLUGIN-007`（MCP）。複数クレートに
 またがるので、`AGENTS.md` の Design gate に従いコードの前に書く。
 

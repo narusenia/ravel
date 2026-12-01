@@ -8,7 +8,7 @@
 
 ## 計画
 
-- [`network-interface-editing-plan.md`](../network-interface-editing-plan.md)
+- [`M2-format/network-interface-editing.md`](network-interface-editing.md)
 
 ## ネットワークインターフェース編集（REQ-LAYER-002 / 003）
 

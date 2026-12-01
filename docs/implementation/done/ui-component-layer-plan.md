@@ -59,7 +59,7 @@ Ravel の UI は「動く」ところまで来ている（`docs/ui-impl-status.m
 - **裾の 8 部品**（`TitleBar` / `TabBar` / `Slider` / `Radio` / `Progress` /
   `Popover` / `DataTable` / `Accordion`。各 1 箇所）。gpui-kit のまま使う。
   **ただし `TitleBar` 以外は全部 `gpui-base` にある**
-  （`gpui-kit-migration-plan.md` の「`gpui-base` の棚卸し」）。
+  （`M8-platform/gpui-kit-migration.md` の「`gpui-base` の棚卸し」）。
   借り続けるのは**費用の判断**で、不可能だからではない
 - **`Input` を借りるという判断は 2026-09-08 に撤回した。**
   「IME・テキスト選択・undo を自前で持つ費用が見合わない」を根拠に
@@ -790,7 +790,7 @@ cache を配線し、ロケールもテーマも設定ダイアログから選�
   Enter / Space がヘッドレスでテストされている**
 - 不変条件 1〜9 を破っている open issue が全部 closed
   （**`MED-APP-29` を除く。** 2026-08-09 に
-  [`done/contextual-parameter-options-plan.md`](contextual-parameter-options-plan.md)
+  [`contextual-parameter-options-plan.md`](contextual-parameter-options-plan.md)
   へ移した票で、文脈から候補と型が決まる機構そのものが要る。
   `CPO-1`〜`CPO-7` が入った時点で閉じる）
 - **ライトテーマと日本語ロケールが設定から到達できる**

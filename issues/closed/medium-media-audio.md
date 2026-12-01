@@ -250,7 +250,7 @@ mtime も内容の版も含まない**。プロジェクトを開いたまま素
 **該当**: `crates/ravel-media/src/decoder.rs`（`build_media_info` のプローブ）、
 `crates/ravel-media/src/image_seq.rs`
 
-[MED-MED-07](../closed/medium-media-audio.md) でコンテナの色宣言
+[MED-MED-07](medium-media-audio.md) でコンテナの色宣言
 （`color_primaries` / `color_trc`）はプローブが読むようになったが、
 **静止画と連番はその経路では拾えない情報を持つ**。EXR の `chromaticities`
 属性と PNG の `iCCP` / `gAMA` チャンクは FFmpeg の codecpar に載らない
@@ -282,9 +282,9 @@ mtime も内容の版も含まない**。プロジェクトを開いたまま素
   まず確認すること。公開しない場合は最小限のヘッダパースを自前で持つか
   どうかの判断になる（依存追加は要相談）
 
-**関連**: [MED-MED-07](../closed/medium-media-audio.md)（コンテナ側の
+**関連**: [MED-MED-07](medium-media-audio.md)（コンテナ側の
 色メタデータ。本項目は静止画・連番側の残り）、
-[HIGH-31](../closed/HIGH-31-float-decode-through-8bit-rgba.md)（取り込みの
+[HIGH-31](HIGH-31-float-decode-through-8bit-rgba.md)（取り込みの
 ビット幅。色空間の判定とは独立）
 
 ---

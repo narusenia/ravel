@@ -4,7 +4,7 @@
 
 対象: `ravel-core` のノードテンプレート、`ravel-ui` の Properties モデル、
 `ravel-app` の Properties パネルとノードエディタ。要件文書は無い（UI の構造化）。
-`ofx-host-plan.md` の `OFX-5`（Parameter Suite）が同じ型を使う。
+`M8-platform/ofx-host.md` の `OFX-5`（Parameter Suite）が同じ型を使う。
 
 ## 問題
 

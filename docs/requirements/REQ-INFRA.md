@@ -147,8 +147,8 @@
 - **目的 2（副次的・要再測定）: 性能。** v1 はこれを第一級としていたが、
   **測ったら Metal では成立しなかった**ので格下げする。macOS / Metal で
   wgpu 経由とプラットフォーム API 直叩きを比べた実測
-  （`docs/implementation/perf-baseline.md` の「wgpu 抽象の取り分」節、
-  判定は `docs/implementation/gpu-backend-plan.md` の `GPUBK-14`）:
+  （`docs/dev/perf-baseline.md` の「wgpu 抽象の取り分」節、
+  判定は `docs/implementation/M8-platform/gpu-backend.md` の `GPUBK-14`）:
 
   | 容疑 | wgpu の取り分 | バックエンドが必要か |
   |---|---|---|
@@ -158,7 +158,7 @@
 
   **バックエンドを書いて初めて取れるのは 8.5 µs / 評価**（60 fps 予算 16.7 ms の
   **0.05%**。基準の取り方によっては約 20 µs = 0.1% で、いずれも同じ桁 —
-  内訳と基準は `perf-baseline.md` の当該節）。**この数字を根拠にバックエンド
+  内訳と基準は `docs/dev/perf-baseline.md` の当該節）。**この数字を根拠にバックエンド
   着手を正当化しない** — 性能の取り分はまず wgpu の内側で取る。
 
   格下げであって取り下げではないのは、上表が **Metal のみの実測**だから。

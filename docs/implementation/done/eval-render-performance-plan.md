@@ -51,7 +51,7 @@ ViewerFrame 更新 → Viewer は GPU テクスチャを 1 回だけ CPU 化し�
 - 計測シナリオ: (a) ノード選択切替、(b) blur radius スクラブ 3 秒、
   (c) scatter count=500 の Geometry チェーン選択、(d) 無操作アイドル。
 - 完了: 計測結果（シナリオ × span の ms 表）を
-  `docs/implementation/perf-baseline.md` に記録し、本計画の Phase 1/2 の
+  `docs/dev/perf-baseline.md` に記録し、本計画の Phase 1/2 の
   想定効果と突き合わせる。想定が外れていたら計画を修正してから進む。
 
 ### Phase 1: バックグラウンド評価
@@ -220,6 +220,6 @@ ViewerFrame 更新 → Viewer は GPU テクスチャを 1 回だけ CPU 化し�
 - blur チェーンの中間 CPU↔GPU 往復ゼロ。
 - rect → grid 複製 → GPU rasterize → GPU blur → Viewer が読み戻し
   1 回（表示時のみ）で回る。
-- Phase 0 の baseline と最終計測の比較表を perf-baseline.md に追記。
+- Phase 0 の baseline と最終計測の比較表を docs/dev/perf-baseline.md に追記。
 - TASK-042 の GPU/CPU 一致項目チェック。ui-impl-status.md・
   agent-api-reference.md・procedural-geometry.md の影響表更新。

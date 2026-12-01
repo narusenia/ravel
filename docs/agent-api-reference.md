@@ -1886,7 +1886,7 @@ Two ceilings, both stated in the module: bidi reordering is per paragraph
 rather than per line (exact for single-direction paragraphs), and a paragraph
 is shaped once with the lines cut out of that result (a kerning pair spanning
 a break keeps its mid-line width; harfbuzz's `UNSAFE_TO_BREAK` is the upgrade
-path). Costs are in `docs/implementation/perf-baseline.md` — 0.28 ms for 1000
+path). Costs are in `docs/dev/perf-baseline.md` — 0.28 ms for 1000
 characters uncached, 1.7% of a 60 fps frame, so there is no glyph cache.
 
 `resolve` never fails: a family that is not installed answers with the face
@@ -2374,7 +2374,7 @@ wall clock. Reaching the end pauses on the last frame — unless a `LoopRange`
 is set, in which case `current_frame` folds the position back to the in point
 instead (refactor-plan-0808 unit 9). See
 `docs/implementation/done/playback-foundation-plan.md` and
-`docs/implementation/audio-plan.md`.
+`docs/implementation/M1-correctness/audio.md`.
 
 ### `media::encode` — render output and encoder availability
 
@@ -2616,7 +2616,7 @@ The memo lives in the pool
 (`TexturePool::begin_upload_scope` / `memoized_upload` / `memoize_upload`),
 which holds the lease for as long as the scope does. Outside a scope
 nothing is remembered and every call uploads.
-**Resident geometry** (`gpu-resident-geometry-plan.md` unit 1).
+**Resident geometry** (`M8-platform/gpu-resident-geometry.md` unit 1).
 `ravel_gpu::BufferPool::{new, with_shared_budget}` is the `TexturePool` of
 buffers: `acquire(bytes, BufferUsage) -> PooledBuffer` /
 `release(PooledBuffer)`, keyed by `BufferKey { capacity, usage }` where

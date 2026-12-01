@@ -36,12 +36,12 @@
 | 音声の準備と停止（実機で発覚） | 完了（フェーズ A4「音声が編集に追いつくこと」） |
 | NodeEditor 固有の再描画 + 操作の即効修正 | 完了（フェーズ A） |
 | もっさり 第1段（評価・レンダー回数） | 完了（`done/ui-responsiveness-plan.md`） |
-| もっさり 第2段（描画1回あたり） | フェーズ H（`gpu-compositing-plan.md`。`HIGH-05` は済） |
+| もっさり 第2段（描画1回あたり） | フェーズ H（`M3-responsiveness/gpu-compositing.md`。`HIGH-05` は済） |
 | もっさり 第3段（評価器のアルゴリズム）+ パネル1回あたり | 完了（フェーズ C3「応答性の残り」） |
-| もっさり 第4段（メディア・スクラブ） | フェーズ C2（`cache-plan.md`）と C3 |
-| 設定が効かない / キーバインド上書き | フェーズ C（`settings-screen-plan.md`） |
+| もっさり 第4段（メディア・スクラブ） | フェーズ C2（`M3-responsiveness/cache.md`）と C3 |
+| 設定が効かない / キーバインド上書き | フェーズ C（`M3-responsiveness/settings-screen.md`） |
 | 操作の正しさ（Timeline / NodeEditor / 選択） | フェーズ E |
-| 色管理（合成が非線形空間） | フェーズ CM（`color-management-plan.md`） |
+| 色管理（合成が非線形空間） | フェーズ CM（`M4-color/color-management.md`） |
 | 構造的負債（未使用サブシステムの判断） | フェーズ H |
 | 軽微（low） | 随時 |
 
@@ -69,12 +69,12 @@
 3. **[HIGH-06](closed/HIGH-06-pipeline-recompiled-per-param-edit.md)** — 解決済み
    スライダードラッグ中に GPU コンピュートパイプラインを毎回再コンパイル（naga 再検証込み）。
    ただし実測では tick の約23%で、「編集中の重さ」の主因ではない（第2段が主因）。
-   詳細は `docs/implementation/perf-baseline.md`「RESP-3 完了時」。
+   詳細は `docs/dev/perf-baseline.md`「RESP-3 完了時」。
 
 ### 第2段: 描画1回あたりのコストを削る
 
 **実測上の主因はここ**。設計と実装単位は
-`docs/implementation/gpu-compositing-plan.md`（GPUCOMP-1〜11）。
+`docs/implementation/M3-responsiveness/gpu-compositing.md`（GPUCOMP-1〜11）。
 
 4. **[HIGH-05](closed/HIGH-05-shell-chain-cpu-per-pixel.md)** — 解決済み（2026-07-29）
    シェル合成チェーン（transform / opacity / merge）が CPU per-pixel のため、
@@ -96,7 +96,7 @@
 ### 第3段: 評価器のアルゴリズム的コスト
 
 **解決済み**（フェーズ C3、`RESP3-1`〜`RESP3-4`）。設計と実装単位は
-`docs/implementation/responsiveness-stage3-plan.md`。
+`docs/implementation/done/responsiveness-stage3-plan.md`。
 
 8. **[HIGH-01](closed/HIGH-01-evaluator-no-adjacency-index.md)** — 解決済み（2026-08-13、#395）
    隣接インデックスが無く、ノード訪問ごとに全エッジ走査（1回の pull が O(N·E)）。
@@ -108,13 +108,13 @@
    祖先チェーンは親索引経由の O(1) ルックアップになった。
 10. **[HIGH-03](closed/HIGH-03-params-resolved-per-visit.md)** — 解決済み（2026-07-31）
    キャッシュヒット時でもパラメータ全再解決、`PathPoints` を毎フレーム clone。
-   → `docs/implementation/cache-plan.md` の CACHE-2 が回収した。
+   → `docs/implementation/M3-responsiveness/cache.md` の CACHE-2 が回収した。
 
 ### 第4段: メディア・スクラブ
 
 11. **[HIGH-16](closed/HIGH-16-no-decoded-frame-cache.md)** — 解決済み（2026-08-10）
     デコード済みフレームキャッシュが無く、逆方向スクラブと再描画で GOP を丸ごと再デコード。
-    → `docs/implementation/cache-plan.md` の CACHE-8 が回収した（`ravel-media` の
+    → `docs/implementation/M3-responsiveness/cache.md` の CACHE-8 が回収した（`ravel-media` の
     アセット単位共有キャッシュ、予算は `CacheKind::MediaFrame`）。
 12. **[HIGH-32](closed/HIGH-32-linear-ingest-powf-per-pixel.md)** — 解決済み（2026-08-11、#378）
     線形 ingest が画素ごとに f64 の transfer function を評価し、直列で舐めていた。
@@ -250,7 +250,7 @@ HIGH-23 の待ち時間をユーザーに説明する側の話なので同じフ
   `Composition.background_color` の未配線は PR #213 で解決済み。
   `Layer` 側では `track_matte` /
   `time_remap` が評価に現れず、逆に `parent` は評価だけ効いて設定 UI が無い。
-  → 残る 3 つは `docs/implementation/layer-shell-wiring-plan.md`（`parent` は
+  → 残る 3 つは `docs/implementation/M7-output-layer/layer-shell-wiring.md`（`parent` は
   単位 5）が引き受ける
 - **手動同期の重複**: Timeline の行レイアウト走査が4箇所、パネル間で
   バイト単位同一のヘルパーが複数、ノードエディタが自前の `NodeRegistry` を持つ。

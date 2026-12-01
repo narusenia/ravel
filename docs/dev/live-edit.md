@@ -3,7 +3,7 @@
 > 索引: [`README.md`](README.md)
 
 同じマシンのエージェントが、開いている文書を編集するための**ローカル接続口**。
-計画は [`../implementation/ai-assistant-mcp-plan.md`](../implementation/ai-assistant-mcp-plan.md)
+計画は [`../implementation/M8-platform/ai-assistant-mcp.md`](../implementation/M8-platform/ai-assistant-mcp.md)
 の `AI-4`。実装は `crates/ravel-app/src/live_edit/`（`protocol.rs` が I/O を持たない
 プロトコル、`unix.rs` / `windows.rs` が通信路）。**このページは「どう使うか」だけ**で、
 型と関数は [`../agent-api-reference.md`](../agent-api-reference.md)。

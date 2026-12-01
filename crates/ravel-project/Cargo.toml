@@ -3,6 +3,7 @@ name = "ravel-project"
 description = "`.ravprj` project persistence for Ravel (container, migration, settings, UI state)"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

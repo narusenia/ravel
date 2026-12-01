@@ -3,6 +3,7 @@ name = "ravel-dock"
 description = "Docking UI for Ravel layout trees (split rendering, tab bars, splitter drag)"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

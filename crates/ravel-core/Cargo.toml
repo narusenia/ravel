@@ -3,6 +3,7 @@ name = "ravel-core"
 description = "Core DAG evaluation engine, type system, and graph data structures for Ravel"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

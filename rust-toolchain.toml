@@ -1,0 +1,6 @@
+# Pins the compiler for plain `cargo` / `rustup` users; mise.toml pins the same
+# minor for `mise run`. Bump both, and `rust-version` in Cargo.toml, together.
+[toolchain]
+channel = "1.95.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

@@ -3,6 +3,7 @@ name = "ravel-i18n"
 description = "Internationalization system for Ravel — locale loading, t! macro, language switching"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

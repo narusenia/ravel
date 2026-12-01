@@ -98,7 +98,7 @@ macOS ではその前に `fmt` → `lint:patterns` も流す。`ffmpeg`（macOS�
   本番コードはこれで lint される）
 - **文書の検査は別ワークフロー。** `docs.yml` の `docs-check` が
   `docs/**` `issues/**` `**.md` の変更で `scripts/docs.sh check` を流す
-  （`ci.yml` はこれらを無視するため）。`audit.yml` は週 1 回と
+  （`ci.yml` は `docs/**` と `**.md` を無視するため）。`audit.yml` は週 1 回と
   `Cargo.lock` / `deny.toml` の変更で `cargo deny` を流す。ライセンスと bans は
   失敗で落ち、advisories は未精査の指摘があるあいだ報告のみ
 - **`fmt` と `lint:patterns` は macOS だけ。** ソーステキストしか読まないので

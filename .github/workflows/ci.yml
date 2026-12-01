@@ -543,6 +543,18 @@ jobs:
         # integration tests cannot run here; lib and bin tests can.
         run: mise exec -- cargo test -p ravel-cli --lib --bins
 
+      # The job only runs when code changed (job-level `if`), so the restore
+      # above always ran; save on main pushes like the other jobs.
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+
       - name: kache statistics
         if: ${{ !cancelled() && env.RUSTC_WRAPPER != '' }}
         shell: bash

@@ -97,3 +97,55 @@ unsupported」が原因と推測。原因メッセージは表示されないの
 
 **修正方針**: 表示側でエラー連鎖を辿る（`anyhow` の `{:#}` 相当、または
 `std::error::Error::source` を順に連結）。ノード ID は型名とレイヤー名に解決して出す。
+
+## MED-CORE-15 | debt | レガシーの `Document.graph` が `Document.compositions` と並存し、全ドキュメント走査が二重化している
+
+**該当**: `crates/ravel-core/src/composition/mod.rs:900-922, 1554, 1570, 1607, 1896, 1917, 2123, 2209, 2314-2315`
+
+`Document` に「legacy flat graph」として `pub graph: Graph` が残っており、`compositions: im::HashMap<CompId, Arc<Composition>>` と並存している。そのため `composition/mod.rs` のドキュメント横断パス（8 箇所以上）が毎回 `self.graph` と全コンポジションのレイヤーネットワークの両方を二重走査している。
+
+**修正方針**: 旧フラットグラフの読み込み時マイグレーションのみを `ravel-project` 境界へ閉じ込め、`Document` 型から `graph: Graph` フィールドを撤去する。
+
+## MED-CORE-16 | debt | `Composition.layers` の値保持・線形走査・手動チャネル列挙と、`Graph` の隣接索引欠如
+
+**該当**: `crates/ravel-core/src/composition/mod.rs:356-388, 693, 749, 756-758, 777-779`, `crates/ravel-core/src/graph.rs:966-969`
+
+- `Composition.layers: im::Vector<Layer>` は `Graph`・7 本の `AnimationChannel`・`opacity`・`audio`・`time_remap` を抱える重い `Layer` を値で保持している（`Arc<Layer>` ではない）。
+- `Composition::get_layer` は `O(N)` 線形走査、`Composition::composites` は呼び出しごとに `self.layers.iter().any(|l| l.solo)` を走らせるためレイヤーごとに呼ぶと `O(N²)`、`remove_layer` はレイヤーをクローンする。
+- `Layer::shell_channels` / `shell_channels_mut`（`:356-388`）は 7 個以上のシェルフィールドを 2 つの `Vec` 確保メソッドで手動列挙しており同期漏れしやすい。
+- `Graph` 自体に隣接索引が無く、`inputs_of` / `outputs_of` が毎回全エッジマップを走査する（評価器側だけ別キャッシュで補っている）。
+
+**修正方針**: `Composition.layers` を `Arc<Layer>` 化しつつ `LayerId` 索引または `solo` フラグのキャッシュを持たせる。シェルチャネル列挙は単一定義（マクロまたはイテレータ）に集約する。
+
+## MED-CORE-17 | debt | `ParameterValue` の定数/アニメ非対称（`IntChannel` の f32 精度落ち）と、クレート横断・thread-local 依存のマイグレーション
+
+**該当**: `crates/ravel-core/src/graph.rs:211-272`, `crates/ravel-core/src/id.rs:325`, `crates/ravel-core/src/composition/asset_legacy.rs:42-112`, `crates/ravel-core/src/composition/*_upgrade.rs` (3,358 LOC), `crates/ravel-project/src/migration.rs` (691 LOC)
+
+- `ParameterValue` は `Float`/`Channel`、`Int`/`IntChannel`、`String`/`StringSteps` など定数とアニメーションを別バリアントで持ち、全消費側が両方マッチする必要がある。さらに `IntChannel` は `f32` の `AnimationChannel` を流用しており、`2^24` 超の整数で精度を失う。
+- レガシー `.ravprj` のアップグレード処理が合計 **4,049 LOC**（`ravel-core` に 3,358 LOC、`ravel-project` に 691 LOC）へ分断されている。しかも `AssetId::deserialize` が `Deserialize` 中に `asset_legacy` の `thread_local!` テーブルを暗黙に書き換える構造になっており、呼び出し側が `asset_legacy::scoped(...)` で囲み忘れると壊れる。
+
+**修正方針**: マイグレーション専用モジュール（またはクレート）へ 3,358 LOC のアップグレード処理を移し、`thread_local!` ではなく `DeserializeSeed` / 明示コンテキストで旧 ID を解決する。`ParameterValue` の整数チャネル表現も整理する。
+
+## MED-CORE-18 | arch | `ravel-project` が UI 型 4 個のためだけに `ravel-ui`（2.6 万行）へ依存し、ヘッドレス `ravel-cli` に UI 層を引き込んでいる
+
+**該当**: `crates/ravel-project/Cargo.toml:11`, `crates/ravel-project/src/{lib.rs:80,113, ui_state.rs:28-29, settings.rs:22}`, `crates/ravel-cli/Cargo.toml:29`
+
+`ravel-project` が `ravel-ui`（35 ファイル、26,013 LOC）へ依存している理由は、`LayoutDocument` / `LayoutDocError`、`BpmGrid` / `ViewerResolution`、`EdgeStyle` / `FlowDirection` の小さな設定型数個だけ。`ravel-cli` が `ravel-project` へ依存するため、ヘッドレス CLI バイナリが `ravel-ui` 全体を推移コンパイル・リンクしている。
+
+**修正方針**: 永続化に必要な小さな設定/レイアウト DTO 型を `ravel-project`（または極小の共有型クレート）へ移し、`ravel-project -> ravel-ui` の依存辺を削除する。
+
+## MED-CORE-19 | perf | `FontLibrary::shared()` が初回評価時にシステム全フォントを同期走査・パースし 1〜2 秒停止する
+
+**該当**: `crates/ravel-core/src/text/font.rs:248-270, 328-339, 370-373`
+
+`FontLibrary::shared()` の `LazyLock` が初回呼び出し時にシステム/ユーザーフォントディレクトリを `MAX_SCAN_DEPTH = 8` で再帰走査し、すべてのフォントファイルを `ttf-parser` で同期パースする（数百フォント環境で 1〜2 秒、コード内コメントにも明記）。初回テキストフレームの評価ワーカーをそのまま止める。また `best_match` がミス時 `O(F)` 線形走査で、`resolve` / `face_data` のプロセス全体 `Mutex<HashMap>` に上限/退避が無い。
+
+**修正方針**: ディスクキャッシュ（mtime ベースのフォントインデックス）またはバックグラウンド遅延スキャン・ファミリー名ハッシュ索引を導入し、`face_data` キャッシュに上限を設ける。
+
+## MED-CORE-20 | perf | `Evaluator::invalidate_changed_bindings` が毎フレーム全インターンパスと全キャッシュを走査する
+
+**該当**: `crates/ravel-core/src/eval.rs:2967-2981`
+
+調整レイヤーやサブネットなどネストされたスコープへ変更バインディング付きで再入場するたび（アニメーション再生中は毎フレーム）、`invalidate_changed_bindings` が全インターンパス（`self.paths.iter()`）を舐めて 2 つの `HashSet<PathId>` を新規確保し、さらに `self.store.retain(...)` で評価キャッシュ全体を走査する（`O(P + C)` / スコープ入場 / フレーム）。
+
+**修正方針**: バインディング単位（またはスコープ単位）の逆引きキャッシュ索引を持ち、該当スコープのエントリだけをピンポイントで無効化する。

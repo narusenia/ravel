@@ -133,12 +133,12 @@ Small fixes and single-panel features do not need a plan.
 
 - `mise run check` is the canonical verification entry point (fmt, pattern
   lint, clippy with denied warnings, workspace tests). CI runs the same tasks;
-  `mise run hooks:install` enables the pre-commit hooks, which filter by file
-  type: clippy runs when `*.rs` is staged and `mise run docs:check` when
-  `*.md` is staged. A commit that stages `*.rs` therefore pays a full
-  `cargo clippy --workspace --all-targets`, which exceeds two minutes whenever
-  the target directory is cold (a fresh worktree is, unless it was seeded) — give `git commit`
-  a 10-minute tool timeout instead of letting the default kill it mid-hook.
+  `mise run hooks:install` enables the git hooks. pre-commit is light
+  (`lint:patterns`, `fmt`, and `docs:check` when `*.md` is staged); the full
+  `cargo clippy --workspace --all-targets` runs on **pre-push**, where it can
+  exceed two minutes on a cold target directory — give `git push` a 10-minute
+  tool timeout. Run the app with `mise run dev` (the `dev-interactive` profile
+  optimises the heavy crates; plain `dev` builds them at opt-level 0).
 - `mise run docs:check` verifies documentation consistency (relative links,
   index coverage, issue counts). `scripts/docs.sh` also searches the docs by
   role and resolves unit / issue IDs — the `ravel-docs` skill drives it.

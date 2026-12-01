@@ -194,26 +194,34 @@ gpui = { package = "gpui-ce", git = "https://github.com/narusenia/gpui-ce-ravel"
 # conversion in ravel-app) take ~1s per evaluation at the 1024px viewer
 # cap, so animation playback and scrub feedback visibly lag. Optimize the
 # compute-heavy crates even in dev; compile-time cost stays scoped to them.
-[profile.dev.package.ravel-core]
+# The workspace crates stay at the profile default (opt-level 0) so the edit,
+# test, commit loop does not pay LLVM passes on ~315k LOC and `cargo test` /
+# CI test builds stay cheap. Run the app through `mise run dev`, which uses
+# `dev-interactive` below.
+
+# Interactive runs: the six compute-heavy crates optimised, everything else
+# inherited from `dev`. Measured before the split: the curve editor's paint
+# sampling is 3.4x slower at opt-level 0 (32.7ms vs 9.6ms for 200 polylines).
+[profile.dev-interactive]
+inherits = "dev"
+
+[profile.dev-interactive.package.ravel-core]
 opt-level = 2
 
-[profile.dev.package.ravel-nodes]
+[profile.dev-interactive.package.ravel-nodes]
 opt-level = 2
 
-[profile.dev.package.ravel-gpu]
+[profile.dev-interactive.package.ravel-gpu]
 opt-level = 2
 
-[profile.dev.package.ravel-media]
+[profile.dev-interactive.package.ravel-media]
 opt-level = 2
 
-[profile.dev.package.ravel-app]
+[profile.dev-interactive.package.ravel-widgets]
+opt-level = 2
+
+[profile.dev-interactive.package.ravel-app]
 opt-level = 1
-
-# The curve editor moved out of ravel-app into this crate, and its paint
-# sampling is 3.4x slower at opt-level 0 (measured: 32.7ms vs 9.6ms for 200
-# polylines). Without this entry the move silently demoted it.
-[profile.dev.package.ravel-widgets]
-opt-level = 2
 
 # **The two crates a debug frame is spent in, neither of them Ravel's.**
 # Measured with 600 small flex children redrawn 100 times: 54.0ms per frame

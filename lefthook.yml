@@ -1,8 +1,9 @@
 # Git hooks managed by lefthook (installed via `mise run hooks:install`).
 #
-# Jobs are filtered by glob so a docs-only commit does not pay for clippy and a
-# Rust-only commit does not run the documentation checks. `mise run check` stays
-# the canonical full verification entry point.
+# Jobs are filtered by glob so a Rust-only commit does not run the documentation
+# checks. Workspace clippy is too slow for every commit (minutes on a cold
+# target), so it runs on pre-push instead. `mise run check` stays the canonical
+# full verification entry point.
 pre-commit:
   parallel: true
   jobs:
@@ -13,6 +14,8 @@ pre-commit:
     - name: docs-check
       glob: "*.md"
       run: mise run docs:check
+
+pre-push:
+  jobs:
     - name: clippy
-      glob: "*.rs"
       run: mise run clippy

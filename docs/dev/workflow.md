@@ -64,6 +64,17 @@
 6. タスク ID・issue 番号・レビュー元・エージェント名をコミットメッセージに
    入れない（明示的に要求された場合を除く）
 
+## ローカルの hook とプロファイル
+
+- `mise run hooks:install` で有効になる。**pre-commit** は軽いものだけ
+  （`lint:patterns`、`fmt`、`*.md` をステージしたときの `docs:check`）。
+  ワークスペース全体の `clippy --all-targets` は cold な `target/` で数分
+  かかるので **pre-push** に置く。push するエージェントのツールには
+  10 分のタイムアウトを与える
+- `profile.dev` のワークスペースクレートは opt-level 0。アプリを動かすときは
+  `mise run dev`（`dev-interactive` プロファイル。計算の重い 6 クレートだけ
+  opt-level 1〜2）。`cargo test` と CI は `dev` のまま
+
 ## CI が何を走らせるか
 
 `.github/workflows/ci.yml` は macOS と Windows で `clippy` → `test` を流し、

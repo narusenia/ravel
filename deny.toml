@@ -33,6 +33,8 @@ allow = [
     "MPL-2.0",
     "Unicode-3.0",
     "Unlicense",
+    # The ffmpeg bindings (ffmpeg-the-third / ffmpeg-sys-the-third) are WTFPL.
+    "WTFPL",
     "Zlib",
 ]
 confidence-threshold = 0.8

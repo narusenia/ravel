@@ -539,7 +539,9 @@ jobs:
         run: mise exec -- cargo check --workspace
 
       - name: Test (ravel-cli)
-        run: mise exec -- cargo test -p ravel-cli
+        # The hosted runner has no GPU (no Vulkan adapter), so the render
+        # integration tests cannot run here; lib and bin tests can.
+        run: mise exec -- cargo test -p ravel-cli --lib --bins
 
       - name: kache statistics
         if: ${{ !cancelled() && env.RUSTC_WRAPPER != '' }}

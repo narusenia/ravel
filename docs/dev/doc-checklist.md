@@ -56,7 +56,7 @@
   `ui-impl-status.md`、手順は `docs/dev/`、規範は `.agents/rules/`
 - **`docs/dev/` に行番号を書かない**（寿命が短くなる）。行番号が必要な精度は
   `agent-api-reference.md` 側
-- **`docs/implementation/archive/` の TASK-ID を現行設計として参照しない**
+- **`docs/implementation/M0-foundation/task-*.md` の TASK-ID を現行設計として参照しない**
   （由来の記録）
 - **古い計画文書と実装が食い違うとき、文書を根拠にしない。** 実装が正。
   気づいた文書をその変更で直す

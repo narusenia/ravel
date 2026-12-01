@@ -321,7 +321,7 @@ fn migrate_v7_to_v8(_manifest: &mut Value) -> Result<(), String> {
 /// and the `media` node an exposed declaration binds to) held that string; v9
 /// keys the table by `AssetId` and moves the string to
 /// `MediaAssetEntry::name`, so every reference has to be rewritten before it
-/// means the same thing (`docs/implementation/done/asset-identity-plan.md`).
+/// means the same thing (`docs/implementation/M2-format/asset-identity.md`).
 ///
 /// **Why the version was bumped**, given that the pass could be driven by the
 /// shape of the data instead — a string key is unmistakably pre-v9: because
@@ -393,7 +393,7 @@ fn migrate_v10_to_v11(_manifest: &mut Value) -> Result<(), String> {
 
 /// `v11 → v12`: `Node` gained the `param_groups` field — the display groups a
 /// network-interface In node's custom parameters are assigned to
-/// (`docs/implementation/done/parameter-groups-plan.md`, PGRP-4). Empty on every
+/// (`docs/implementation/M2-format/parameter-groups.md`, PGRP-4). Empty on every
 /// other node, where the grouping belongs to the node type.
 ///
 /// **There is no typed pass** and nothing to convert: a v11 node has no
@@ -420,7 +420,7 @@ fn migrate_v11_to_v12(_manifest: &mut Value) -> Result<(), String> {
 /// `v12 → v13`: a `layer.ref` node holds its target as the decimal
 /// [`LayerId`](ravel_core::id::LayerId) in a `ParameterValue::String` instead
 /// of an `Int`, so the Properties row can be a layer picker whose candidates
-/// carry names (`docs/implementation/done/contextual-parameter-options-plan.md`,
+/// carry names (`docs/implementation/M2-format/contextual-parameter-options.md`,
 /// `CPO-5`).
 ///
 /// Like the v4 → v5 fold and the v5 → v6 curve upgrade, the change lives

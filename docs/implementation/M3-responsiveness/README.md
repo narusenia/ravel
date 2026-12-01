@@ -93,7 +93,7 @@ GPUCOMP-5 / 6 で merge も GPU 化し、**シェルチェーン由来の readba
 - **`VIEWER_MAX_DIM` の引き上げ** — **`VRES-1`（✅ #300）が回収済み。**
   定数そのものを撤去し、係数モデル（`ViewerResolution`）に置き換えた。
   判断の根拠は `GPUBK-9` の計測（`docs/dev/perf-baseline.md`、「常時フル解像度は
-  目標に置かない」）で、そこから `done/viewer-preview-resolution-plan.md` が
+  目標に置かない」）で、そこから `M5-ux/viewer-preview-resolution.md` が
   生まれている。**`VIEWER_MAX_DIM` という識別子はコードに存在しない**ので、
   文書で見かけたら過去の計測記録としてだけ読むこと
 - **ゼロコピー表示** — **判断は `GPUBK-9`（✅ #296）で済んでいるが、実装の
@@ -326,4 +326,17 @@ DOCK-2 が担う。
 `GPU-5` は「`instance_sources` は CPU 側メタデータのまま」を前提にしており、
 テクスチャハンドルはその前提に収まらない。`CACHE-3` は画像を抱えた
 `Geometry` を VRAM 層に計上する必要がある。どちらも
-`done/image-instancing-plan.md` の「未解決の依存」に書いてある。
+`M3-responsiveness/image-instancing.md` の「未解決の依存」に書いてある。
+
+## 完了した計画
+
+単位は上の表にある。計画書:
+
+- [`zero-copy-viewer.md`](zero-copy-viewer.md)
+- [`render-export.md`](render-export.md)
+- [`free-pane-docking.md`](free-pane-docking.md)
+- [`image-instancing.md`](image-instancing.md)
+- [`panel-visibility.md`](panel-visibility.md)
+- [`responsiveness-stage3.md`](responsiveness-stage3.md)
+- [`expression-language.md`](expression-language.md)
+- [`node-discoverability.md`](node-discoverability.md)

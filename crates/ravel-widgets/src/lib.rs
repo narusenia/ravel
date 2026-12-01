@@ -13,7 +13,7 @@
 //! [`curve_view`] are the geometry the curve views share, and
 //! [`param_curve_editor`] / [`param_ramp_editor`] are the two parameter
 //! editors built on it. The remaining borrowed parts move in later units
-//! (`docs/implementation/done/ui-component-layer-plan.md`).
+//! (`docs/implementation/M5-ux/ui-component-layer.md`).
 //!
 //! `examples/gallery` renders everything this crate exposes without starting
 //! `ravel-app` — it is where the widgets are looked at.

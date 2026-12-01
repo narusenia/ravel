@@ -110,7 +110,7 @@ STYLE-5 の「Color 既定マスクを `rgb`」は**既定値の変更**。現�
 
 **VEC-5 は 2 つの計画のゲート**で、両方の前提が満たされた。組み込みノードの
 Vec は `Channel2` / `Channel3` の 1 パラメータになったので、
-`done/viewer-overlay-manipulator-plan.md` の `ParamRole`（1 パラメータ = 1 つの意味）
+`M5-ux/viewer-overlay-manipulator.md` の `ParamRole`（1 パラメータ = 1 つの意味）
 は OVL-5 で宣言できる。Properties の Vector 行（横並び）も実際に到達する
 ようになった。`attribute.set` の `value` も `type` に従うアリティで畳み、
 `type` 変更時の再型付け（値・ポート型・不整合エッジの破棄を 1 コマンドで）を
@@ -140,7 +140,7 @@ Vec は `Channel2` / `Channel3` の 1 パラメータになったので、
 | MOD-4 | `attribute.delete`（アトリビュート**列**の削除。要素削除は OPS-1。PR #502） | REQ-MOGRAPH-001 | — | ✅ | — |
 | MOD-5 | ゴールデン検証と文書更新（PR #504。REQ-MOGRAPH-001 の受入条件が 7/7 に） | REQ-MOGRAPH-001 | MOD-1〜4, OPS-2 | ✅ | — |
 
-**この計画は閉じた**（`done/`）。REQ-MOGRAPH-001 の受入条件は 7/7 で、
+**この計画は閉じた**。REQ-MOGRAPH-001 の受入条件は 7/7 で、
 残っていた「パラメータに式を設定できる」は REQ-CORE-014 の専用式言語で
 達成済み（Lua ではない。Lua は REQ-CODE-001 のコード Layer 専用で未達だが、
 per-instance 変調はそれに依存しない）。
@@ -289,3 +289,10 @@ OPS-1〜13 / PATH-1〜6 / TYPE-* が入ると合わせて 100 箇所を大きく
 として足す。ただし三角形分割器は必要なので **FRAC-1 は `PATH-0b`
 （三角形分割器の採用判断）に依存する** — `PATH-0a`（boolean の方針）とは独立。既定は依存なしの経路で固定し、使えない選択は明示エラーにする
 （ビルド差で絵が変わる事故を防ぐ）。
+
+## 完了した計画
+
+単位は上の表にある。計画書:
+
+- [`per-instance-modulation.md`](per-instance-modulation.md)
+- [`stateful-eval.md`](stateful-eval.md)

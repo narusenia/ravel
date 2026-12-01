@@ -4,7 +4,7 @@
 
 プロジェクト構造ビュー。Composition → Layer → Node の 3 階層。
 関連要件: REQ-UI-013。設計は
-[`../../implementation/done/outliner-comp-management-plan.md`](../../implementation/done/outliner-comp-management-plan.md)。
+[`outliner-comp-management.md`](../../implementation/M5-ux/outliner-comp-management.md)。
 
 Timeline が「アクティブコンプの時間ビュー」、Outliner が「プロジェクトの
 構造ビュー」という分担。

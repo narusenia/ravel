@@ -52,7 +52,7 @@ probe でも分からないので `tracing::warn!` のまま（計画書の非�
 
 ## 修正方針
 
-**決着済み**: `docs/implementation/done/render-warning-channel-plan.md` の
+**決着済み**: `docs/implementation/M1-correctness/render-warning-channel.md` の
 `WARN-2` が実施する。収集経路は下記 (b)（レンダー前の静的走査）— 同計画の
 `WARN-1` が識別子パラメータを静的な値だけに畳むので、
 **「評価しないと分からないオフライン」が存在しなくなる**。以下は判断の記録。

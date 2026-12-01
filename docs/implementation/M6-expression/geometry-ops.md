@@ -42,7 +42,7 @@ Houdini で group が効くのは Blast とセットだから。「この group 
 ならず、構造を作る道具にならない。反復も同じで、ピースごとに処理しても
 不要なピースを落とせない。
 
-**`attribute.delete`（`done/per-instance-modulation-plan.md` MOD-4）は
+**`attribute.delete`（`M6-expression/per-instance-modulation.md` MOD-4）は
 属性列の削除であって、要素の削除ではない。** 全くの別物。
 
 ### stagger の質が `index` の生成順に縛られる
@@ -53,7 +53,7 @@ Houdini で group が効くのは Blast とセットだから。「この group 
 モーショングラフィックスで実際に欲しいのは「左から」「中心から外へ」
 「ランダムに」「パス沿いに」。Houdini の Sort SOP に相当するものが要る。
 
-`done/per-instance-modulation-plan.md` が stagger を主要ユースケースに
+`M6-expression/per-instance-modulation.md` が stagger を主要ユースケースに
 挙げているのに、**その表現力の上限を `index` の生成順が決めてしまう**。
 
 ## 決定事項
@@ -80,7 +80,7 @@ Ravel は group 規約が Bool 属性なので 1 つで足りる。
 `reverse`。
 
 これで stagger が「左から」「中心から」「ランダムに」になる。
-**`done/per-instance-modulation-plan.md` の stagger はこのノードとセットで
+**`M6-expression/per-instance-modulation.md` の stagger はこのノードとセットで
 初めて実用になる。**
 
 ### Resample はパス専用
@@ -423,7 +423,7 @@ group 規約（`M6-expression/evaluation-scope.md`）は Bool 属性を group �
 - `shape.line`: 分割数 1 で 2 点、n で n+1 点になるテスト。
 - `shape.line`: 始点 = 終点（退化）でエラーにならないテスト。
 - `shape.grid`: 行数 × 列数 に対する primitive 数が定義どおりであるテスト。
-- 両ノードが `ParamRole`（`done/viewer-overlay-manipulator-plan.md` 単位 5）を
+- 両ノードが `ParamRole`（`M5-ux/viewer-overlay-manipulator.md` 単位 5）を
   宣言していることのテスト。
   **この条件は `OVL-5` が `ParamRole` を入れるまで満たせない。** 型そのものが
   まだ存在せず（`registry/builtin.rs` の doc コメントに名前が出るだけ）、
@@ -534,4 +534,4 @@ shape.line → attribute.curveu → field.attribute("u") → field.ramp
 - **AttribWrangle 相当**（式で属性を書く）。REQ-CODE-001 待ち。
 - **Ray / Intersect**（他ジオメトリへの投影）。空間分割構造が要る。
 - **Edit SOP 相当の直接編集**。Viewer 側の仕事で、pen ツール
-  （`done/tool-system-plan.md`）が部分的に担っている。
+  （`M5-ux/tool-system.md`）が部分的に担っている。

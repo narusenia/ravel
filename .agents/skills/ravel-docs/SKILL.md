@@ -27,7 +27,7 @@ Ravel の文書は役割で分かれており、**同じ問いに複数の文書
 ```
 
 **最優先の原則: 文書と実装が食い違うときは実装が正。** 特に
-`docs/implementation/archive/` は旧 TASK-ID 世代の由来であって現行設計ではない。
+`docs/implementation/M0-foundation/task-*.md` は旧 TASK-ID 世代の由来であって現行設計ではない。
 古い記述を見つけたら、そのタスクの範囲内で直す
 （`docs/dev/doc-checklist.md` が対応表）。
 

@@ -3320,7 +3320,7 @@ impl Evaluator {
         // makes the reserved set and the evaluated set the same one. The port
         // stays visible and can still be disconnected — an existing document
         // must keep opening — and `ravel-cli render` reports every parameter
-        // this drops (`docs/implementation/done/render-warning-channel-plan.md`).
+        // this drops (`docs/implementation/M1-correctness/render-warning-channel.md`).
         let overlays = parameter_overlays(&node_ref, &mut input_values);
         let overridden =
             |key: &str| -> bool { overlays.iter().any(|(overlaid, _)| overlaid == key) };

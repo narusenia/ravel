@@ -67,10 +67,10 @@ proc-macro のクレート名ハードコードだけだった。**gpui-pre へ�
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
 | AI-1 | `ravel-cli mcp`（stdio）: 列挙・検査・書き出し | REQ-PLUGIN-007 | — | ✅ | #617 |
-| AI-2a | 編集操作の層の骨格（`ravel-core::edit`）とコンポジション・レイヤーの操作。計画: `done/edit-operations-plan.md` | REQ-PLUGIN-007 | — | ✅ | #613 |
-| AI-2b | 編集操作: ノードの追加・削除・接続（`done/edit-operations-plan.md`） | REQ-PLUGIN-007 | AI-2a | ✅ | #614 |
-| AI-2c | 編集操作: パラメータ設定と書き込み規則の移設（`done/edit-operations-plan.md`。`local_frame` が無いアニメ済みパラメータは `AnimatedParameter`） | REQ-PLUGIN-007 | AI-2b | ✅ | #615 |
-| AI-2d | 編集操作: バッチの 1 undo 段、ホスト側の入口、保存・読み込みの検証、`docs/dev/`（`done/edit-operations-plan.md`） | REQ-PLUGIN-007 | AI-2c | ✅ | #616 |
+| AI-2a | 編集操作の層の骨格（`ravel-core::edit`）とコンポジション・レイヤーの操作。計画: `M8-platform/edit-operations.md` | REQ-PLUGIN-007 | — | ✅ | #613 |
+| AI-2b | 編集操作: ノードの追加・削除・接続（`M8-platform/edit-operations.md`） | REQ-PLUGIN-007 | AI-2a | ✅ | #614 |
+| AI-2c | 編集操作: パラメータ設定と書き込み規則の移設（`M8-platform/edit-operations.md`。`local_frame` が無いアニメ済みパラメータは `AnimatedParameter`） | REQ-PLUGIN-007 | AI-2b | ✅ | #615 |
+| AI-2d | 編集操作: バッチの 1 undo 段、ホスト側の入口、保存・読み込みの検証、`docs/dev/`（`M8-platform/edit-operations.md`） | REQ-PLUGIN-007 | AI-2c | ✅ | #616 |
 | AI-3 | 新規ファイルへの組み立て（頭なし。既存ファイルは書き換えない） | REQ-PLUGIN-007 | AI-1, AI-2d | ✅ | #619 |
 | AI-4 | アプリのローカル接続口（既定で閉じる） | REQ-PLUGIN-007 | AI-2d | ✅ | #618 |
 | AI-5 | `ravel-cli mcp --attach` と削除・上書きの確認ダイアログ | REQ-PLUGIN-007 | AI-1, AI-4 | ✅ | #622 |
@@ -110,7 +110,7 @@ proc-macro のクレート名ハードコードだけだった。**gpui-pre へ�
 | GPULOSS-4 | macOS は自前 device の loss で zero-copy を無効化し CPU fallback に留める（PR #493、MED-APP-40 起票） | — | GPULOSS-1, GPULOSS-2 | ✅ | — |
 | GPULOSS-5 | window lifecycle、export、Viewer lease、テスト（PR #500、MED-APP-41 / MED-APP-42 起票）。**実機の device loss 確認は未実施** — Windows 実機が要る | — | GPULOSS-2, GPULOSS-3, GPULOSS-4 | ✅ | — |
 
-**この計画は閉じた**（`done/`）。`HIGH-33` は**開いたまま**にしている — 復旧の実装と
+**この計画は閉じた**。`HIGH-33` は**開いたまま**にしている — 復旧の実装と
 自動テストは揃ったが、**実機の device loss で動くところを誰も見ていない**
 （macOS には起こす手段が無く、Windows 実機が要る）。
 
@@ -154,3 +154,10 @@ CPU フィールド評価は 10 万で 1.17 ms しかないので、GPU-2 が効
 50 万要素超。
 
 `MOD-5` への依存は外れた（フィールドチェーンを手組みで代用して測定済み）。
+
+## 完了した計画
+
+単位は上の表にある。計画書:
+
+- [`edit-operations.md`](edit-operations.md)
+- [`gpu-device-loss-recovery.md`](gpu-device-loss-recovery.md)

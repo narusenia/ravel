@@ -18,7 +18,7 @@
 **複数クレート・複数パネルにまたがる変更、またはサブシステム（コマンド送出、
 フォーカス、評価、永続化）の作り替えは、コードより先に
 `docs/implementation/` の計画書が必要。** 雛形は
-`done/gpui-command-focus-refactor-plan.md`。
+`M0-foundation/gpui-command-focus-refactor.md`。
 
 計画書に書くこと: 問題 / 目標アーキテクチャ / レビュー可能な実装単位 /
 単位ごとの完了条件 / 検証 / 非対象。

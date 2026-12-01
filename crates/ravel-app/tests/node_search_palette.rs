@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Shipped-catalog coverage for the node search palette
-//! (`docs/implementation/done/node-discoverability-plan.md`, DISC-3).
+//! (`docs/implementation/M3-responsiveness/node-discoverability.md`, DISC-3).
 //!
 //! The lib unit tests run with an empty i18n store — initializing the
 //! global store there would leak into every other test of that binary.

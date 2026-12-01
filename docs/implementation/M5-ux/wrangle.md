@@ -136,7 +136,7 @@ Wrangle 専用のパラメータ機構を作らない。**任意のノードに�
 
 ## 決着: spare parameter は既存の露出モデルに乗る（案 A、2026-08-09）
 
-現在の「プロジェクトへ露出」（`done/exposed-parameters-plan.md` の `EXPO-*`）は
+現在の「プロジェクトへ露出」（`M2-format/exposed-parameters.md` の `EXPO-*`）は
 **既にあるパラメータをプロジェクト境界の外へ名前で出す宣言**で、
 `MED-APP-26` はそのトグルが片道になっているというバグ。
 

@@ -119,5 +119,5 @@ linear を切り替えるフラグは持たない。
 - REQ-RENDER-003（OCIO + GPU LUT カラーマネジメント。Must）
 - REQ-CORE-009（32bit float リニア空間の前提）
 - `docs/implementation/M4-color/color-management.md`
-- `docs/implementation/done/render-export-plan.md`（`EXPORT-1` が入れた
+- `docs/implementation/M3-responsiveness/render-export.md`（`EXPORT-1` が入れた
   「この値は scene-linear ではない」という doc コメントは `CM-4` で撤回する）

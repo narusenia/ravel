@@ -252,7 +252,7 @@ Windows / Linux の CI が通ること（EGL パッチを捨てるので Linux �
 拡大した曲線は制御点だけ元の長さのまま残る。
 
 **これはテキスト以前からあるバグ**である。`shape.custom_path`
-（`done/viewer-tool-extensions-plan.md` の `TOOLX-3`、ペンツールの出力）が
+（`M5-ux/viewer-tool-extensions.md` の `TOOLX-3`、ペンツールの出力）が
 接線を持つので、**ペンで描いた曲線を `geometry.transform` に通すと壊れる**。
 `text.layout`（`TYPE-2`）の輪郭も接線を持つようになったので、踏みやすくなった。
 
@@ -290,7 +290,7 @@ low でないのは、ペンツールで描いた曲線という**ユーザー�
 > 同じ配置を使い、画像インスタンスは逆行列を `stroke_color` に詰めて WGSL が掛ける
 > （`DrawItem` は広げていない）。`geometry.transform` も各インスタンスの配置へ `compose` で
 > 合成する。最上位のコンポ → キャンバスのスケールが丸めで僅かに非一様になる件も、同じ
-> 厳密な合成で消えた。詳細は `docs/implementation/done/instance-transform-shear-plan.md`。
+> 厳密な合成で消えた。詳細は `docs/implementation/M1-correctness/instance-transform-shear.md`。
 
 **該当**: `crates/ravel-nodes/src/rasterize/mod.rs` の `compose()` と
 `Placement`（`offset` / `rot` / `scale` の分解表現）
@@ -347,7 +347,7 @@ scale = outer.scale * local.scale   （成分ごと）
 - CPU と GPU の一致ゴールデン（`RESP3-12` 以降）が両側を同時に見るので、
   **片側だけ直すと一致が壊れる**
 
-**関連**: `done/image-instancing-plan.md`（`IMG-4` / `IMG-5`）、`MED-GPU-08`
+**関連**: `M3-responsiveness/image-instancing.md`（`IMG-4` / `IMG-5`）、`MED-GPU-08`
 
 **2026-09-04 に `TYPE-5`（PR #511）の実装で独立に再発見された。** そちらは
 配置の式を `InstanceTransform` としてコアに集約し、`rasterize::Placement` を

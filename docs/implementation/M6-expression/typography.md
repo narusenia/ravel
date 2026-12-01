@@ -8,7 +8,7 @@
 REQ-CORE-007（統一アニメーションチャネル）、REQ-CORE-010（属性）、
 REQ-CORE-012（フィールド）。
 
-**前提**: `done/per-instance-modulation-plan.md`。文字単位アニメーションを
+**前提**: `M6-expression/per-instance-modulation.md`。文字単位アニメーションを
 専用機構ではなくフィールド変調で実現する設計なので、変調層が先に要る。
 
 ## 問題
@@ -128,7 +128,7 @@ path geometry ─→ text.on_path ──────────┘
 `docs/dev/perf-baseline.md` に記録する。ここが 16.6 ms を超えるなら
 グリフキャッシュの設計を見直す（GPU 化ではなく）。
 
-GPU が効くとすれば、文字単位変調（`done/per-instance-modulation-plan.md`）と
+GPU が効くとすれば、文字単位変調（`M6-expression/per-instance-modulation.md`）と
 `text.to_path` 後の輪郭点へのフィールド適用（単位 5）で、これは
 `M8-platform/gpu-resident-geometry.md` が担う。**本計画は GPU 常駐ジオメトリが
 入っても書き換えが要らない形**にする — グリフ輪郭を
@@ -316,7 +316,7 @@ GPU が効くとすれば、文字単位変調（`done/per-instance-modulation-p
 **逆向きの接続（`text.layout` → `scatter.*`）はこの計画書の対象ではない。**
 繋ぐとテキスト全体が各点にクローンされるので、1 文字ごとに配るには
 `scatter.*` 側にピース分解のモードが要る →
-[`done/instance-pieces-plan.md`](../done/instance-pieces-plan.md)（`PIECE-1`〜`PIECE-4`、
+[`instance-pieces.md`](../M5-ux/instance-pieces.md)（`PIECE-1`〜`PIECE-4`、
 #553 でマージ済み）。
 出力形は `TYPE-2` のままで足りる。
 

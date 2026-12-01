@@ -49,7 +49,7 @@ BLUR-2（キャッシュ有効性を `time` 基準へ）は `M3-responsiveness/c
 （キャッシュが整数 frame を見ているため 2 サンプル目以降がヒットする）。
 BLUR-3 の `quality` は CACHE-2 の `CacheIdentity` に軸として足す。
 
-## レイヤーの内容サイズと `auto`（`done/layer-content-size-plan.md`）
+## レイヤーの内容サイズと `auto`（`M7-output-layer/layer-content-size.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -66,3 +66,9 @@ Solid の bbox がコンプ解像度分あるのは bbox の計算のせいで�
 ラスタの範囲（RoD）は別の計画書（`FrameBuffer` に原点が無く、全ピクセルノードが
 `ctx.resolution` で確保している）。bbox の取りこぼし 3 件は本計画から外し、
 `MED-APP-45` / `MED-CORE-11` / `LOW-APP-33` として独立で回す。
+
+## 完了した計画
+
+単位は上の表にある。計画書:
+
+- [`layer-content-size.md`](layer-content-size.md)

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Background evaluation service (Phase 1 of
-//! `docs/implementation/done/eval-render-performance-plan.md`).
+//! `docs/implementation/M0-foundation/eval-render-performance.md`).
 //!
 //! Owns a dedicated worker thread that runs an [`Evaluator`] so graph
 //! evaluation never blocks the UI thread. Requests carry a monotonically

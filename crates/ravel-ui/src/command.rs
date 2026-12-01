@@ -114,7 +114,7 @@ pub enum CommandId {
     /// style directly. A global setting, no default key.
     ViewCycleNodeEdgeStyle,
     /// Step the viewer's preview resolution factor to the next one
-    /// (`done/viewer-preview-resolution-plan.md`, REQ-UI-004). One cycling command
+    /// (`M5-ux/viewer-preview-resolution.md`, REQ-UI-004). One cycling command
     /// rather than three "set to X" commands, because the factors are one
     /// ordered axis.
     ViewCyclePreviewResolution,

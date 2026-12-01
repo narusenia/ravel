@@ -1084,7 +1084,7 @@ pub fn set_output_option(
 /// node because that is the only node whose parameters have no **type** to
 /// declare their groups: the user adds them at run time (`NETIF-2`), so the
 /// assignment has to live on the instance
-/// (`docs/implementation/done/parameter-groups-plan.md`, PGRP-4). Everywhere else
+/// (`docs/implementation/M2-format/parameter-groups.md`, PGRP-4). Everywhere else
 /// the grouping is the registry template's, and there is nothing here to set.
 ///
 /// The group name is the heading the Properties section shows literally — the

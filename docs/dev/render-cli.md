@@ -5,7 +5,7 @@
 GUI を起動せずに `.ravprj` をレンダリングする経路。要件は
 [`../requirements/REQ-RENDER.md`](../requirements/REQ-RENDER.md) の
 REQ-RENDER-005、設計の根拠は
-[`../implementation/done/render-export-plan.md`](../implementation/done/render-export-plan.md)。
+[`render-export.md`](../implementation/M3-responsiveness/render-export.md)。
 型と関数の地図は [`../agent-api-reference.md`](../agent-api-reference.md) の
 `ravel-cli` 節。**このページは「どう使うか」だけを書く。**
 
@@ -194,7 +194,7 @@ ravel-cli interactive project.ravprj
 | `identifier-not-static` | 識別子パラメータ（`layer.ref` の `layer`、`precomp` の `comp_id`、`media` の `asset_id`）がワイヤ / キーフレーム / ステップ曲線などで駆動されているため何も参照しない | **パラメータごとに 1 行**（`shape` の語も翻訳しない） |
 
 映像側の 3 つは**レンダー前の文書の静的な走査**で決まる。識別子は静的な値しか
-持てないので（`docs/implementation/done/render-warning-channel-plan.md`）、
+持てないので（`docs/implementation/M1-correctness/render-warning-channel.md`）、
 「評価しないと分からないオフライン」が存在せず、キャッシュから返ったフレームが
 無言になることもない。開けたファイルがフレーム途中で壊れている場合だけは
 静的走査でも probe でも分からないので、`tracing::warn!` のまま残る。

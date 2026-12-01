@@ -213,10 +213,9 @@ PY
             echo "  ORPHAN $doc"
             orphans=$((orphans + 1))
         fi
+    # Handoffs are dated and deleted when stale; docs/README.md indexes the directory.
     done < <(find docs -name '*.md' \
-        -not -path 'docs/implementation/archive/*' \
-        -not -path 'docs/implementation/done/*' \
-        -not -name 'README.md')
+        -not -name 'README.md' -not -path 'docs/handoff/*')
     echo "  $orphans orphaned"
     [ "$orphans" -gt 0 ] && failures=$((failures + 1))
 

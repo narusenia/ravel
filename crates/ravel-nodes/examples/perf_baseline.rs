@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Headless performance baseline for the evaluation path (Phase 0 of
-//! `docs/implementation/done/eval-render-performance-plan.md`).
+//! `docs/implementation/M0-foundation/eval-render-performance.md`).
 //!
 //! Replays the UI-thread work performed by `NodeEditorPanel` for the plan's
 //! measurement scenarios and aggregates the `tracing` span timings that the
@@ -575,7 +575,7 @@ impl GeoStage {
 /// Builds the phase-0 chain for `stage` at `count` instances.
 ///
 /// `field.apply` writes into the instance `P` column, which is what
-/// per-instance modulation does in practice (`done/per-instance-modulation-plan.md`)
+/// per-instance modulation does in practice (`M6-expression/per-instance-modulation.md`)
 /// and what forces every element through the field evaluator.
 fn geo_graph(registry: &NodeRegistry, count: usize, stage: GeoStage) -> Graph {
     let (count_x, count_y) = grid_dims(count);
@@ -1387,7 +1387,7 @@ fn main() -> anyhow::Result<()> {
 
     // -- Scenario (e): 30 fps playback via PlaybackClock + EvalService ------
     // Mirrors the PlaybackController tick loop
-    // (`docs/implementation/done/playback-foundation-plan.md`, unit 3): wake every
+    // (`docs/implementation/M0-foundation/playback-foundation.md`, unit 3): wake every
     // frame interval, post one request whenever the clock's frame advanced.
     // The blur radius is animated per frame so every frame does real GPU
     // work (the demo graph has no time-dependent node yet); latest-wins

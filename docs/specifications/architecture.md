@@ -506,7 +506,7 @@ coalesce された `Params` が求めたプロセッサ再構築が失われる�
 新しい受け入れ地点（結果を後から受け取るキャッシュや publish）を足すときは、
 この表に行を足し、「どの前提で作ったか」を照合する手段を同じ変更で入れる。
 経緯と個々の判断は
-[`../implementation/done/result-provenance-plan.md`](../implementation/done/result-provenance-plan.md)。
+[`result-provenance.md`](../implementation/M1-correctness/result-provenance.md)。
 
 ## プロジェクトファイル構造
 
@@ -605,7 +605,7 @@ project.ravprj (zip)
 
 Ravel は UI フレームワークを**フォークして使う**。これは選択肢ではなく既定の
 事実で、本節はその範囲・境界・上流追従のコストを定める
-（`REQ-INFRA-009`、[`M8-platform/gpu-backend.md`](../implementation/M8-platform/gpu-backend.md)
+（`REQ-INFRA-009`、[`gpu-backend.md`](../implementation/M8-platform/gpu-backend.md)
 の `GPUBK-9`）。
 
 ### 二段構成

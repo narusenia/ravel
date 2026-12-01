@@ -593,7 +593,7 @@ pub(crate) fn set_loop_ranges(ranges: BTreeMap<CompId, LoopRange>, cx: &mut App)
 
 /// Durable shared state: the Properties parameter groups the user has folded
 /// away, as `(type_key, group)` pairs
-/// (`docs/implementation/done/parameter-groups-plan.md`, PGRP-3).
+/// (`docs/implementation/M2-format/parameter-groups.md`, PGRP-3).
 ///
 /// A Global for the same reasons as [`BpmGridState`]: the project save path
 /// writes it to `ui_state.json`, a load installs it, and a second Properties
@@ -651,7 +651,7 @@ pub(crate) fn set_collapsed_param_groups(groups: BTreeSet<(String, String)>, cx:
 
 /// Durable shared state: whether the Node Graph editor draws the parameter
 /// name/value rows inside the node bodies
-/// (`docs/implementation/done/parameter-groups-plan.md`, PGRP-5).
+/// (`docs/implementation/M2-format/parameter-groups.md`, PGRP-5).
 ///
 /// A Global for the same reasons as [`CollapsedParamGroupsState`]: the View
 /// menu writes it, the project save path puts it in `ui_state.json`, a load

@@ -268,7 +268,7 @@ Composition を表示・編集し、レイヤー編集は Document 単位 undo �
 | 再生とキャッシュの状態表示 | ✅ | 画面右上に 1 行（`·` 区切り）で 「今見えている絵は真実ではない」だけを出す（`INSP-4`、REQ-UI-004）。要素は 3 つ: **ドロップフレーム**（`Transport::dropped_frames`。再生開始でリセットされる累積値なので**再生中だけ**。停止したら消える — 終わった区間のカウントはもう確かめられない）、**プレビュー解像度**（**実効係数が選択係数より低いときだけ** = `VRES-4` の適応降格中だけ。選択係数はツールバーが常時出しており、既定が 1/2 なので「コンプより粗い」で出すと警告が居座って隣のドロップ数まで読まれなくなる。降格は編集とスクラブでも起きるので停止中も出す。`1/4` 選択時は適応が無効なので出ない。判定は**係数どうしの比較**で、画素数の対からは復元しない — `apply` は `div_ceil` なので奇数幅で戻せず、そもそも選択係数は画素数に入っていない）、**キャッシュ済みの割合**（`CACHE-6` のキャッシュ帯 ÷ コンプ長。**再生中だけ**。停止中は Timeline の帯がフレーム単位で同じことを言うので二重表示にしない。帯が空＝評価前は割合を出さず他の要素だけ出る）。3 つとも無ければラベルを 1 枚も置かない。**書き手は 1 経路**（`PlaybackController::publish_position` が `panels::PlaybackStatus` Global を値が変わったときだけ書く）で、**観測者は置かない** — 再生中はプレイヘッドの再描画が毎フレーム走るので、購読すると `HIGH-21` と同型の二重再描画になる。要素の判断と 1 行の組み立ては `ravel_ui::panels::viewer::playback_status_text`（純粋関数）。**実機未確認**（自動テストのみ） |
 | root comp 常時評価 | ✅ | ProjectState が Document 変更・再生位置ごとに root comp 出力（殻コンパイル + Document-aware 評価）を要求（REQ-LAYER-007）。選択ノードの単独プレビューは不採用（ユーザー判断で削除） |
 | Geometry 自動ラスタライズ | ✅ | 評価ワーカーの `GpuEvalHooks::finalize` で CPU reference により rasterize（GPU texture Viewer は後続） |
-| 画像インスタンスの描画 | ✅ | `geometry.from_image` で包んだ FrameBuffer を `scatter.*` / `geometry.repeat` などで並べた結果が Viewer に出る。CPU 参照経路と GPU 経路の両方が描き、`source_index` でコピーごとに別の画像を選べる。**GPU 経路は GPU 常駐フレームを読み戻さない**（CPU 参照経路だけがソースごとに 1 回読み戻す）。コピーを拡大するとボケるのは仕様（`done/image-instancing-plan.md` 決定 1 / 5）|
+| 画像インスタンスの描画 | ✅ | `geometry.from_image` で包んだ FrameBuffer を `scatter.*` / `geometry.repeat` などで並べた結果が Viewer に出る。CPU 参照経路と GPU 経路の両方が描き、`source_index` でコピーごとに別の画像を選べる。**GPU 経路は GPU 常駐フレームを読み戻さない**（CPU 参照経路だけがソースごとに 1 回読み戻す）。コピーを拡大するとボケるのは仕様（`M3-responsiveness/image-instancing.md` 決定 1 / 5）|
 | コンプ背景と透過確認 | ✅ | `Composition.background_color` は `comp.background` として評価結果へ合成。表示下地をコンプ背景 / 固定セルのチェッカーボード / 黒単色からセッション内で切替 |
 | 未選択時プレースホルダ | ✅ | `viewer.no_output` locale キー |
 | 再生・スクラブ・タイム同期 | ✅ | PlaybackController が再生/シーク毎に ProjectState へ root comp 評価を要求（latest-wins、ドロップ数カウント）。音声同期も実装済み: 音声トラックあり + デバイス稼働時は `SyncClock` が再生位置の正（`ClockSource::Audio`）、それ以外は従来の wall clock（`M1-correctness/audio.md` 単位 3） |
@@ -348,7 +348,7 @@ Composition を表示・編集し、レイヤー編集は Document 単位 undo �
 | ジャーナル版管理 | ✅ | bincode ジャーナルにヘッダ（magic + version）。旧形式・版不一致は破棄（クラッシュジャーナルは揮発性の方針） |
 | 未保存変更ガード | ✅ | 保存完了リビジョンで dirty 判定。New/Open/Quit/メインウィンドウ Close は Save / Discard / Cancel を確認し、Save 成功後だけ続行（保存中の再編集・失敗時は維持） |
 | 自動保存・ジャーナルリプレイ復元 | 🔲 | REQ-PROJ-002、別計画 |
-| コンポジション管理 | ✅ | 表示対象は `ActiveComposition` Global に一元化済み（レイヤー選択は `LayerSelection` Global、不変条件 `LayerSelection.comp == ActiveComposition`）。`Document.root_comp` は「開いたとき最初に active になるコンプ」で UI 切替では書き換えない。アクティブコンプは `ui_state.json` に永続化（欠落時 `root_comp` フォールバック。この UI 状態追加時は format_version 3 を据え置き、現行は v7）。作成・切替・複写・削除・設定編集は Composition メニュー / Cmd+K / Outliner から可能。設計 = REQ-UI-013 / `docs/implementation/done/outliner-comp-management-plan.md`（単位 1〜6 完了） |
+| コンポジション管理 | ✅ | 表示対象は `ActiveComposition` Global に一元化済み（レイヤー選択は `LayerSelection` Global、不変条件 `LayerSelection.comp == ActiveComposition`）。`Document.root_comp` は「開いたとき最初に active になるコンプ」で UI 切替では書き換えない。アクティブコンプは `ui_state.json` に永続化（欠落時 `root_comp` フォールバック。この UI 状態追加時は format_version 3 を据え置き、現行は v7）。作成・切替・複写・削除・設定編集は Composition メニュー / Cmd+K / Outliner から可能。設計 = REQ-UI-013 / `docs/implementation/M5-ux/outliner-comp-management.md`（単位 1〜6 完了） |
 
 ---
 
@@ -384,7 +384,7 @@ Composition を表示・編集し、レイヤー編集は Document 単位 undo �
 layout_persist,workspace_layouts}.rs`（配線）、`crates/ravel-ui/src/{layout,
 layout_doc,preset,shell}.rs`（モデル）
 
-**ステータス**: `done/free-pane-docking-plan.md`（DOCK-1〜10）完了。
+**ステータス**: `M3-responsiveness/free-pane-docking.md`（DOCK-1〜10）完了。
 gpui-component の `DockArea` 依存は撤去済み（`gpui_component::dock` への参照は
 ワークスペースに 1 つも無い）。設計意図は
 [`specifications/ui/workspaces.md`](specifications/ui/workspaces.md)。
@@ -451,6 +451,6 @@ gpui-component の `DockArea` 依存は撤去済み（`gpui_component::dock` へ
 | MediaBin | ✅ | プロジェクトのメディアアセット一覧（media-import 計画 単位 4）。種別フィルタ（全て / 映像 / 静止画 / 音声）と名前検索、サムネイル（単位 5 の `ThumbnailCache`、生成前・失敗時は種別アイコン）、オフライン表示。選択は `MediaSelection` Global で Properties が `PropertiesTarget::MediaAsset` に追従（メタデータ表示・パス編集・Relink は単位 6。Properties パネルの表を参照）。行の操作: ダブルクリック / 右クリックで「レイヤーとして追加」（再生ヘッド位置）、Timeline / Viewer へのドラッグでレイヤー化（Timeline はポインタ位置のフレーム、Viewer は再生ヘッド。複数素材でも 1 undo）「素材からコンポジションを作成」（素材の解像度・fps・長さ）「名前を変更」（行内インライン編集。Enter / フォーカス外れで確定、Escape で取り消し、空文字は不採用、前後の空白は落とす。1 ジェスチャ = 1 undo）「プロジェクトから削除」（使用中なら参照コンプ・レイヤー名つきで確認）。行のラベルと素材から作るレイヤー名は `MediaAssetEntry::name`（改名できる表示名。参照は `AssetId` なので改名で切れない、`AID-3`）で、パスのファイル名は名前が空のときだけのフォールバック。`Relink…` は Properties のファイルセクションのボタン（単位 6） |
 | Outliner | ✅ | Composition → Layer → Node の3階層ツリー、選択連動、active 切替、Unused グループ（単位 3）+ コンプの作成・複写・削除・設定（単位 4、Composition メニュー / ヘッダーボタン / 行の右クリック）。レイヤー操作（単位 5、D&D 並べ替え / 右クリックの Rename・Duplicate・Delete。ドラッグ中は `ResizeUpDown`）。複数選択（単位 6、Shift 範囲 / Cmd トグル、Duplicate・Delete は選択全体に 1 undo）。アクティブコンプ行の右クリックに「レイヤーを追加」サブメニュー（組み込みテンプレート 6 種。`LayerAdd*` Action を dispatch するので Layer メニューと同一経路）。オフラインのメディアを参照するレイヤー行には警告アイコン（単位 7、`OutlinerRow::offline`。判定は Timeline と共有の `media_bin::layer_is_offline`、ツールチップは `media_bin.offline`）。コンプ行とノード行には出さない — 印は再リンクの対象であるレイヤーに付ける。検索・フィルタ欄と親子付け替え D&D は非対象 |
 | Render Queue | ✅ | 書き出しジョブ一覧（`render-export-plan.md` 単位 5）。行は投入時点で出て「待機中」から始まり、ワーカーのイベントで 進捗バー・n / m フレーム・状態語が動く。中止ボタンは待機中・実行中の行だけに出し、フレーム境界で止めて書きかけの出力を消す。失敗行は `RenderError` の診断を下に出す。「完了分を消す」は終わった行だけを畳む。**キューはパネルではなくセッションが持つ**ので、パネルを閉じてもレンダリングは続き、開き直すと走っているジョブが見える |
-| アトリビュートスプレッドシート | ✅ | 選択ノードが評価したジオメトリの属性表（`done/attribute-spreadsheet-plan.md` 単位 3）。ドメインタブ（ポイント / プリミティブ / インスタンス / ディテール）に要素数が出て、0 要素のタブは押せない。列は要素番号（左端固定）→ 標準属性 → 名前順の残り、値は型別書式（F32 は有効数字 4 桁、非有限値は `NaN` / `inf` / `-inf` をそのまま表示）。行は `DataTable` の仮想スクロールなので上限を切っていない（実測: `scatter.grid` 1 万インスタンスを端から端までスクロールして CPU 約 40%／1 コア、コマ落ちなし）。表示対象は Properties と同じ `SelectedPropertiesTarget` の先頭ノードで、結果は Viewer の評価要求に相乗りしたスコープターゲット（`EvalResults`、キーは `(path, node)`）から読む。**read-only**。セル編集・統計表示・複数選択の同時表示・`instance_source` の中身は非対象。ソートと列並べ替えは未実装なので UI も出していない |
+| アトリビュートスプレッドシート | ✅ | 選択ノードが評価したジオメトリの属性表（`M5-ux/attribute-spreadsheet.md` 単位 3）。ドメインタブ（ポイント / プリミティブ / インスタンス / ディテール）に要素数が出て、0 要素のタブは押せない。列は要素番号（左端固定）→ 標準属性 → 名前順の残り、値は型別書式（F32 は有効数字 4 桁、非有限値は `NaN` / `inf` / `-inf` をそのまま表示）。行は `DataTable` の仮想スクロールなので上限を切っていない（実測: `scatter.grid` 1 万インスタンスを端から端までスクロールして CPU 約 40%／1 コア、コマ落ちなし）。表示対象は Properties と同じ `SelectedPropertiesTarget` の先頭ノードで、結果は Viewer の評価要求に相乗りしたスコープターゲット（`EvalResults`、キーは `(path, node)`）から読む。**read-only**。セル編集・統計表示・複数選択の同時表示・`instance_source` の中身は非対象。ソートと列並べ替えは未実装なので UI も出していない |
 | Dopesheet | 🔲 | PlaceholderPanel |
 | Histogram | 🔲 | PlaceholderPanel |

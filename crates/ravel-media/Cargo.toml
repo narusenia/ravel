@@ -14,7 +14,7 @@ ffmpeg = ["dep:ffmpeg-the-third"]
 ravel-core = { workspace = true }
 # PNG and EXR sequence writing. Not behind the `ffmpeg` feature on purpose:
 # image sequences are the output path that must work in every build
-# (`docs/implementation/done/render-export-plan.md`, "v1 の出力形式").
+# (`docs/implementation/M3-responsiveness/render-export.md`, "v1 の出力形式").
 image = { workspace = true }
 exr = { workspace = true }
 png = { workspace = true }

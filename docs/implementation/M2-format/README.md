@@ -55,7 +55,7 @@
 `NETIF-6` が残した既知の制限（境界を越えるパラメータ束縛の未追従など）は
 計画書の単位 6 に記録してある。
 
-## 離散パラメータのキーフレーム（`done/discrete-keyframes-plan.md`）
+## 離散パラメータのキーフレーム（`M2-format/discrete-keyframes.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -75,7 +75,7 @@
 | AID-3 | インポートの採番と MediaBin の改名 UI（**露出宣言の所有権をここで決める** — 計画書参照） | — | AID-2 ✅ | ✅ | #460 |
 | AID-4 | ロケール / 文書 | — | AID-1〜3 | ✅ | #460 |
 
-## パラメータのグループ（`done/parameter-groups-plan.md`）
+## パラメータのグループ（`M2-format/parameter-groups.md`）
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -86,7 +86,7 @@
 | PGRP-5 | ノードエディタのパラメータ値表示トグル（`ui_state.json`） | — | — | ✅ | #468 |
 | PGRP-6 | ロケール / 文書 | — | PGRP-2〜5 ✅ | ✅ | #468 |
 
-## 文脈依存のパラメータ候補と出力型（`done/contextual-parameter-options-plan.md`）**完了**
+## 文脈依存のパラメータ候補と出力型（`M2-format/contextual-parameter-options.md`）**完了**
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
@@ -102,7 +102,7 @@
 きっかけだが、直す対象は 1 ノードではなく**文脈から候補と型が決まる機構**。
 数値スクラブは #544 で消えた（`layer` は兄弟レイヤーの Select、`.ravprj` **v13**）。
 出力型の追随は #546 で入った（`port` も Select）。**`MED-APP-29` はクローズ済み**
-（`issues/closed/medium-app-shell.md`）。**7 単位すべて完了、計画書は `done/` へ。**
+（`issues/closed/medium-app-shell.md`）。**7 単位すべて完了、計画書は完了。**
 
 **`CPO-2` と `CPO-5` は 1 PR で入れた。** 計画書の依存表は `CPO-5` が `CPO-2` に
 依存すると書いているが、実装順は逆（先に記憶の型を String にし、その上に Select を
@@ -127,3 +127,13 @@
 | EXPO-5 | 宣言の編集 UI | REQ-PROJ-006 | — | ✅ | #321 |
 | EXPO-6 | サブグラフテンプレートで同じ宣言を使う | REQ-PROJ-006 | — | ✅ | #321 |
 | EXPO-7 | 文書更新 | REQ-PROJ-006 | — | ✅ | #321 |
+
+## 完了した計画
+
+単位は上の表にある。計画書:
+
+- [`asset-identity.md`](asset-identity.md)
+- [`discrete-keyframes.md`](discrete-keyframes.md)
+- [`parameter-groups.md`](parameter-groups.md)
+- [`exposed-parameters.md`](exposed-parameters.md)
+- [`contextual-parameter-options.md`](contextual-parameter-options.md)

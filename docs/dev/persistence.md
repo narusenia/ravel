@@ -251,7 +251,7 @@ format v4 のまま `#[serde(default)]` の追加フィールドとして入り�
 
 **v4 → v5 のベクタパラメータ畳み込み**
 （`ravel_core::composition::Document::fold_component_params`、実装計画は
-[`../implementation/M6-expression/vector-field.md`](../implementation/M6-expression/vector-field.md)
+[`vector-field.md`](../implementation/M6-expression/vector-field.md)
 の単位 5）。ノードのパラメータは自由なキー / 値の対なので、旧ファイルの
 `center_x: Float(..)` はテンプレート宣言と一致しなくても RON パースを通り、
 黙って読まれなくなるだけ。だから `migrate_v4_to_v5` はバージョン印だけを
@@ -260,13 +260,13 @@ format v4 のまま `#[serde(default)]` の追加フィールドとして入り�
 
 **v5 → v6 のカーブパラメータ変換**
 （`Document::upgrade_curve_params`、実装計画は
-[`../implementation/M5-ux/properties-parameter-editors.md`](../implementation/M5-ux/properties-parameter-editors.md)
+[`properties-parameter-editors.md`](../implementation/M5-ux/properties-parameter-editors.md)
 の単位 1）。`field.curve_remap` の `points` は `"0:0,1:1"` 文字列だったのを
 `ParameterValue::Curve` に変えた。理由も形も v5 と同じで、`migrate_v5_to_v6` は
 版印だけを進め、変換は `source_version < 6` のときに走る。
 
 **v7 → v8 の色のリニア化**（`Document::linearize_colors`、実装計画は
-[`../implementation/M4-color/color-management.md`](../implementation/M4-color/color-management.md)
+[`color-management.md`](../implementation/M4-color/color-management.md)
 の `CM-2`）。パイプラインがリニアになったので、作者が指定した色の**意味**が
 変わった。`migrate_v7_to_v8` は版印だけを進め、読み替えは
 `source_version < 8` のときに走る。色を持つ永続化を触るなら次の 4 点が要る。
@@ -292,7 +292,7 @@ format v4 のまま `#[serde(default)]` の追加フィールドとして入り�
 値を変えるより、変わらなかったことを伝える。**
 
 **v8 → v9 の素材 ID 化**（`Document::upgrade_asset_references`、実装計画は
-[`../implementation/done/asset-identity-plan.md`](../implementation/done/asset-identity-plan.md)
+[`asset-identity.md`](../implementation/M2-format/asset-identity.md)
 の `AID-1` / `AID-2`）。v8 までは**素材の表示名がそのまま同一性**で、
 `Document::media_assets` のキーと参照 3 系統（`media` ノードの `asset_id`
 パラメータ・`AudioSource`・公開パラメータ宣言が束縛する `media` ノード）が
@@ -329,7 +329,7 @@ format v4 のまま `#[serde(default)]` の追加フィールドとして入り�
 
 **v12 → v13 の `layer.ref` 参照の String 化**
 （`Document::upgrade_layer_ref_targets`、実装計画は
-[`../implementation/done/contextual-parameter-options-plan.md`](../implementation/done/contextual-parameter-options-plan.md)
+[`contextual-parameter-options.md`](../implementation/M2-format/contextual-parameter-options.md)
 の `CPO-5`）。参照先は `LayerId` のままで、**持ち方だけ**が
 `ParameterValue::Int` から十進表記の `ParameterValue::String` に変わる
 （候補にラベルを付けられる Properties の行が文字列行しかないため）。

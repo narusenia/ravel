@@ -761,7 +761,7 @@ processor with `params.ramp(key)`. Properties renders it as a
 
 ### `edit` — Typed edit operations
 
-`ravel_core::edit` (`docs/implementation/done/edit-operations-plan.md`). A closed,
+`ravel_core::edit` (`docs/implementation/M8-platform/edit-operations.md`). A closed,
 serde-serializable `EditOp` applied to a `Document` without a UI; the pure
 transforms it is built from (`NetworkPath`, `CompositionSettings`,
 `add_composition`, `add_layer_from_template`, …) live in `edit::document` and
@@ -2373,7 +2373,7 @@ has audio tracks and an engine runs, otherwise playback falls back to the
 wall clock. Reaching the end pauses on the last frame — unless a `LoopRange`
 is set, in which case `current_frame` folds the position back to the in point
 instead (refactor-plan-0808 unit 9). See
-`docs/implementation/done/playback-foundation-plan.md` and
+`docs/implementation/M0-foundation/playback-foundation.md` and
 `docs/implementation/M1-correctness/audio.md`.
 
 ### `media::encode` — render output and encoder availability
@@ -2458,7 +2458,7 @@ order, each with a route or a structured reason, so the UI shows a disabled row
 that explains itself. Reasons carry no prose — the caller renders them with
 `t!`. Implementations live in `ravel_media::encode`: `ImageSequenceEncoder`
 (PNG / EXR, no FFmpeg, so it works in every build) and `available_encoders()`
-= `enumerate_encoders(&RuntimeProbe)`. `docs/implementation/done/render-export-plan.md`
+= `enumerate_encoders(&RuntimeProbe)`. `docs/implementation/M3-responsiveness/render-export.md`
 unit `EXPORT-1`.
 
 An image sequence carries no sound, so the same module holds
@@ -4370,7 +4370,7 @@ the CLI builds no `DiskCache` yet (`CACHE-11`).
 
 `crates/ravel-cli`, binary `ravel-cli`. **No `gpui`, `ravel-ui`, `ravel-dock`
 or `ravel-app` dependency** — that absence is the design, not an accident
-(`docs/implementation/done/render-export-plan.md`, "CLI は GPUI にリンクしない
+(`docs/implementation/M3-responsiveness/render-export.md`, "CLI は GPUI にリンクしない
 別バイナリにする"). `ffmpeg` is an off-by-default feature exactly as in
 `ravel-app`; image sequences never need it. The one edge between the two runs
 the other way and only in tests: `ravel-app`'s **dev**-dependency on this crate

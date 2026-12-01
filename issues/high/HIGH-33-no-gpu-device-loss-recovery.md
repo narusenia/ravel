@@ -63,13 +63,13 @@ TDR（ドライバのリセット）やサスペンド / レジュームで現�
    別途 `Device` の喪失検出が要る
 4. headless では再現できないので、実機での手動確認手順を残す
 
-`docs/implementation/done/zero-copy-viewer-plan.md` の `ZC-4` / `ZC-8` の完了条件
+`docs/implementation/M3-responsiveness/zero-copy-viewer.md` の `ZC-4` / `ZC-8` の完了条件
 「デバイス喪失・ウィンドウ再作成で破綻しない」は**この項目が閉じるまで
 満たされない**。
 
 ## 現在地（2026-09-03）
 
-**修正方針の 1〜3 は実装済みで、`done/gpu-device-loss-recovery-plan.md` の
+**修正方針の 1〜3 は実装済みで、`M8-platform/gpu-device-loss-recovery.md` の
 `GPULOSS-1`〜`GPULOSS-5` が全部マージされている**（#485 / #493 / #495 / #500）。
 device state（epoch + lost）、評価 worker の epoch 交換、採用 device の
 ポーリングと再採用、macOS の安全側確定、pool lease と window lifecycle の

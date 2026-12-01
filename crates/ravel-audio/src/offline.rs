@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Rendering a frame range's soundtrack in one pass
-//! (`docs/implementation/done/render-export-plan.md`, unit 4).
+//! (`docs/implementation/M3-responsiveness/render-export.md`, unit 4).
 //!
 //! Playback asks the [`Mixer`] for the next few milliseconds, over and over,
 //! from a device callback. A render asks it once, for a whole range, from

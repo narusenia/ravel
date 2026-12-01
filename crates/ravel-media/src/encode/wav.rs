@@ -5,7 +5,7 @@
 //!
 //! An image sequence carries no sound, so a render that writes one puts its
 //! soundtrack in a WAV file beside the frames
-//! (`docs/implementation/done/render-export-plan.md`, unit 4, "動画コンテナなら
+//! (`docs/implementation/M3-responsiveness/render-export.md`, unit 4, "動画コンテナなら
 //! mux、連番なら同じ範囲の WAV を併置する"). That companion has to exist
 //! wherever the sequence does, and the sequence is the output path that works
 //! in **every** build — so this module sits outside the `ffmpeg` feature,

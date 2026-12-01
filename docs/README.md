@@ -85,8 +85,7 @@ mise run docs:check            # リンク切れ / 索引漏れ / issue 件数�
 | [backlog.md](implementation/backlog.md) | 予定の決まっていない項目だけ |
 | [dev/perf-baseline.md](dev/perf-baseline.md) | 評価とレンダーの測定値 |
 | [handoff/](handoff/) | セッション引き継ぎ（日付付き。古いものは削除する） |
-| [done/](implementation/done/) | 完了した計画（`SWEEP-0-03` で `M*/` へ移る） |
-| [archive/](implementation/archive/) | 旧 TASK-ID 世代。**由来の記録であって現行設計ではない** |
+| `M0-foundation/task-*.md` | 旧 TASK-ID 世代。**由来の記録であって現行設計ではない** |
 
 ## 設計判断（ADR）
 

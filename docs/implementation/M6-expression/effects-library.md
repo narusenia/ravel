@@ -42,7 +42,7 @@ Color カテゴリ 2 個、Time カテゴリ **0 個**。
 
 本計画のノードは**すべて FrameBuffer → FrameBuffer** で、
 `GpuFrameBuffer` の常駐チェーンが既に確立している
-（`done/eval-render-performance-plan.md`、実測で往復 8.8 ms を削減）。
+（`M0-foundation/eval-render-performance.md`、実測で往復 8.8 ms を削減）。
 GPU が主経路であることに議論の余地はなく、`M8-platform/gpu-resident-geometry.md`
 （ジオメトリ側の常駐化）とは独立に進められる。
 
@@ -73,7 +73,7 @@ pub struct XProcessor { ctx, pipeline, pool }
 
 理由: 現行の `NodeKey` は 1 ノードにつき値を 1 つしか持てず、`frame` は
 キーではなく検証条件なので、同じ上流を `f` と `f'` で要求すると
-**互いを上書きし続けて再計算する**。同じ制約に `done/stateful-eval-plan.md` と
+**互いを上書きし続けて再計算する**。同じ制約に `M6-expression/stateful-eval.md` と
 グラフ内反復も当たっており、3 つが別々の回避策を持つのを避ける。
 
 時間系は最後の単位に置き、他が全部済んでから着手する。

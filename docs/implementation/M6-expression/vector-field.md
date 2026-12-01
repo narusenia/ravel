@@ -8,7 +8,7 @@
 カール noise を可能にする。関連要件: REQ-CORE-012、REQ-MOGRAPH-001、
 REQ-MOGRAPH-002。
 
-**前提**: `done/per-instance-modulation-plan.md` の単位 2（`FieldSample` 構造体化）。
+**前提**: `M6-expression/per-instance-modulation.md` の単位 2（`FieldSample` 構造体化）。
 
 ## 問題
 
@@ -33,7 +33,7 @@ Vec2 フィールドを Vec2 属性へ適用するぶんには通る。`blend_ar
 二項合成が `scalar_values()` で強制変換していること（`field.rs:344`）だけ。
 
 つまり**インターフェース変更は不要**で、実装の追加と合成側の多相化で済む。
-`done/per-instance-modulation-plan.md` に書いた「フィールドはスカラー場という
+`M6-expression/per-instance-modulation.md` に書いた「フィールドはスカラー場という
 性質を保つ」という決定は、この事実を踏まえて**撤回する**。
 
 ## 決定事項
@@ -221,7 +221,7 @@ field.direction_to(target) ─→ field.angle ─→ field.apply(rot, set)
    `translate_x` / `translate_y` が今は SCALAR ポートで露出できているのに、
    `Channel3` へ統合した途端に露出不能になって**退行する**
 3. **Viewer のマニピュレータが宣言的に書けない**。
-   `done/viewer-overlay-manipulator-plan.md` の `ParamRole` は 1 パラメータに
+   `M5-ux/viewer-overlay-manipulator.md` の `ParamRole` は 1 パラメータに
    1 つの意味を付ける仕組みで、分解されていると名前の組を推測することになる
 
 - 上記ノードの Vec パラメータを `Channel2` / `Channel3` に統合する
@@ -498,7 +498,7 @@ registry に Vec を出力するテンプレートが 1 つも無い（`constant
   1 点を向く。本計画の目的の検証。
 - **フロー場のゴールデンテスト**: `curl_noise → apply(P, add)` で
   ポイント群が渦を巻く。
-- `done/per-instance-modulation-plan.md` の「スカラー場に限る」決定を撤回する
+- `M6-expression/per-instance-modulation.md` の「スカラー場に限る」決定を撤回する
   記述に差し替え。
 - `M8-platform/gpu-resident-geometry.md` の該当記述を修正。
 - `docs/specifications/procedural-geometry.md` のフィールド節を更新。
@@ -526,5 +526,5 @@ registry に Vec を出力するテンプレートが 1 つも無い（`constant
 - **Vector 行の成分ラベルとリンクトグル**（`MED-APP-20`）。単位 5 は Vector 行を
   到達可能にしただけ。
 - **`ParamRole` の宣言とマニピュレータ**。
-  `done/viewer-overlay-manipulator-plan.md` 単位 5 が担当する（本計画の単位 5 に
+  `M5-ux/viewer-overlay-manipulator.md` 単位 5 が担当する（本計画の単位 5 に
   依存する側）。

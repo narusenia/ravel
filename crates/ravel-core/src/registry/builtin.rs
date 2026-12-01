@@ -2001,7 +2001,7 @@ fn mesh_import() -> NodeTemplate {
 /// A frame buffer is deliberately **not** accepted: an image reaches a scene
 /// as a geometry carrying it as an instance source, so images and geometry
 /// share one placement mechanism
-/// (`docs/implementation/done/image-instancing-plan.md`).
+/// (`docs/implementation/M3-responsiveness/image-instancing.md`).
 ///
 /// The transform parameters carry the same keys as `geometry.transform`, so
 /// the two read alike in Properties, and each is a `Channel3` on the unified

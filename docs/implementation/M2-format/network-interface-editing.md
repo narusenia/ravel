@@ -5,7 +5,7 @@
 対象: In / Out ノードのカスタムポートを編集する手段と、Subnet ノードの
 生成・整合。関連要件: REQ-LAYER-002、REQ-LAYER-003、REQ-PROJ-006。
 
-> **本計画は `done/exposed-parameters-plan.md`（REQ-PROJ-006）の前提**
+> **本計画は `M2-format/exposed-parameters.md`（REQ-PROJ-006）の前提**
 > （2026-08-03 追記）。公開パラメータ宣言は CLI の `--param`・サブグラフ
 > テンプレート・ネットワークインターフェース・シェーダ manifest の共通機構だが、
 > その束縛先となるポートモデルを編集する経路が本計画で入る。ポートを生やせない
@@ -117,7 +117,7 @@ Subnet ノードのピンは内部 In / Out が唯一の情報源だが、実体
 サブネット内 In のポートはサブネットのピン境界なので自動追加しない
 （REQ-LAYER-002 受入条件の但し書き）。既存の legacy 衝突規則
 （同名パラメータを持つ `f` はカスタム扱いを維持。`net.rs:52-59`、
-`done/node-expansion-plan.md`）は変更しない。
+`M0-foundation/node-expansion.md`）は変更しない。
 
 ### 編集 UI は Properties 主・ノードエディタ従
 
@@ -153,7 +153,7 @@ In のカスタムポート名は、ポート名・同名パラメータのキ�
 部分適用への対策。
 
 **公開パラメータ宣言の束縛も同時に更新する**（2026-08-03 追記、`EXPO-2` で実装）。
-`done/exposed-parameters-plan.md` の `EXPO-2` が束縛を「ノード ID + パラメータキー」で
+`M2-format/exposed-parameters.md` の `EXPO-2` が束縛を「ノード ID + パラメータキー」で
 持つので、ポート改名がパラメータキーを変えると束縛が切れる。ノードの削除で
 束縛先が消えた場合は追従せず、宣言を残して解決不能と報告する（そちらは
 どこへ動いたのかを文書が知らないため）。
@@ -590,4 +590,4 @@ In のカスタムポート名は、ポート名・同名パラメータのキ�
 - **可変長ポート（variadic）とカスタムポートの統合**。variadic は
   `grow_variadic_input_group` が別機構として持つ。両者の統合は必要性が出てから
 - **`layer.info` / `comp.info` のポート選択 UI**。単位 3 の Ports セクションを
-  流用するが、ノード自体は `done/scene-info-nodes-plan.md` が担当する
+  流用するが、ノード自体は `M5-ux/scene-info-nodes.md` が担当する

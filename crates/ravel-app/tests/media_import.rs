@@ -347,7 +347,7 @@ fn unknown_duration_falls_back_to_the_composition_length(cx: &mut TestAppContext
 /// Before v9 the asset id was the file stem, so the second import re-minted the
 /// very same id and every reference the delete left behind adopted whatever was
 /// now behind it — with no error and no warning. The id is minted now, so the
-/// re-import is a *different* asset (`docs/implementation/done/asset-identity-plan.md`).
+/// re-import is a *different* asset (`docs/implementation/M2-format/asset-identity.md`).
 #[gpui::test]
 fn deleting_an_asset_and_reimporting_the_same_path_leaves_the_old_reference_offline(
     cx: &mut TestAppContext,

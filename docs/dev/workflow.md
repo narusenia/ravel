@@ -78,8 +78,11 @@
 ## CI が何を走らせるか
 
 `.github/workflows/ci.yml` は macOS と Windows で `clippy` → `test` を流し、
-macOS ではその前に `fmt` → `lint:patterns` も流す。時間の大半は**テストバイナリの
-コンパイル**で、Windows は macOS の約 3 倍かかる。省けるものは省いてある:
+macOS ではその前に `fmt` → `lint:patterns` も流す。`ffmpeg`（macOS、
+`--features ffmpeg`）と `linux`（`cargo check --workspace` と `ravel-cli` の
+テスト。必要なシステムライブラリは `apt` で入れる）が別ジョブで並ぶ。
+時間の大半は**テストバイナリのコンパイル**で、Windows は macOS の約 3 倍かかる。
+省けるものは省いてある:
 
 - **文書だけの変更は CI を走らせない。** `docs/**` と `**.md` は
   `paths-ignore` の対象
@@ -87,7 +90,17 @@ macOS ではその前に `fmt` → `lint:patterns` も流す。時間の大半�
   すでに Rust を変えたブランチに文書だけのコミットを足すとワークフロー自体は
   起動する。そこは**ジョブ側のガードが「この push が変えたもの」を見て**
   重いステップを飛ばす。判定できないとき（初回、force push で `before` が
-  消えたとき）は必ず全部走る側に倒れる
+  消えたとき）は必ず全部走る側に倒れる。判定は `scope` ジョブ 1 つで行い、
+  `check` / `ffmpeg` / `linux` が結果を共有する
+- **Windows の `clippy` はライブラリとバイナリだけ。** `--all-targets` の
+  全ターゲットは macOS が見る。`clippy` と `test` はそれぞれワークスペース全体を
+  コンパイルするので、遅い側の二重払いを減らしている（`cfg(windows)` の
+  本番コードはこれで lint される）
+- **文書の検査は別ワークフロー。** `docs.yml` の `docs-check` が
+  `docs/**` `issues/**` `**.md` の変更で `scripts/docs.sh check` を流す
+  （`ci.yml` はこれらを無視するため）。`audit.yml` は週 1 回と
+  `Cargo.lock` / `deny.toml` の変更で `cargo deny` を流す。ライセンスと bans は
+  失敗で落ち、advisories は未精査の指摘があるあいだ報告のみ
 - **`fmt` と `lint:patterns` は macOS だけ。** ソーステキストしか読まないので
   プラットフォームで結果が変わらない
 - **片方のプラットフォームが落ちたら他方はキャンセルされる**（`fail-fast`）。

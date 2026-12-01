@@ -121,17 +121,13 @@ env:
 # MiB — so steady-state bucket growth is what each pull request changes.
 
 jobs:
-  check:
-    strategy:
-      # One platform failing cancels the other. The information lost is only
-      # "did it fail on both?", which never changes what gets fixed first,
-      # and the saving is real: a macOS failure used to leave Windows running
-      # for its full ~15 minutes. A platform-specific failure is still caught
-      # — the other platform passing is what lets its sibling run to the end.
-      fail-fast: true
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  # One verdict for every code job below. It used to be a step of `check`, which
+  # left `ffmpeg` building on every docs-only push to a branch that already
+  # changed Rust.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      run_code: ${{ steps.scope.outputs.run_code }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -156,6 +152,12 @@ jobs:
       # concluded, and only trust the diff when they succeeded. Anything else —
       # cancelled, failed, still running, no checks, API error — falls through
       # to running everything, the same safe direction as the branches above.
+      #
+      # The code jobs are `check`, `ffmpeg` and `linux`. The last two are
+      # skipped as whole jobs on a docs-only push, so a skipped one is read as
+      # passing: it can only be skipped when this guard said so (a failed
+      # `scope` also skips them, but then `check` is skipped too, and `check`
+      # must be a success).
       #
       # The endpoint returns every check run a commit accumulated, so a SHA that
       # was cancelled and later re-run reports both conclusions and reads as not
@@ -210,7 +212,10 @@ jobs:
               if [ "$code" = "false" ]; then
                 if prev=$(gh api \
                   "repos/$GITHUB_REPOSITORY/commits/$BEFORE/check-runs" \
-                  --jq '[.check_runs[] | select(.name | startswith("check ")) | .conclusion]
+                  --jq '[.check_runs[]
+                        | select((.name | startswith("check ")) or .name == "ffmpeg" or .name == "linux")
+                        | select(.conclusion != "skipped" or (.name | startswith("check ")))
+                        | .conclusion]
                         | if length == 0 then "none"
                           elif all(. == "success") then "success"
                           else join(",") end' 2>/dev/null); then
@@ -230,8 +235,23 @@ jobs:
           echo "run_code=$code" >> "$GITHUB_OUTPUT"
           echo "Code checks: $code ($reason)"
 
+  check:
+    needs: scope
+    strategy:
+      # One platform failing cancels the other. The information lost is only
+      # "did it fail on both?", which never changes what gets fixed first,
+      # and the saving is real: a macOS failure used to leave Windows running
+      # for its full ~15 minutes. A platform-specific failure is still caught
+      # — the other platform passing is what lets its sibling run to the end.
+      fail-fast: true
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
       - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
-        if: steps.scope.outputs.run_code == 'true'
+        if: needs.scope.outputs.run_code == 'true'
 
       # kache replaced sccache (CICACHE-3): it also caches what links — proc
       # macros, build scripts, test binaries — which sccache passes through.
@@ -256,7 +276,7 @@ jobs:
       # #15315). `cache-executables` is opt-in in the action
       # (and on Windows in kache itself) and is the point of switching.
       - name: Set up kache
-        if: steps.scope.outputs.run_code == 'true' && env.REMOTE_CACHE_ENABLED == 'true'
+        if: needs.scope.outputs.run_code == 'true' && env.REMOTE_CACHE_ENABLED == 'true'
         uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # v1
         with:
           version: "v2.3.0"
@@ -283,7 +303,7 @@ jobs:
       # Restore on every run, but only write the cache from a main push. See the
       # note above the save step for why the write side is gated.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: steps.scope.outputs.run_code == 'true'
+        if: needs.scope.outputs.run_code == 'true'
         with:
           path: |
             ~/.cargo/bin/
@@ -301,19 +321,29 @@ jobs:
       # into a job of their own: a separate job would add a checkout, a mise
       # install and queue time, which costs more than the duplicate work saved.
       - name: Format check
-        if: steps.scope.outputs.run_code == 'true' && matrix.os == 'macos-latest'
+        if: needs.scope.outputs.run_code == 'true' && matrix.os == 'macos-latest'
         run: mise run fmt
 
       - name: Anti-pattern lint
-        if: steps.scope.outputs.run_code == 'true' && matrix.os == 'macos-latest'
+        if: needs.scope.outputs.run_code == 'true' && matrix.os == 'macos-latest'
         run: mise run lint:patterns
 
+      # `clippy` and `test` each compile the whole workspace (check metadata
+      # vs. codegen), so running the full `--all-targets` clippy on both
+      # platforms paid for it twice on the slower one. Test, bench and example
+      # targets are platform-independent source, so macOS lints them all;
+      # Windows lints the library and binary targets only, which still covers
+      # every `cfg(windows)` production path.
       - name: Clippy
-        if: steps.scope.outputs.run_code == 'true'
+        if: needs.scope.outputs.run_code == 'true' && matrix.os == 'macos-latest'
         run: mise run clippy
 
+      - name: Clippy (library and binary targets)
+        if: needs.scope.outputs.run_code == 'true' && matrix.os != 'macos-latest'
+        run: mise exec -- cargo clippy --workspace -- -D warnings
+
       - name: Test
-        if: steps.scope.outputs.run_code == 'true'
+        if: needs.scope.outputs.run_code == 'true'
         run: mise run test
 
       # Runs after a failure too: when a build breaks, whether the compiler ran
@@ -325,7 +355,7 @@ jobs:
       # `[no-cache]` or the download fails, and the build then runs uncached —
       # which must not turn into a red job here.
       - name: kache statistics
-        if: ${{ !cancelled() && steps.scope.outputs.run_code == 'true' && env.RUSTC_WRAPPER != '' }}
+        if: ${{ !cancelled() && needs.scope.outputs.run_code == 'true' && env.RUSTC_WRAPPER != '' }}
         shell: bash
         run: kache stats --last-build
 
@@ -341,7 +371,7 @@ jobs:
       # cache whose restore was skipped — stated here rather than left to the
       # reader to derive, so extending the guard to pushes cannot break it.
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.scope.outputs.run_code == 'true' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && needs.scope.outputs.run_code == 'true' }}
         with:
           path: |
             ~/.cargo/bin/
@@ -366,7 +396,11 @@ jobs:
   # Homebrew installs the current release and cannot pin one, so the versions
   # that were actually used are printed: a red run after an FFmpeg bump reads
   # differently from a red run after a code change.
+  #
+  # Skipped as a whole job when `scope` finds a docs-only push, like `check`.
   ffmpeg:
+    needs: scope
+    if: needs.scope.outputs.run_code == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -405,6 +439,16 @@ jobs:
             ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}-
             ${{ runner.os }}-cargo-
 
+      # Bottles only; the formula tree is not cached. `brew install` still
+      # resolves and pours, but skips the downloads that dominate it. Written
+      # from a main push only, like the `~/.cargo` generation.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/Library/Caches/Homebrew/downloads
+          key: ${{ runner.os }}-brew-ffmpeg-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-brew-ffmpeg-
+
       - name: Install FFmpeg
         shell: bash
         run: |
@@ -425,6 +469,79 @@ jobs:
 
       - name: Test (ravel-app, ffmpeg)
         run: mise exec -- cargo test -p ravel-app --features ffmpeg
+
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        with:
+          path: ~/Library/Caches/Homebrew/downloads
+          key: ${{ runner.os }}-brew-ffmpeg-${{ github.run_id }}
+
+      - name: kache statistics
+        if: ${{ !cancelled() && env.RUSTC_WRAPPER != '' }}
+        shell: bash
+        run: kache stats --last-build
+
+  # Linux is where the headless `ravel-cli` is meant to run, and nothing else
+  # builds for it. `cargo check --workspace` type-checks everything including
+  # `ravel-app` (GPUI), which is why the system libraries below are needed;
+  # the tests cover `ravel-cli`, which links no ALSA (`tests/cli_binary.rs`).
+  # GPU tests skip on a runner without an adapter (docs/dev/testing.md).
+  #
+  # The package list is the one `docs/dev/testing.md` uses for its Linux
+  # container check — inferred, not yet proven on a hosted runner; the first
+  # run settles it.
+  linux:
+    needs: scope
+    if: needs.scope.outputs.run_code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+
+      # Gated exactly like the check job: a fork's pull request has no secrets
+      # and has to build without the remote cache rather than fail. The inputs
+      # match the check job's; see the note there.
+      - name: Set up kache
+        if: env.REMOTE_CACHE_ENABLED == 'true'
+        uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # v1
+        with:
+          version: "v2.3.0"
+          s3-bucket: ravel-ci-cache
+          s3-endpoint: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          s3-region: auto
+          s3-prefix: kache
+          s3-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          s3-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          cache-dir: ${{ runner.temp }}/kache
+          cache-executables: "true"
+          pr-comment: "false"
+
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}-
+            ${{ runner.os }}-cargo-
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pkg-config libfontconfig1-dev libasound2-dev \
+            libx11-dev libxkbcommon-dev libwayland-dev libxcb1-dev libssl-dev cmake clang
+
+      - name: Check (workspace)
+        run: mise exec -- cargo check --workspace
+
+      - name: Test (ravel-cli)
+        # The hosted runner has no GPU (no Vulkan adapter), so the render
+        # integration tests cannot run here; lib and bin tests can.
+        run: mise exec -- cargo test -p ravel-cli --lib --bins
 
       - name: kache statistics
         if: ${{ !cancelled() && env.RUSTC_WRAPPER != '' }}

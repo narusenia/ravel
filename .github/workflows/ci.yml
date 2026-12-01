@@ -133,7 +133,7 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # `paths-ignore` cannot skip this run (see the note at the top of the
       # file), but the push that started it may still be docs-only — a review
@@ -230,7 +230,7 @@ jobs:
           echo "run_code=$code" >> "$GITHUB_OUTPUT"
           echo "Code checks: $code ($reason)"
 
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
         if: steps.scope.outputs.run_code == 'true'
 
       # kache replaced sccache (CICACHE-3): it also caches what links — proc
@@ -257,7 +257,7 @@ jobs:
       # (and on Windows in kache itself) and is the point of switching.
       - name: Set up kache
         if: steps.scope.outputs.run_code == 'true' && env.REMOTE_CACHE_ENABLED == 'true'
-        uses: kunobi-ninja/kache-action@v1
+        uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # v1
         with:
           version: "v2.3.0"
           s3-bucket: ravel-ci-cache
@@ -282,7 +282,7 @@ jobs:
       #
       # Restore on every run, but only write the cache from a main push. See the
       # note above the save step for why the write side is gated.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.scope.outputs.run_code == 'true'
         with:
           path: |
@@ -340,7 +340,7 @@ jobs:
       # The scope guard can only fire on a pull request, so this never saves a
       # cache whose restore was skipped — stated here rather than left to the
       # reader to derive, so extending the guard to pushes cannot break it.
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: ${{ !cancelled() && github.event_name == 'push' && steps.scope.outputs.run_code == 'true' }}
         with:
           path: |
@@ -369,16 +369,16 @@ jobs:
   ffmpeg:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
 
       # Gated exactly like the check job: a fork's pull request has no secrets
       # and has to build without the remote cache rather than fail. The inputs
       # match the check job's; see the note there.
       - name: Set up kache
         if: env.REMOTE_CACHE_ENABLED == 'true'
-        uses: kunobi-ninja/kache-action@v1
+        uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # v1
         with:
           version: "v2.3.0"
           s3-bucket: ravel-ci-cache
@@ -393,7 +393,7 @@ jobs:
 
       # Same `~/.cargo` generation as the check job, read-only; the path list
       # must match theirs for the cache version to line up.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/bin/
@@ -416,8 +416,15 @@ jobs:
       - name: Clippy (ffmpeg)
         run: mise exec -- cargo clippy -p ravel-media -p ravel-audio -p ravel-nodes -p ravel-cli --features ffmpeg --all-targets -- -D warnings
 
+      # ravel-app holds the cfg(feature = "ffmpeg") thumbnail and export code.
+      - name: Clippy (ravel-app, ffmpeg)
+        run: mise exec -- cargo clippy -p ravel-app --features ffmpeg --all-targets -- -D warnings
+
       - name: Test (ffmpeg)
         run: mise exec -- cargo test -p ravel-media -p ravel-audio -p ravel-nodes -p ravel-cli --features ffmpeg
+
+      - name: Test (ravel-app, ffmpeg)
+        run: mise exec -- cargo test -p ravel-app --features ffmpeg
 
       - name: kache statistics
         if: ${{ !cancelled() && env.RUSTC_WRAPPER != '' }}
@@ -433,16 +440,16 @@ jobs:
     if: github.event_name == 'push'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
 
       # Gated exactly like the check job. A fork pushing to its own `main` runs
       # this job with no secrets, so it has to build without the remote cache
       # too. The inputs match the check job's; see the note there.
       - name: Set up kache
         if: env.REMOTE_CACHE_ENABLED == 'true'
-        uses: kunobi-ninja/kache-action@v1
+        uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # v1
         with:
           version: "v2.3.0"
           s3-bucket: ravel-ci-cache
@@ -472,7 +479,7 @@ jobs:
       # keys include the compiler flags, so it shares nothing with the debug
       # builds in the check job, but it does reuse its own output from the
       # previous merge for every crate that did not change.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/bin/

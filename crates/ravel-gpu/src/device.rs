@@ -297,7 +297,7 @@ impl GpuContext {
             .map_err(|_| GpuError::NoAdapter)?;
 
         let info = AdapterInfo::from_wgpu(&adapter.get_info());
-        log::info!(
+        tracing::info!(
             "selected GPU adapter: {} ({:?}, backend {:?})",
             info.name,
             info.device_type,

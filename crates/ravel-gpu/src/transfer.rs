@@ -574,7 +574,7 @@ impl Drop for PendingReadback {
         // outstanding, so the buffer goes away with the lease rather than back
         // into the pool (see the type's documentation).
         if self.lease.take().is_some() {
-            log::debug!("readback abandoned before completion; staging buffer discarded");
+            tracing::debug!("readback abandoned before completion; staging buffer discarded");
         }
     }
 }

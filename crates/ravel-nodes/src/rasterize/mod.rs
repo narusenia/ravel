@@ -1261,7 +1261,9 @@ fn flatten_geometry<'a>(
 
     if depth >= MAX_INSTANCE_DEPTH {
         if !geo.sources().is_empty() {
-            log::warn!("rasterize: instance nesting deeper than {MAX_INSTANCE_DEPTH}, skipping");
+            tracing::warn!(
+                "rasterize: instance nesting deeper than {MAX_INSTANCE_DEPTH}, skipping"
+            );
         }
         return;
     }
@@ -1700,7 +1702,7 @@ fn raster_instances(
     images: &ImageMap<'_>,
 ) {
     if depth >= MAX_INSTANCE_DEPTH {
-        log::warn!("rasterize: instance nesting deeper than {MAX_INSTANCE_DEPTH}, skipping");
+        tracing::warn!("rasterize: instance nesting deeper than {MAX_INSTANCE_DEPTH}, skipping");
         return;
     }
     let sources = geo.sources();

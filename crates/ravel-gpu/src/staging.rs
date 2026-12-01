@@ -111,14 +111,14 @@ impl StagingPool {
             if let Some(id) = reused {
                 self.lru.remove(id);
                 if let Some(lease) = self.idle.remove(&id) {
-                    log::trace!("staging pool: reused {size} bytes");
+                    tracing::trace!("staging pool: reused {size} bytes");
                     return lease;
                 }
             }
         }
 
         counters.record_staging_buffer_created();
-        log::debug!("staging pool: allocated {size} bytes");
+        tracing::debug!("staging pool: allocated {size} bytes");
         StagingLease {
             buffer: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("ravel readback staging"),
@@ -146,7 +146,7 @@ impl StagingPool {
                         self.by_size.remove(&lease.size);
                     }
                 }
-                log::debug!(
+                tracing::debug!(
                     "staging pool: evicted {} bytes (idle now {})",
                     lease.size,
                     self.lru.used()

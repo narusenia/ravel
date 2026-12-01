@@ -477,7 +477,7 @@ impl TexturePool {
                 share.publish(self.lru.used());
             }
             if let Some(tex) = self.idle.remove(&id) {
-                log::trace!(
+                tracing::trace!(
                     "texture pool: reused {}x{} {:?}",
                     key.width,
                     key.height,
@@ -489,7 +489,7 @@ impl TexturePool {
 
         let texture = self.ctx.device().create_texture(&descriptor(key));
         self.total_created += 1;
-        log::trace!(
+        tracing::trace!(
             "texture pool: allocated {}x{} {:?} (total created {})",
             key.width,
             key.height,
@@ -533,7 +533,7 @@ impl TexturePool {
                     ids.retain(|&x| x != id);
                 }
                 evicted_texture_ids.push(tex.id);
-                log::debug!(
+                tracing::debug!(
                     "texture pool: evicted {}x{} {:?} (idle now {} bytes)",
                     tex.key.width,
                     tex.key.height,

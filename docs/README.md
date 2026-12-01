@@ -13,7 +13,7 @@ After Effects 型の `Composition` / `Layer`。
 | **何かを追加する手順**（ノード / パネル / コマンド / ロケール） | [dev/](dev/) |
 | **何を変えたらどの文書を直すのか** | [dev/doc-checklist.md](dev/doc-checklist.md) |
 | **守るべき規約**（Rust / GPUI / 文書） | [`../.agents/rules/`](../.agents/rules/) |
-| **型と関数の地図** | [agent-api-reference.md](agent-api-reference.md) |
+| **クレート / モジュールの入口索引** | [agent-api-reference.md](agent-api-reference.md) |
 | **GPUI のパターン集** | [gpui-ui-guide.md](gpui-ui-guide.md) |
 | **どう振る舞うべきか**（設計意図） | [specifications/](specifications/) |
 | **今どこまで動くか** | [ui-impl-status.md](ui-impl-status.md) |

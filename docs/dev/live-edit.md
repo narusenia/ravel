@@ -6,7 +6,7 @@
 計画は [`../implementation/M8-platform/ai-assistant-mcp.md`](../implementation/M8-platform/ai-assistant-mcp.md)
 の `AI-4`。実装は `crates/ravel-app/src/live_edit/`（`protocol.rs` が I/O を持たない
 プロトコル、`unix.rs` / `windows.rs` が通信路）。**このページは「どう使うか」だけ**で、
-型と関数は [`../agent-api-reference.md`](../agent-api-reference.md)。
+入口は [`../agent-api-reference.md`](../agent-api-reference.md)。
 
 ## 有効にする
 

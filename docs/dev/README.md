@@ -50,4 +50,4 @@
 どの文書が対象かは [doc-checklist.md](doc-checklist.md) の対応表で引く。
 
 コード引用に行番号を書かないのは、この文書群の寿命を長くするため。行番号が
-必要な精度の情報は `agent-api-reference.md` 側の役割。
+必要な精度の情報はソースと rustdoc の役割（`agent-api-reference.md` は入口索引）。

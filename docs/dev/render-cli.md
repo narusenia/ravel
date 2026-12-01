@@ -6,7 +6,7 @@ GUI を起動せずに `.ravprj` をレンダリングする経路。要件は
 [`../requirements/REQ-RENDER.md`](../requirements/REQ-RENDER.md) の
 REQ-RENDER-005、設計の根拠は
 [`render-export.md`](../implementation/M3-responsiveness/render-export.md)。
-型と関数の地図は [`../agent-api-reference.md`](../agent-api-reference.md) の
+クレート・モジュールの入口索引は [`../agent-api-reference.md`](../agent-api-reference.md) の
 `ravel-cli` 節。**このページは「どう使うか」だけを書く。**
 
 ## 出荷物は 2 本ある

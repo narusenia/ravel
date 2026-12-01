@@ -139,6 +139,6 @@ noise
 ## 関連
 
 - [`../specifications/expression-language.md`](../specifications/expression-language.md) — 規範
-- [`../agent-api-reference.md`](../agent-api-reference.md) — 型と関数の地図
+- [`../agent-api-reference.md`](../agent-api-reference.md) — クレート・モジュールの入口索引
 - [`add-node.md`](add-node.md) — `field.expression` のようなノードを足すとき
 - [`add-locale.md`](add-locale.md) — UI 文字列を足すとき

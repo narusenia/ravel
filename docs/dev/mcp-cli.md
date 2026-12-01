@@ -5,7 +5,7 @@
 `ravel-cli mcp` は、プロジェクトの読み取りと書き出しを Model Context Protocol
 （MCP）のツールとして stdio で差し出す。計画は
 [`../implementation/M8-platform/ai-assistant-mcp.md`](../implementation/M8-platform/ai-assistant-mcp.md)
-の `AI-1`。**このページは「どう使うか」だけを書く。** 型と関数は
+の `AI-1`。**このページは「どう使うか」だけを書く。** 入口は
 [`../agent-api-reference.md`](../agent-api-reference.md) の `ravel-cli` 節。
 
 ## 起動と登録

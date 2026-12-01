@@ -76,7 +76,7 @@ Important references:
 - `docs/dev/` (how-to pages with checklists: add a node, add a panel, add a
   widget, add a command, add locale strings, change persistence, testing,
   workflow)
-- `docs/agent-api-reference.md` (compact public-API map for coding agents)
+- `docs/agent-api-reference.md` (per-crate entry index for coding agents; no signatures, the source is authoritative)
 - `docs/specifications/architecture.md`
 - `docs/specifications/data-model.md`
 - `docs/specifications/ui-spec.md` (UI spec index; per-view specs live in

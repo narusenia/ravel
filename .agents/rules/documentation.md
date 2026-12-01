@@ -32,7 +32,8 @@ paths:
   same change. Those pages carry the checklists contributors follow, so a
   stale one silently costs the next person a failed `mise run check`.
 - Separate the roles: `.agents/rules/` states what must hold, `docs/dev/`
-  states how to do it, `docs/agent-api-reference.md` maps types and functions,
+  states how to do it, `docs/agent-api-reference.md` is the per-crate entry index (modules and the
+  types to start from; no signatures, the source and rustdoc are authoritative),
   `docs/specifications/` states intended behaviour, and
   `docs/ui-impl-status.md` states what actually works today. Do not duplicate
   the same content across two of them.

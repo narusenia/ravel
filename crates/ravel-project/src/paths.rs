@@ -158,7 +158,6 @@ pub fn current_user_sid() -> std::io::Result<String> {
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn an_isolated_socket_prefers_the_flag_over_the_environment_and_ignores_empty() {
         use std::ffi::OsString;
@@ -176,6 +175,7 @@ mod tests {
         assert_eq!(isolated_live_edit_socket(None, None), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_live_edit_endpoint_is_a_socket_under_the_app_dir() {
         if let Some(path) = live_edit_endpoint() {

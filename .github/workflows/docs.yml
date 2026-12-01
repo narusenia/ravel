@@ -1,0 +1,39 @@
+name: Docs
+
+# `ci.yml` skips documentation-only changes entirely, so nothing there can
+# read them. This workflow is the converse: it runs only when documentation
+# (or the checker itself) changed, and is a few seconds of shell with no
+# Rust build. Broken relative links, index gaps and issue-count drift
+# otherwise reach `main` from any clone without the lefthook pre-commit hook.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "issues/**"
+      - "**.md"
+      - "scripts/docs.sh"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "issues/**"
+      - "**.md"
+      - "scripts/docs.sh"
+      - ".github/workflows/docs.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # The same command as `mise run docs:check`, without installing mise and
+      # a Rust toolchain for a script that needs only bash and python3.
+      - name: Documentation consistency
+        run: bash scripts/docs.sh check

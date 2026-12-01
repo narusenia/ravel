@@ -1,21 +1,25 @@
 # Ravel
 
-A next-generation video editor combining timeline-based editing with procedural node graph workflows.
+A desktop application for video editing and procedural motion graphics, built around an immutable node graph.
 
 ## Vision
 
-Ravel brings the power of procedural content creation (inspired by Houdini and Cavalry) to the world of video editing. It features a node-graph-first architecture where everything — effects, compositing, transitions, and even timelines — is represented as a directed acyclic graph (DAG). A familiar timeline interface sits on top as a constrained view, giving users the best of both worlds.
+Ravel brings procedural content creation (inspired by Houdini and Cavalry) to video editing. Everything — effects, compositing, shapes, text — is evaluated as a directed acyclic graph (DAG) of nodes. The timeline is an After Effects-style `Composition` of ordered `Layer`s, so the familiar interface and the node graph work on the same data.
 
-### Key Features
+### Layer-network model
 
-- **Node Graph First** — All processing is expressed as a DAG. The timeline is syntactic sugar over sequence nodes.
-- **Procedural Motion Graphics** — Shape generators, repeaters, particle systems, fields/forces, and expression-driven parameters.
-- **Procedural Typography** — Per-character animation, text-on-path, text-to-geometry conversion, 3D text extrusion. Built for lyric videos and motion design.
-- **Audio Reactive** — FFT spectrum analysis, beat detection, BPM sync, and beat markers on the timeline. Connect audio analysis to any parameter.
-- **OpenFX Compatible** — Run industry-standard plugins (Sapphire, BorisFX, etc.) via a C/C++ shim layer with process isolation.
-- **OpenColorIO** — Industry-standard color management with GPU-accelerated LUT application.
-- **WGSL Custom Shaders** — Write custom GPU effects with live preview.
-- **Lua Scripting** — Expression language for parameter control and automation.
+Each layer is a shell (time placement, transform, opacity, blend mode) that owns **one node network**. The shell's compositing chain is compiled into synthetic DAG nodes, and layer networks are evaluated recursively through a network boundary node. Requirements: [REQ-LAYER](docs/requirements/REQ-LAYER.md).
+
+### Capabilities
+
+- **Procedural motion graphics** — shape generators, repeaters, scattering, fields, geometry attributes.
+- **Procedural typography** — text as geometry for per-character work.
+- **Audio** — mixing, waveform display, offline mixdown for renders.
+- **WGSL custom shaders** — GPU effects written in WGSL.
+- **Color management** — a built-in pipeline (see [REQ-RENDER](docs/requirements/REQ-RENDER.md)).
+- **Headless use** — render, enumerate nodes, and drive the app from scripts or an MCP client.
+
+What works today, per panel, is tracked in [docs/ui-impl-status.md](docs/ui-impl-status.md); planned work lives in the roadmap, not here.
 
 ## Tech Stack
 
@@ -23,38 +27,32 @@ Ravel brings the power of procedural content creation (inspired by Houdini and C
 |-----------|------------|
 | Language | Rust |
 | UI Framework | GPUI-CE (community edition of Zed's GPUI) |
-| GPU Compute | wgpu (unified with UI backend) |
-| Media I/O | FFmpeg (LGPL, dynamic link) + native HW decoders |
-| Color | OpenColorIO |
-| Audio | CPAL + dasp + rubato |
-| Scripting | Lua (mlua) |
+| GPU Compute | wgpu (shared with the UI backend) |
+| Media I/O | FFmpeg (dynamic link) |
+| Audio | CPAL + rubato |
+
+## Binaries
+
+Releases ship two binaries:
+
+- `ravel` — the GUI application.
+- `ravel-cli` — headless rendering (`ravel-cli render`), enumerations (`ravel-cli list comps | params | codecs`), `ravel-cli interactive`, and a stdio MCP server (`ravel-cli mcp`).
 
 ## Architecture
 
-```
-UI Layer (GPUI-CE)  →  Application Layer  →  Core Engine (DAG Eval)
-                                              ↓
-                                        Media Layer (FFmpeg, CPAL, OCIO)
-                                              ↓
-                                        GPU Layer (wgpu)
-                                              ↓
-                                        Platform Layer (Metal / D3D11 / Vulkan)
-```
-
-See [docs/specifications/architecture.md](docs/specifications/architecture.md) for the full architecture specification.
+The workspace is split into crates (`ravel-core`, `ravel-nodes`, `ravel-gpu`, `ravel-media`, `ravel-audio`, `ravel-project`, `ravel-ui`, `ravel-dock`, `ravel-widgets`, `ravel-app`, `ravel-cli`, ...). See [docs/specifications/architecture.md](docs/specifications/architecture.md) for the architecture and [AGENTS.md](AGENTS.md) for the crate map.
 
 ## Project File
 
-Ravel uses `.ravprj` files — zip containers with human-readable internals (RON for graphs, JSON for metadata, TOML for settings). Git-friendly by design.
+Ravel uses `.ravprj` files — zip containers with human-readable internals (RON for graphs, JSON for metadata, TOML for settings). See [docs/specifications/data-model.md](docs/specifications/data-model.md).
 
 ## Platform Support
 
-| Platform | Status | GPU Backend |
-|----------|--------|-------------|
-| macOS | Primary | Metal |
-| Windows | Co-primary | Direct3D 11 / wgpu |
-| Linux | Planned | Vulkan / wgpu |
-| Web | Experimental | WebGPU |
+| Platform | Status |
+|----------|--------|
+| macOS | Primary (Metal) |
+| Windows | Builds in CI; not verified on real hardware |
+| Linux | Builds in CI; not verified on real hardware |
 
 ## License
 
@@ -62,8 +60,11 @@ Open Core — the core engine, built-in nodes, and plugin APIs are open source (
 
 ## Documentation
 
+[docs/README.md](docs/README.md) is the index of which document plays which role.
+
 - [Requirements](docs/requirements/overview.md)
 - [Architecture](docs/specifications/architecture.md)
 - [Data Model](docs/specifications/data-model.md)
 - [UI Specification](docs/specifications/ui-spec.md)
-- [Implementation Plan](docs/implementation/roadmap.md)
+- [Roadmap](docs/implementation/roadmap.md)
+- [Contributor how-tos](docs/dev/)

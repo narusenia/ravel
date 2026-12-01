@@ -1,68 +1,70 @@
 # Ravel
 
-タイムライン編集とプロシージャルノードグラフを統合した次世代動画編集ソフトウェア。
+不変のノードグラフを軸にした、動画編集とプロシージャルなモーショングラフィックスのデスクトップアプリケーション。
 
 ## ビジョン
 
-Ravelは、Houdini/Cavalryに着想を得たプロシージャルコンテンツ生成の力を動画編集の世界に持ち込む。ノードグラフファーストのアーキテクチャで、エフェクト・合成・トランジション・タイムラインの全てがDAG（有向非巡回グラフ）として表現される。従来のタイムラインインターフェースはDAGの上に構築された制約付きビューとして機能し、初心者からプロまで段階的に使える設計。
+Ravel は、Houdini / Cavalry に着想を得たプロシージャルなコンテンツ生成を動画編集に持ち込む。エフェクト・合成・シェイプ・テキストはすべてノードの DAG（有向非巡回グラフ）として評価される。タイムラインは After Effects 型の `Composition`（順序付きの `Layer` の並び）で、見慣れた操作とノードグラフが同じデータを扱う。
 
-### 主な特徴
+### レイヤーネットワークモデル
 
-- **ノードグラフファースト** — 全処理がDAGで表現。タイムラインはシーケンスノードの糖衣表現。
-- **プロシージャルモーショングラフィックス** — シェイプ生成、リピーター、パーティクル、フィールド/フォース、数式ドリブンパラメータ。
-- **プロシージャルタイポグラフィ** — 文字単位アニメーション、パス沿いテキスト、テキスト→ジオメトリ変換、3Dテキスト押し出し。リリックビデオ/MV制作に最適化。
-- **オーディオリアクティブ** — FFTスペクトル解析、ビート検出、BPM同期、タイムライン上のビートマーカー。解析結果を任意パラメータに接続可能。
-- **OpenFX互換** — 業界標準プラグイン（Sapphire、BorisFX等）をC/C++ Shimレイヤー経由で実行。プロセス分離で安全性確保。
-- **OpenColorIO** — 業界標準カラーマネジメント。GPU LUTによるリアルタイム適用。
-- **WGSLカスタムシェーダ** — GPUエフェクトをWGSLで記述。ライブプレビュー対応。
-- **Luaスクリプティング** — パラメータ制御と操作自動化のためのスクリプト環境。
+各レイヤーは「殻」（時間配置・トランスフォーム・不透明度・ブレンドモード）と、殻が持つ**1 つのノードネットワーク**でできている。殻の合成チェーンは合成用の DAG ノードへコンパイルされ、レイヤーのネットワークはネットワーク境界ノードを通じて再帰的に評価される。要件は [REQ-LAYER](docs/requirements/REQ-LAYER.md)。
+
+### 機能
+
+- **プロシージャルモーショングラフィックス** — シェイプ生成、リピーター、スキャッター、フィールド、ジオメトリ属性。
+- **プロシージャルタイポグラフィ** — テキストをジオメトリとして扱い、文字単位の加工に使う。
+- **オーディオ** — ミキシング、波形表示、書き出し用のオフラインミックスダウン。
+- **WGSL カスタムシェーダ** — GPU エフェクトを WGSL で記述。
+- **カラーマネジメント** — 内蔵のパイプライン（[REQ-RENDER](docs/requirements/REQ-RENDER.md)）。
+- **ヘッドレス利用** — レンダー、ノードの列挙、アプリの操作をスクリプトや MCP クライアントから行える。
+
+パネルごとの現在の動作は [docs/ui-impl-status.md](docs/ui-impl-status.md)。予定中の作業はロードマップにあり、この README には書かない。
 
 ## 技術スタック
 
 | コンポーネント | 技術 |
 |-------------|------|
 | 言語 | Rust |
-| UIフレームワーク | GPUI (Zed由来) |
-| GPU計算 | wgpu + プラットフォームネイティブフォールスルー |
-| メディアI/O | FFmpeg (LGPL, ダイナミックリンク) + ネイティブHWデコーダ |
-| カラー | OpenColorIO |
-| オーディオ | CPAL + dasp + rubato |
-| スクリプティング | Lua (mlua) |
+| UI フレームワーク | GPUI-CE（Zed の GPUI のコミュニティ版） |
+| GPU 計算 | wgpu（UI バックエンドと共有） |
+| メディア I/O | FFmpeg（ダイナミックリンク） |
+| オーディオ | CPAL + rubato |
+
+## バイナリ
+
+リリースは 2 つのバイナリを配布する。
+
+- `ravel` — GUI アプリケーション。
+- `ravel-cli` — ヘッドレスレンダー（`ravel-cli render`）、列挙（`ravel-cli list comps | params | codecs`）、`ravel-cli interactive`、stdio の MCP サーバ（`ravel-cli mcp`）。
 
 ## アーキテクチャ
 
-```
-UI層 (GPUI)  →  アプリケーション層  →  コアエンジン (DAG評価)
-                                            ↓
-                                      メディア層 (FFmpeg, CPAL, OCIO)
-                                            ↓
-                                      GPU層 (wgpu)
-                                            ↓
-                                      プラットフォーム層 (Metal / D3D11 / Vulkan)
-```
-
-詳細は [docs/specifications/architecture.md](docs/specifications/architecture.md) を参照。
+ワークスペースは複数のクレート（`ravel-core`、`ravel-nodes`、`ravel-gpu`、`ravel-media`、`ravel-audio`、`ravel-project`、`ravel-ui`、`ravel-dock`、`ravel-widgets`、`ravel-app`、`ravel-cli` ほか）に分かれる。設計は [docs/specifications/architecture.md](docs/specifications/architecture.md)、クレートの一覧は [AGENTS.md](AGENTS.md) を参照。
 
 ## プロジェクトファイル
 
-`.ravprj`形式 — zipコンテナの中にRON（グラフ定義）、JSON（メタデータ）、TOML（設定）を格納。テキストベースでgit管理に対応。
+`.ravprj` 形式 — zip コンテナの中に RON（グラフ定義）、JSON（メタデータ）、TOML（設定）を格納する。テキストベースで git 管理に向く。詳細は [docs/specifications/data-model.md](docs/specifications/data-model.md)。
 
 ## プラットフォーム対応
 
-| プラットフォーム | ステータス | GPUバックエンド |
-|---------------|----------|---------------|
-| macOS | 主要開発対象 | Metal |
-| Windows | 同時対応（設計段階から考慮） | Direct3D 11 |
-| Linux | 将来対応 | Vulkan |
+| プラットフォーム | 状況 |
+|---------------|------|
+| macOS | 主要開発対象（Metal） |
+| Windows | CI でビルド。実機は未検証 |
+| Linux | CI でビルド。実機は未検証 |
 
 ## ライセンス
 
-オープンコア — コアエンジン・ビルトインノード・プラグインAPIはOSS（Apache 2.0 / MIT）。プレミアム機能・テンプレート・エンタープライズサポートは商用提供。
+オープンコア — コアエンジン・ビルトインノード・プラグイン API は OSS（Apache 2.0 / MIT）。プレミアム機能・テンプレート・エンタープライズサポートは商用提供。
 
 ## ドキュメント
+
+[docs/README.md](docs/README.md) が、どの文書がどの役割を持つかの索引。
 
 - [要件定義](docs/requirements/overview.md)
 - [アーキテクチャ仕様](docs/specifications/architecture.md)
 - [データモデル仕様](docs/specifications/data-model.md)
-- [UI仕様](docs/specifications/ui-spec.md)
-- [実装計画](docs/implementation/roadmap.md)
+- [UI 仕様](docs/specifications/ui-spec.md)
+- [ロードマップ](docs/implementation/roadmap.md)
+- [開発者向け手順書](docs/dev/)

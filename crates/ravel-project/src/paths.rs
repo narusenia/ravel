@@ -73,7 +73,30 @@ pub fn global_keybindings_path() -> Option<PathBuf> {
 /// Unix: `<runtime dir>/ravel/live-edit.sock`, the runtime directory falling
 /// back to the cache directory. Windows: the named pipe
 /// `\\.\pipe\ravel-live-edit-<user SID>`. `None` when neither can be resolved.
+///
+/// An isolated socket (see [`isolated_live_edit_socket`]) named through
+/// [`LIVE_EDIT_SOCKET_ENV`] replaces the default, so a CLI started with the same
+/// variable as the app finds the same socket.
 pub fn live_edit_endpoint() -> Option<PathBuf> {
+    isolated_live_edit_socket(None, std::env::var_os(LIVE_EDIT_SOCKET_ENV))
+        .or_else(default_live_edit_endpoint)
+}
+
+/// Environment variable naming an isolated live-edit socket.
+pub const LIVE_EDIT_SOCKET_ENV: &str = "RAVEL_LIVE_EDIT_SOCKET";
+
+/// The socket an explicit request names: the command-line `flag` first, then
+/// the environment value; an empty value counts as unset. Pure, so the order is
+/// pinned by a test instead of by launching the app.
+pub fn isolated_live_edit_socket(
+    flag: Option<PathBuf>,
+    env: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    flag.filter(|p| !p.as_os_str().is_empty())
+        .or_else(|| env.filter(|v| !v.is_empty()).map(PathBuf::from))
+}
+
+fn default_live_edit_endpoint() -> Option<PathBuf> {
     #[cfg(unix)]
     {
         let base = dirs::runtime_dir().or_else(dirs::cache_dir)?;
@@ -136,6 +159,23 @@ mod tests {
     use super::*;
 
     #[cfg(unix)]
+    #[test]
+    fn an_isolated_socket_prefers_the_flag_over_the_environment_and_ignores_empty() {
+        use std::ffi::OsString;
+        let flag = || Some(PathBuf::from("/tmp/a.sock"));
+        let env = || Some(OsString::from("/tmp/b.sock"));
+        assert_eq!(isolated_live_edit_socket(flag(), env()), flag());
+        assert_eq!(
+            isolated_live_edit_socket(None, env()),
+            Some(PathBuf::from("/tmp/b.sock"))
+        );
+        assert_eq!(
+            isolated_live_edit_socket(Some(PathBuf::new()), Some(OsString::new())),
+            None
+        );
+        assert_eq!(isolated_live_edit_socket(None, None), None);
+    }
+
     #[test]
     fn the_live_edit_endpoint_is_a_socket_under_the_app_dir() {
         if let Some(path) = live_edit_endpoint() {

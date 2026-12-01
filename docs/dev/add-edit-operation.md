@@ -49,8 +49,9 @@ undo 1 段**が操作ごとに実装し直さずに手に入る（計画:
       拒否し、`edit_ops_skipping_refused` だけが `EditContext::allow_driven_overwrite` を
       立てて従来のスクラブ（定数に置き換える）を保つ。
       `ravel-app` から `Graph::add_edge` などを直接呼んで文書を組み替えない
-- [ ] [`../agent-api-reference.md`](../agent-api-reference.md) の `edit` 節に、
-      操作の JSON 例と注意（クランプ、置換、エラーになる条件）を足す
+- [ ] `EditOp` の variant の doc コメントに、操作の JSON 例と注意（クランプ、
+      置換、エラーになる条件）を書く（`crates/ravel-core/src/edit/ops.rs`。
+      `agent-api-reference.md` は索引でシグネチャを持たない）
 - [ ] `mise run check`
 
 ## 動きの操作（`set_keyframes` / `clear_animation` / `set_expression` / `set_layer`）の足場

@@ -3,7 +3,7 @@
 > 索引: [`README.md`](README.md)
 
 新しいノード型（`type_key`）を 1 つ足す手順。規約は
-[`.agents/rules/rust.md`](../../.agents/rules/rust.md)、型と関数の地図は
+[`.agents/rules/rust.md`](../../.agents/rules/rust.md)、クレート・モジュールの入口索引は
 [`../agent-api-reference.md`](../agent-api-reference.md)。
 
 ## チェックリスト
@@ -309,8 +309,7 @@ CPU 実装を先に置き、GPU はその**同一結果の高速経路**とし�
   （`NodeData` の実装と `match` の網羅が全域に波及する）
 - **カテゴリも既存集合から選ぶ。** `NodeCategory` を足すのは別の判断で、
   enum・カテゴリ色・カテゴリ既定アイコン・メニュー順・ロケールキーが連動する
-  （波及先の一覧は [`../agent-api-reference.md`](../agent-api-reference.md) の
-  `registry` 節）
+  （波及先は `NodeCategory` の参照箇所を `grep -rw NodeCategory crates` で洗う）
 - ノード 1 個で解けないものを 1 個に詰め込まない。組み合わせで解く
 - **画素の値はリニア光である。** プロセッサが受け取る `FrameBuffer` も
   `COLOR` パラメータも作業空間（リニア Rec.709）で、伝達関数はすでに外れて

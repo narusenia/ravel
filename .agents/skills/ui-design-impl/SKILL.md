@@ -15,7 +15,7 @@ Ravel の UI 実装ワークフロー。着手前に必ず読むもの:
 
 - `.agents/rules/gpui.md`（render 純粋性・focus 所有権・Command 経路）
 - `docs/gpui-ui-guide.md`（canvas 描画・テーマ・イベントの実践知）
-- `docs/agent-api-reference.md`（ravel-ui / ravel-app の API マップ）
+- `docs/agent-api-reference.md`（ravel-ui / ravel-app のモジュール入口索引）
 - ウィジェット選定は `gpui-component` スキル、GPUI 基礎 API は `gpui-ce` スキル
 
 ## 1. 層の切り分け

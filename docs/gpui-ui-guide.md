@@ -67,7 +67,7 @@ match instance.kind {
 gpui-component にはテーマと汎用部品（`TitleBar` / `TabBar` / `Button` /
 `Dialog` …）だけを頼る。挙動の仕様は
 [`specifications/ui/workspaces.md`](specifications/ui/workspaces.md)、
-型の地図は [`agent-api-reference.md`](agent-api-reference.md)。
+モジュールの入口は [`agent-api-reference.md`](agent-api-reference.md)。
 
 ### 一方向の輪
 

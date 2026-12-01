@@ -118,37 +118,29 @@ UI に出る変化（レイヤーが増える、値が動く、確認ダイア�
 OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-edit.md) と
 [`mcp-cli.md`](mcp-cli.md)。以下は macOS の手順。
 
-1. **global 設定を退避してから口を開ける。** 設定は全 Ravel 共通なので、必ず戻す前提で触る
-
-   ```bash
-   F="$HOME/Library/Application Support/ravel/settings.toml"
-   cp "$F" /tmp/settings.toml.bak            # 無ければ空ファイルを作って退避扱いにする
-   printf '\n[agent]\nlive_edit_enabled = true\n' >> "$F"
-   ```
-
-   既に `[agent]` 表があるなら、追記せずその表に `live_edit_enabled = true` を書く
-   （同じ表が 2 つあると読み込みに失敗する）
-
-2. **アプリと CLI を別々に組む。** `--workspace` で組むと CLI に音声フレームワークが
+1. **アプリと CLI を別々に組む。** `--workspace` で組むと CLI に音声フレームワークが
    リンクされる（[`rust.md`](../../.agents/rules/rust.md)）
 
    ```bash
    cargo build -p ravel-app && cargo build -p ravel-cli
    ```
 
-3. **起動して口ができるのを待つ。** macOS の口は `~/Library/Caches/ravel/live-edit.sock`
+2. **隔離ソケットを指定して起動し、口ができるのを待つ。** `--live-edit-socket <path>`
+   （環境変数 `RAVEL_LIVE_EDIT_SOCKET` でも可）を付けると、global 設定の
+   `live_edit_enabled` に関係なく、その path にだけ口が開く。global 設定は読むだけで書き換えない
 
    ```bash
-   ./target/debug/ravel > /tmp/ravel-app.log 2>&1 & P=$!
-   for i in $(seq 1 40); do [ -S ~/Library/Caches/ravel/live-edit.sock ] && break; sleep 1; done
+   S=/tmp/ravel-check.sock
+   ./target/debug/ravel --live-edit-socket $S > /tmp/ravel-app.log 2>&1 & P=$!
+   for i in $(seq 1 40); do [ -S $S ] && break; sleep 1; done
    ```
 
    **起動した PID（`$!`）を控えて、以後はそれだけを操作する。** 利用者が別の Ravel を
    開いていることがある。プロセス名はどれも `ravel` なので、`pgrep` やアプリ名で選ぶと
-   相手を取り違え、利用者のアプリを終了させてしまう。先に起動していた Ravel は口を
-   開けていない（設定は起動時にしか読まない）ので、つながる先は自分のアプリだけになる
+   相手を取り違え、利用者のアプリを終了させてしまう。自分の path にしか口を開けないので、
+   利用者の Ravel の口（既定のソケット）とは混ざらず、つながる先は自分のアプリだけになる
 
-4. **`ravel-cli mcp --attach` に JSON-RPC を流す。** 1 行 1 メッセージ。`initialize` →
+3. **`ravel-cli mcp --attach --socket $S` に JSON-RPC を流す。** 1 行 1 メッセージ。`initialize` →
    `notifications/initialized` → `tools/call` の順
 
    ```json
@@ -160,7 +152,7 @@ OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-
    ```
 
    ```bash
-   ./target/debug/ravel-cli mcp --attach --allow-dir /tmp/ravel-check < requests.jsonl
+   ./target/debug/ravel-cli mcp --attach --socket $S --allow-dir /tmp/ravel-check < requests.jsonl
    ```
 
    - `inspect_document` の `live: true` で、テンプレートが作ったノードの id と今の値を読む。
@@ -170,10 +162,10 @@ OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-
      `comp` を省くと root コンプ（新規プロジェクトでは空の `Comp 1`）になる
    - 削除を含む `live_edit` は、アプリの確認ダイアログで承認されるまで返らない。
      承認は Enter、拒否は Escape をアプリへ送る（`osascript -e 'tell application "System Events" to key code 36'`）
-   - ソケットへ直接 `nc -U` で `{"id":1,"ops":[…]}` / `{"id":2,"read":"document"}` を送っても
+   - ソケットへ直接 `nc -U $S` で `{"id":1,"ops":[…]}` / `{"id":2,"read":"document"}` を送っても
      よい（MCP を挟まない分、プロトコルの確認向き）
 
-5. **画面を撮る。** アプリを前面に出し、**見たい範囲だけ**撮る。全画面で撮ると
+4. **画面を撮る。** アプリを前面に出し、**見たい範囲だけ**撮る。全画面で撮ると
    ほかのアプリ（チャットやメール）の中身まで写る
 
    ```bash
@@ -190,13 +182,12 @@ OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-
    ほかにあると取り違える。メニューを PID で指すほうが確実:
    `osascript -e "tell application \"System Events\" to tell (first process whose unix id is $P) to click menu item \"Undo\" of menu \"Edit\" of menu bar 1"`
 
-6. **後片付け。** 終了 → 口が消えたこと → 設定を戻して一致を確かめる。終了は PID へ
-   送る（Cmd+Q のキー入力は最前面へ届くので、利用者のアプリを閉じうる）
+5. **後片付け。** 終了 → 口が消えたこと。設定を触っていないので戻す物はない。終了は
+   PID へ送る（Cmd+Q のキー入力は最前面へ届くので、利用者のアプリを閉じうる）
 
    ```bash
    kill $P
-   [ -S ~/Library/Caches/ravel/live-edit.sock ] && rm ~/Library/Caches/ravel/live-edit.sock   # kill では口のファイルが残る
-   cp /tmp/settings.toml.bak "$F" && cmp /tmp/settings.toml.bak "$F"
+   [ -S $S ] && rm $S   # 通常終了（ウィンドウを閉じる）では消える。kill では残るので消す
    ```
 
 確かめたこと（操作・期待・結果）とスクリーンショットの要点を PR 本文に書く。

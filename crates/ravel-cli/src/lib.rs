@@ -370,7 +370,7 @@ pub fn run(cli: Cli) -> u8 {
             }
         },
         Command::Interactive(arg) => run_interactive(&arg.project),
-        Command::Mcp(arg) => mcp::run(&arg.allow_dir, arg.attach),
+        Command::Mcp(arg) => mcp::run(&arg.allow_dir, arg.attach, arg.socket),
     }
 }
 

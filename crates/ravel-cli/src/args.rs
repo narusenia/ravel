@@ -58,6 +58,10 @@ pub struct McpArgs {
     /// its global setting `[agent] live_edit_enabled` is on).
     #[arg(long)]
     pub attach: bool,
+    /// With `--attach`: the isolated socket of an app launched with
+    /// `--live-edit-socket <PATH>` (or `RAVEL_LIVE_EDIT_SOCKET`).
+    #[arg(long, value_name = "PATH", requires = "attach", value_parser = tilde_path())]
+    pub socket: Option<PathBuf>,
 }
 
 #[derive(Debug, Subcommand)]

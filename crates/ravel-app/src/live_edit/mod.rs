@@ -4,7 +4,8 @@
 //! The local live-edit door: a Unix socket (macOS / Linux) or a named pipe
 //! (Windows) an agent on the same machine uses to edit the open document.
 //!
-//! **Closed by default.** It opens only when the *global* settings layer says
+//! **Closed by default.** It opens only when a launch names an isolated socket
+//! (`--live-edit-socket <path>` or `RAVEL_LIVE_EDIT_SOCKET`) or when the *global* settings layer says
 //! `[agent] live_edit_enabled = true`, read once at startup. The project layer
 //! is never consulted: a `.ravprj` comes from elsewhere and must not be able
 //! to open a door into the user's session.
@@ -76,10 +77,32 @@ pub struct LiveEdit {
     _drain: Task<()>,
 }
 
-/// Open the door if the global settings say so. `None` when closed or when it
-/// could not be opened (logged).
+/// The path after `--live-edit-socket` (or `--live-edit-socket=<path>`) in
+/// `args`, the program name excluded by the caller.
+pub fn socket_flag(args: impl IntoIterator<Item = String>) -> Option<PathBuf> {
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--live-edit-socket" {
+            return args.next().map(PathBuf::from);
+        }
+        if let Some(value) = arg.strip_prefix("--live-edit-socket=") {
+            return Some(PathBuf::from(value));
+        }
+    }
+    None
+}
+
+/// Open the door if the launch names an isolated socket or the global settings
+/// say so. `None` when closed or when it could not be opened (logged).
 pub fn start(project: &Entity<ProjectState>, cx: &mut App) -> Option<Entity<LiveEdit>> {
-    start_at(project, enabled_in_global_layer(cx), None, cx)
+    // An isolated socket the launch asked for opens the door without the global
+    // `live_edit_enabled` setting, so a test run never edits the user's settings.
+    let isolated = ravel_project::paths::isolated_live_edit_socket(
+        socket_flag(std::env::args().skip(1)),
+        std::env::var_os(ravel_project::paths::LIVE_EDIT_SOCKET_ENV),
+    );
+    let enabled = isolated.is_some() || enabled_in_global_layer(cx);
+    start_at(project, enabled, isolated, cx)
 }
 
 /// [`start`] with the switch and the endpoint given (tests point the socket at
@@ -319,6 +342,21 @@ mod tests {
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect()
+    }
+
+    #[test]
+    fn the_socket_flag_is_read_in_both_spellings() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            socket_flag(args(&["--live-edit-socket", "/t/x.sock"])),
+            Some(PathBuf::from("/t/x.sock"))
+        );
+        assert_eq!(
+            socket_flag(args(&["a", "--live-edit-socket=/t/y.sock"])),
+            Some(PathBuf::from("/t/y.sock"))
+        );
+        assert_eq!(socket_flag(args(&["--live-edit-socket"])), None);
+        assert_eq!(socket_flag(args(&["other"])), None);
     }
 
     #[test]

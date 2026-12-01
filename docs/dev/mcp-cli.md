@@ -11,7 +11,7 @@
 ## 起動と登録
 
 ```text
-ravel-cli mcp [--allow-dir <DIR>]... [--attach]
+ravel-cli mcp [--allow-dir <DIR>]... [--attach [--socket <PATH>]]
 ```
 
 stdin から改行区切りの JSON-RPC 2.0 を読み、stdout へ 1 行 1 メッセージで返す。
@@ -187,7 +187,8 @@ TCP では待ち受けない。Ravel は API キーもネットワークも持�
 - **`edit` との違い**: `edit` はサーバ内の下書きを、`live_edit` は利用者が今開いている
   文書を変える。利用者の画面で変わり、Cmd+Z で戻せる（1 呼び出し = undo 1 段）
 - 接続先は [ライブ編集ソケット](live-edit.md)。アプリが global 設定
-  `[agent] live_edit_enabled = true` で起動していること。呼び出しごとにつなぎ、
+  `[agent] live_edit_enabled = true` か `--live-edit-socket <path>` で起動していること
+  （後者なら CLI に `--socket <path>`）。呼び出しごとにつなぎ、
   1 要求・1 応答で閉じる
 - 削除（コンプ・レイヤー・ノード）を含む呼び出しは、アプリのダイアログで利用者が
   承認するまで返らない。拒否・閉じる・文書が変わった場合は失敗

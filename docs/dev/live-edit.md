@@ -21,6 +21,12 @@ live_edit_enabled = true
 - **プロジェクト層（`.ravprj` の設定）に書いても無視する。** 他人から届いた
   プロジェクトが口を開けられないようにするため
 - 設定画面の項目は無い（設定ファイルだけ）
+- **設定を触らずに開ける（テスト・自動操作向け）。** `ravel --live-edit-socket <path>`
+  （環境変数 `RAVEL_LIVE_EDIT_SOCKET` でも可、フラグが優先）で、その起動だけ
+  `live_edit_enabled` に関係なく `<path>` に口を開ける。既定のソケットは使わないので
+  利用者の Ravel と混ざらない。CLI は `ravel-cli mcp --attach --socket <path>`
+  （同じ環境変数でも可）。通常終了で口のファイルは消える。`kill` では残るが、
+  次に同じ path へ開くときに掃除される
 
 ## 口の場所
 

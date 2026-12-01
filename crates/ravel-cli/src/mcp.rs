@@ -1177,12 +1177,14 @@ pub fn serve(
 }
 
 /// `ravel-cli mcp`. Ends with 0 on stdin EOF.
-pub fn run(allow_dirs: &[PathBuf], attach: bool) -> u8 {
+pub fn run(allow_dirs: &[PathBuf], attach: bool, socket: Option<PathBuf>) -> u8 {
     let mut server = Server::new(allow_dirs);
     if attach {
         // No resolvable endpoint is not fatal: every `live_edit` then answers
         // `app-not-running`, and the other tools still work.
-        server = server.with_attach(ravel_project::paths::live_edit_endpoint().unwrap_or_default());
+        let endpoint = ravel_project::paths::isolated_live_edit_socket(socket, None)
+            .or_else(ravel_project::paths::live_edit_endpoint);
+        server = server.with_attach(endpoint.unwrap_or_default());
     }
     let stdin = std::io::stdin().lock();
     let stdout = std::io::stdout().lock();

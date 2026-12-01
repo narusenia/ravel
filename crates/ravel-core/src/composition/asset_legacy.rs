@@ -6,7 +6,7 @@
 //!
 //! Before `.ravprj` v9 a media asset *was* its display string: the key of
 //! `Document::media_assets` and the value every reference held
-//! (`docs/implementation/asset-identity-plan.md`). v9 splits the two, so a v8
+//! (`docs/implementation/done/asset-identity-plan.md`). v9 splits the two, so a v8
 //! document has to hand its strings to an [`AssetId`] somewhere, and the only
 //! place that sees them is deserialization.
 //!

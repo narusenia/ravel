@@ -427,7 +427,7 @@ pub const PANEL_BINDINGS: &[PanelBinding] = &[
         context: panels::timeline::KEY_CONTEXT,
     },
     // After Effects' reveal keys, Timeline key context
-    // (`refactor-plan-0808.md`, unit 5). The unmodified chord replaces the
+    // (`M5-ux/workflow-ux.md`, unit 5). The unmodified chord replaces the
     // current filter, its `Shift` twin adds to it, and `UU` / `EE` — which a
     // `KeyChord` cannot express — are `Alt+U` / `Alt+E`. They collide with
     // nothing: the Viewer's tool keys and the node editor's `L` live in other
@@ -540,7 +540,7 @@ pub const PANEL_BINDINGS: &[PanelBinding] = &[
         panel: PanelKind::Timeline,
         context: panels::timeline::KEY_CONTEXT,
     },
-    // After Effects' playhead-relative layer timing (`refactor-plan-0808.md`,
+    // After Effects' playhead-relative layer timing (`M5-ux/workflow-ux.md`,
     // unit 7). Every one of them reads the Timeline's layer selection and its
     // playhead, so they are context-scoped rather than asset bindings: `[`,
     // `]`, `I` and `O` unqualified would fire from the Viewer and the node

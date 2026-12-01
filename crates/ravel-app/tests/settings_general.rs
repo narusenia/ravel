@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Preferences ▸ General, observed on the behaviour the two rows decide
-//! (`docs/implementation/settings-screen-plan.md`, `SET-16`; REQ-PROJ-004).
+//! (`docs/implementation/M3-responsiveness/settings-screen.md`, `SET-16`; REQ-PROJ-004).
 //!
 //! The behaviour and the defaults were already wired; what this unit added is
 //! the exposure. So every assertion here reads a playhead frame, a document, or

@@ -18,7 +18,7 @@
 //! `cx.notify()` calls of one effect cycle, so one callback may stand for any
 //! number of sync-function entries. The `sync_probe` counters do: the
 //! `*_sync_counts` tests below drive one gesture and assert how many times each
-//! sync function actually ran. `docs/implementation/perf-baseline.md` records
+//! sync function actually ran. `docs/dev/perf-baseline.md` records
 //! how to run them and what the numbers were.
 //!
 //! The second gate is visibility (`MED-UI-02`): a panel behind another tab

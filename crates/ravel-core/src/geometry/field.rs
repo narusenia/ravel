@@ -86,7 +86,7 @@ pub trait Field: Send + Sync {
     fn byte_size(&self) -> u64;
 
     /// This field as WGSL, or `None` when it has no WGSL version and must be
-    /// sampled on the CPU (`gpu-resident-geometry-plan.md`, unit 2).
+    /// sampled on the CPU (`M8-platform/gpu-resident-geometry.md`, unit 2).
     ///
     /// **A field is one function**: emit it with [`FieldWgsl::function`], after
     /// emitting the operands it wraps (their `wgsl` is called on the same
@@ -1883,7 +1883,7 @@ fn combine_binary(
 /// into the other operand's type. Nothing else resolves: `Vec4` and `Color`
 /// carry four components each but are not the same type, and pairing them
 /// would be exactly the implicit conversion this model refuses (see
-/// `vector-field-plan.md`).
+/// `M6-expression/vector-field.md`).
 fn binary_result_type(
     left: AttributeType,
     right: AttributeType,

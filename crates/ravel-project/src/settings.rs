@@ -312,7 +312,7 @@ impl AutoSaveLayer {
 /// Limits are the totals `CacheBudget` enforces per tier — for VRAM that is
 /// the whole allowance, resident textures and the texture pool's idle
 /// reserve together, because the pool's idle share is whatever the resident
-/// side leaves over (`cache-plan.md`).
+/// side leaves over (`M3-responsiveness/cache.md`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CacheLayer {
     /// Where the disk tier stores its files. `None` means the default
@@ -355,7 +355,7 @@ impl CacheLayer {
 /// The edge style is a *preference*, not a property of a project or of one
 /// window: it belongs wherever the user last chose it and should hold across
 /// projects, which is what the global layer expresses and neither the panel's
-/// own state nor `ui_state.json` can (`node-graph-readability-plan.md`).
+/// own state nor `ui_state.json` can (`M5-ux/node-graph-readability.md`).
 ///
 /// `flow_direction` is the top-down flow mode (`NGR-5`), held the same way.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

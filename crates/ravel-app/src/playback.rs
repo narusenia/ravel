@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 use crate::panels;
 
 /// Time source a [`Transport`] tick reads its frame from (decision 4 of
-/// `docs/implementation/audio-plan.md`).
+/// `docs/implementation/M1-correctness/audio.md`).
 ///
 /// - `Wall`: the historical wall-clock master — always the fallback when
 ///   there is no audio to stay in sync with (no audio tracks, no output

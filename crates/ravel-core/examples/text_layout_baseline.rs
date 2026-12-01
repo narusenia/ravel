@@ -16,7 +16,7 @@
 //! cargo run -p ravel-core --release --example text_layout_baseline
 //! ```
 //!
-//! Results are recorded in `docs/implementation/perf-baseline.md`. Run it on
+//! Results are recorded in `docs/dev/perf-baseline.md`. Run it on
 //! an idle machine: a concurrent build moves the absolute numbers by more than
 //! the differences between the rows.
 

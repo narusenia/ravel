@@ -1,7 +1,7 @@
 // Copyright 2026 Ravel Contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Model files through the media import path (REQ-3D-008, `3d-scene-plan.md`
+//! Model files through the media import path (REQ-3D-008, `M6-expression/3d-scene.md`
 //! unit 9): a glTF / GLB / OBJ imports like any footage, and one that cannot
 //! be read is **skipped with the same notice** an unprobeable clip gets
 //! (`ProjectEvent::MediaImportSkipped`, shown by the workspace as a warning

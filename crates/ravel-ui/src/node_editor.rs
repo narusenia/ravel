@@ -6,7 +6,7 @@
 //! The drawing itself lives in `ravel-app`, but the *choice* is a persisted
 //! setting: `ravel-project` reads it into the `node_editor` settings section
 //! and only depends on `ravel-core` and this crate, so the type has to be
-//! nameable without a GUI (`node-graph-readability-plan.md`, `NGR-3`).
+//! nameable without a GUI (`M5-ux/node-graph-readability.md`, `NGR-3`).
 
 use serde::{Deserialize, Serialize};
 

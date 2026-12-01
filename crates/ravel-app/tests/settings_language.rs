@@ -1,7 +1,7 @@
 // Copyright 2026 Ravel Contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The language switch (`docs/implementation/settings-screen-plan.md`, `SET-4`).
+//! The language switch (`docs/implementation/M3-responsiveness/settings-screen.md`, `SET-4`).
 //!
 //! Its own test binary because the i18n store is process-global and these tests
 //! move it — the same reason `settings_apply.rs` is separate — and a `TEST_LOCK`

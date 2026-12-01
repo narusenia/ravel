@@ -19,7 +19,7 @@
 //!
 //! A page carries a field only once the setting behind it takes effect, because
 //! a setting that changes nothing must not be on screen
-//! (`docs/implementation/settings-screen-plan.md`). General (`SET-16`),
+//! (`docs/implementation/M3-responsiveness/settings-screen.md`). General (`SET-16`),
 //! Appearance (`SET-3`), Language (`SET-4`), the read-only Keybindings list
 //! (`SET-5`), the cache limits and location (`SET-8`) and the project's default
 //! frame rate (`SET-6`) are what applies today; auto save, proxy and colour

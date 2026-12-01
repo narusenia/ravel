@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Audio playback wiring tests
-//! (`docs/implementation/audio-plan.md`, units 3 and 4).
+//! (`docs/implementation/M1-correctness/audio.md`, units 3 and 4).
 //!
 //! The real CPAL engine cannot run in CI (no output device), so these tests
 //! drive [`AudioService`] with a recording stub sink and verify:

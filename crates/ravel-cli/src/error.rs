@@ -407,7 +407,7 @@ mod tests {
     use super::*;
 
     /// Every failure gets a code, and the codes stay apart where the plan
-    /// asks them to (`docs/implementation/render-export-plan.md`, unit 3).
+    /// asks them to (`docs/implementation/done/render-export-plan.md`, unit 3).
     #[test]
     fn each_failure_class_reports_its_own_code() {
         assert_eq!(

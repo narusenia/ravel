@@ -288,7 +288,7 @@ pub struct OverlayContext {
     /// The geometry attribute drawn as arrows, or `None` for none. A name
     /// rather than a mode: the overlay names no attribute of its own, so a
     /// `velocity` a simulation writes and a `N` a 3D node writes take the same
-    /// path (`particle-plan.md` adds no drawing code of its own).
+    /// path (`M6-expression/particle.md` adds no drawing code of its own).
     pub geometry_arrow_attr: Option<SharedString>,
     /// Element index labels on the drawn geometry marks.
     pub show_geometry_indices: bool,

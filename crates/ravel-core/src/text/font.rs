@@ -6,7 +6,7 @@
 //! [`FontRef`] is what a `text.font` node produces and the later text nodes
 //! consume: the bytes of one font face plus the family, weight and style that
 //! were actually resolved. Shaping and outline extraction come later
-//! (`docs/implementation/typography-plan.md`, units 2 and 5); this module
+//! (`docs/implementation/M6-expression/typography.md`, units 2 and 5); this module
 //! answers only "which face, and where are its bytes".
 //!
 //! # Why a directory scan rather than the platform font API

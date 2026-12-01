@@ -4,7 +4,7 @@
 //! The **transform section**: the parameters a template declares with
 //! `NodeTemplate::with_transform_section`, applied to the node's geometry
 //! output after its own processor has run
-//! (`docs/implementation/node-transform-section-plan.md`).
+//! (`docs/implementation/done/node-transform-section-plan.md`).
 //!
 //! No node is inserted and nothing is hidden from the node editor — the
 //! values are parameters of the node the user is already looking at, the way

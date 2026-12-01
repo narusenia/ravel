@@ -740,7 +740,7 @@ mod tests {
     /// Narrowing a `vector.split.vec3` to two components is an output-port
     /// removal: the edge out of `z` goes, and the edges out of the ports
     /// before it keep their indices (the unit-1 re-index of
-    /// `network-interface-editing-plan.md`). Arity is a `type_key`, so this
+    /// `M2-format/network-interface-editing.md`). Arity is a `type_key`, so this
     /// is what "changing arity" means for a split — there is no in-place
     /// retype of an output port.
     #[test]

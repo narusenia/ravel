@@ -26,7 +26,7 @@
 //! It is an evaluated value flowing between ports, exactly like
 //! [`Geometry`] and `FrameBuffer`; `.ravprj` stores nodes, edges, and
 //! parameters. That is also why the object model can be extended later
-//! without a file migration (`docs/implementation/3d-scene-plan.md`).
+//! without a file migration (`docs/implementation/M6-expression/3d-scene.md`).
 //!
 //! # Structural sharing
 //!

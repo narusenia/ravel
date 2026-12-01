@@ -5,7 +5,7 @@
 //! extrusion caps.
 //!
 //! The algorithm is [`earcut`](https://docs.rs/earcut) — GeoRust's port of
-//! mapbox earcut, adopted in `docs/implementation/path-ops-plan.md` Phase 0b.
+//! mapbox earcut, adopted in `docs/implementation/M6-expression/path-ops.md` Phase 0b.
 //! Two properties of that crate are the reason this module is a *type* rather
 //! than a free function:
 //!

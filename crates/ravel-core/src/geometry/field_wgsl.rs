@@ -1,7 +1,7 @@
 // Copyright 2026 Ravel Contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! WGSL versions of fields (`docs/implementation/gpu-resident-geometry-plan.md`,
+//! WGSL versions of fields (`docs/implementation/M8-platform/gpu-resident-geometry.md`,
 //! unit 2).
 //!
 //! A [`Field`](super::Field) may describe itself as WGSL through

@@ -533,7 +533,7 @@ impl DispatchState {
         }
         let (uniform, storage) = {
             // The span name is read by `ravel-nodes/examples/perf_baseline.rs`
-            // and recorded in `docs/implementation/perf-baseline.md`: it
+            // and recorded in `docs/dev/perf-baseline.md`: it
             // separates the cost of writing the draw data from the CPU
             // flatten that produced it.
             let upload = tracing::debug_span!(

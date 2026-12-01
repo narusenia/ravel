@@ -1,7 +1,7 @@
 // Copyright 2026 Ravel Contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! `field.apply` on the GPU (`docs/implementation/gpu-resident-geometry-plan.md`,
+//! `field.apply` on the GPU (`docs/implementation/M8-platform/gpu-resident-geometry.md`,
 //! unit 2).
 //!
 //! [`GpuFieldBackend::apply`] samples a field tree and combines it into a

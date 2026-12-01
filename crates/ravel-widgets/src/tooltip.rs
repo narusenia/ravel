@@ -77,7 +77,7 @@ use crate::theme::ActiveTokens as _;
 /// **`gpui-base` owns this number.** It is a private const of the shared
 /// `TooltipOverlay`, so Ravel cannot set it; what this const does is *record*
 /// the value the overlay actually uses, because 500ms is a decision
-/// `docs/implementation/ui-component-layer-plan.md` states and the gallery
+/// `docs/implementation/done/ui-component-layer-plan.md` states and the gallery
 /// caption quotes. [`tests::the_delay_is_the_one_the_shared_overlay_pays`]
 /// fails if the two ever disagree.
 pub const SHOW_DELAY: Duration = Duration::from_millis(500);

@@ -1,7 +1,7 @@
 // Copyright 2026 Ravel Contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The output-stage frame cache (`docs/implementation/cache-plan.md`,
+//! The output-stage frame cache (`docs/implementation/M3-responsiveness/cache.md`,
 //! unit `CACHE-5`).
 //!
 //! The [`Evaluator`](crate::eval::Evaluator) caches one value per node. That
@@ -22,7 +22,7 @@
 //!
 //! Evaluation stays pure: a `process()` call has no idea this exists, and the
 //! cache is consulted and filled by the worker around it. That is the
-//! decision `cache-plan.md` records — multi-entry node caching would drag the
+//! decision `M3-responsiveness/cache.md` records — multi-entry node caching would drag the
 //! whole invalidation path (`drop_scope_owner_caches` and friends) into
 //! re-verification, while everything the user *feels* — scrubbing, playback,
 //! the timeline's cache band — lives at the output stage.
@@ -783,7 +783,7 @@ fn layer_span(layer: &Layer) -> Range<i64> {
 /// An entry records the floor the request declared, and the frame cache holds
 /// it *at* that floor rather than above it: a preview that asked for
 /// [`Precision::F16`] gets a half-float buffer, which halves what the RAM tier
-/// spends on it (`cache-plan.md`: "RAM: f16 バイト列"). Nothing is ever stored
+/// spends on it (`M3-responsiveness/cache.md`: "RAM: f16 バイト列"). Nothing is ever stored
 /// below the floor it promises, so the ordered precision match stays sound.
 ///
 /// Dormant while every path requests [`Precision::F32`] — lowering the

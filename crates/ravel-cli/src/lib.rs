@@ -10,7 +10,7 @@
 //! compile-time guarantee rather than a rule about which branch calls
 //! `application()`. So the CLI is its own crate whose dependency list simply
 //! does not contain `gpui`, exactly as `ravel-project` is GUI-free by
-//! construction (`docs/implementation/render-export-plan.md`, "CLI は GPUI に
+//! construction (`docs/implementation/done/render-export-plan.md`, "CLI は GPUI に
 //! リンクしない別バイナリにする").
 //!
 //! # The shape, and why
@@ -220,7 +220,7 @@ fn refuse_existing_output(plan: &RenderPlan) -> Result<(), CliError> {
 /// It is handed the process's [`SharedCacheBudget`] because the hooks own
 /// caches of their own — the texture pool and the shared decode cache — and
 /// those have to answer to the same authority as the render worker's
-/// evaluator (`cache-plan.md`, `CACHE-3`). Building the budget here rather
+/// evaluator (`M3-responsiveness/cache.md`, `CACHE-3`). Building the budget here rather
 /// than inside the factory is what keeps the two halves the same one.
 ///
 /// `global_settings` names the global settings file the budget is resolved

@@ -45,7 +45,7 @@
 //! primitive colour, so a Point `Cd` on a fill is ignored. How dark a pixel is
 //! stays `zeno`'s call on the CPU — only the colour comes from the per-pixel
 //! evaluator — and a path with no such column never runs it
-//! (`docs/implementation/path-shading-plan.md`).
+//! (`docs/implementation/M6-expression/path-shading.md`).
 //!
 //! Paths are filled/stroked through `zeno` with antialiased coverage; loose
 //! points (those not referenced by a `Primitive::Path`) draw as analytic-AA
@@ -143,7 +143,7 @@ impl StrokeShape<'_> {
     /// every cap and join and knows nothing of arc length — so a square cap, a
     /// miter join or a dash is CPU-only. Approximating them in WGSL would
     /// break the CPU/GPU agreement the equivalence tests hold to, which is why
-    /// `style-attributes-plan.md` unit 3 allows this fallback.
+    /// `M6-expression/style-attributes.md` unit 3 allows this fallback.
     fn drawable_on_gpu(&self) -> bool {
         self.cap == Cap::Round && self.join == Join::Round && self.dashes.is_empty()
     }
@@ -565,7 +565,7 @@ impl GpuRasterizer {
         {
             // Split out so the geometry-scaling baseline can attribute cost to
             // the CPU flatten separately from the upload and the submit
-            // (`gpu-resident-geometry-plan.md` phase 0).
+            // (`M8-platform/gpu-resident-geometry.md` phase 0).
             let flatten = tracing::debug_span!("raster_flatten");
             let _flatten_guard = flatten.enter();
             flatten_geometry(

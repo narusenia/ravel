@@ -13,7 +13,7 @@
 //! ```
 //!
 //! Requires a GPU adapter. Results are recorded in
-//! `docs/implementation/perf-baseline.md`.
+//! `docs/dev/perf-baseline.md`.
 
 use ravel_core::animation::channel::AnimationChannel;
 use ravel_core::composition::compile::compile_composition;
@@ -149,7 +149,7 @@ const RESOLUTION: (u32, u32) = (512, 512);
 const SHELL_LAYERS: usize = 10;
 /// Layer counts the shell-chain scenarios run at. Two counts in one pass is
 /// what makes "readbacks scale with the layer count" checkable from a single
-/// run — the completion criterion of `gpu-compositing-plan.md` GPUCOMP-1 —
+/// run — the completion criterion of `M3-responsiveness/gpu-compositing.md` GPUCOMP-1 —
 /// instead of requiring the constant to be edited between runs.
 const SHELL_LAYER_COUNTS: [usize; 2] = [3, SHELL_LAYERS];
 /// Display resolutions the frame-readback scenario measures. `HIGH-04` asks
@@ -181,7 +181,7 @@ const READBACK_FRAMES: usize = 20;
 ///
 /// The factor rows are what the picker and the adaptive step trade between,
 /// so they are the numbers the plan's decision needs; the anchor stays only
-/// so the older rows in `perf-baseline.md` remain readable against the new
+/// so the older rows in `docs/dev/perf-baseline.md` remain readable against the new
 /// ones (see [`READBACK_RESOLUTIONS`]).
 const VIEWER_PATH_RESOLUTIONS: [(u32, u32); 4] =
     [(1024, 576), (1920, 1080), (960, 540), (480, 270)];
@@ -496,7 +496,7 @@ fn effect_graph(registry: &NodeRegistry) -> Graph {
 }
 
 // ---------------------------------------------------------------------------
-// Geometry scaling (GPU-0: `gpu-resident-geometry-plan.md` phase 0)
+// Geometry scaling (GPU-0: `M8-platform/gpu-resident-geometry.md` phase 0)
 // ---------------------------------------------------------------------------
 
 /// Element counts the geometry scenarios sweep. The 100k row is the one the
@@ -758,7 +758,7 @@ fn scatter_graph(registry: &NodeRegistry) -> Graph {
 /// opacity and mixed merges force the current CPU shell chain to read it back.
 ///
 /// `resolution` is the composition's own resolution. Every scenario recorded in
-/// `docs/implementation/perf-baseline.md` passes [`RESOLUTION`]; the viewer-path
+/// `docs/dev/perf-baseline.md` passes [`RESOLUTION`]; the viewer-path
 /// scenario is the one that varies it, so those numbers stay comparable.
 fn shell_composition(
     registry: &NodeRegistry,
@@ -1081,10 +1081,10 @@ impl EvalWorkerHooks for BenchHooks {
 }
 
 // ---------------------------------------------------------------------------
-// Particle proxy (`particle-plan.md` units 2 and 6)
+// Particle proxy (`M6-expression/particle.md` units 2 and 6)
 // ---------------------------------------------------------------------------
 
-/// Point counts the particle proxy sweeps. `particle-plan.md` states the target
+/// Point counts the particle proxy sweeps. `M6-expression/particle.md` states the target
 /// as "100k points or more", which is why the middle row is the decisive one.
 const PARTICLE_COUNTS: [usize; 3] = [10_000, 100_000, 1_000_000];
 /// Frames per particle scenario (3 s at 30 fps would be 90; a sim step is
@@ -1095,7 +1095,7 @@ const PARTICLE_DT: f32 = 1.0 / 30.0;
 /// Point-domain geometry standing in for particle state: free points with no
 /// primitives, which the rasterizer draws as circle sprites.
 ///
-/// This is a **proxy**: `particle.simulate` (`particle-plan.md` unit 2) does
+/// This is a **proxy**: `particle.simulate` (`M6-expression/particle.md` unit 2) does
 /// not exist yet, so the step below is a hand-written explicit-Euler
 /// integration over the same columns a real solver would own.
 struct ParticleState {
@@ -1197,7 +1197,7 @@ fn particle_force(position: Vec2, time: f32) -> Vec2 {
 // quantity (a detiling `copy_texture_to_buffer`, row padding, and a full copy
 // out of the mapped range instead of a sparse walk), so the numbers would no
 // longer be comparable with the ones already recorded in
-// `docs/implementation/perf-baseline.md`. The harness was removed rather than
+// `docs/dev/perf-baseline.md`. The harness was removed rather than
 // silently redefined; the section there records what re-instating it needs.
 
 // ---------------------------------------------------------------------------
@@ -1703,7 +1703,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     // -- GPU-0: geometry chain scaling, uncached every frame ----------------
-    // `gpu-resident-geometry-plan.md` phase 0. The existing warm 0.007 ms
+    // `M8-platform/gpu-resident-geometry.md` phase 0. The existing warm 0.007 ms
     // number measured a cache hit; here a scatter parameter moves every frame,
     // which is what an animated modulation does, so nothing is cached.
     {
@@ -1796,7 +1796,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     // -- Particle proxy: per-frame CPU step + GPU draw ----------------------
-    // `particle-plan.md` decides CPU (unit 2) versus GPU (unit 6) on whether a
+    // `M6-expression/particle.md` decides CPU (unit 2) versus GPU (unit 6) on whether a
     // per-frame step at 100k points fits the frame budget, and on what a
     // read-back costs if the state lives in VRAM. `particle.simulate` does not
     // exist yet, so the step here is a hand-written stand-in.

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Sequential render worker and job queue
-//! (`docs/implementation/render-export-plan.md`, unit 2).
+//! (`docs/implementation/done/render-export-plan.md`, unit 2).
 //!
 //! # Why not [`EvalService`](super::EvalService)
 //!
@@ -978,8 +978,8 @@ fn render_frames<H: EvalWorkerHooks>(
         // A render declares both cache axes it depends on. Both happen to be
         // the defaults today; stating them here means a future change to
         // those defaults cannot quietly downgrade an export, which is the
-        // whole point of the axes existing (`cache-plan.md`,
-        // `motion-blur-plan.md`).
+        // whole point of the axes existing (`M3-responsiveness/cache.md`,
+        // `M7-output-layer/motion-blur.md`).
         let ctx = EvalContext::new(frame, comp.frame_rate, comp.resolution)
             .with_comp_resolution(comp.resolution)
             .with_quality(Quality::Final)

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! `.ravprj` v7 → v8: reinterpret authored colours for the linear working
-//! space (`docs/implementation/color-management-plan.md`, CM-2).
+//! space (`docs/implementation/M4-color/color-management.md`, CM-2).
 //!
 //! # What changed under the file
 //!

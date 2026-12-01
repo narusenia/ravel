@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Project settings, observed on the compositions they decide
-//! (`docs/implementation/settings-screen-plan.md`, `SET-6`; REQ-PROJ-004).
+//! (`docs/implementation/M3-responsiveness/settings-screen.md`, `SET-6`; REQ-PROJ-004).
 //!
 //! The only setting on this screen is the default frame rate, and every
 //! assertion here reads a frame rate that ended up on a composition or in a

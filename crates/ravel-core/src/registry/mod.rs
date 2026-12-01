@@ -79,7 +79,7 @@ impl ParamRange {
 /// Only the roles the manipulator actually draws a handle for live here. A
 /// direction (which needs a display length) and an angle (which needs a pivot
 /// convention) arrive with the unit that draws them: a declared role that
-/// silently does nothing is the trap `style-attributes-plan.md` declined for
+/// silently does nothing is the trap `M6-expression/style-attributes.md` declined for
 /// `stroke_align`.
 ///
 /// [`Position`]: ParamRole::Position
@@ -658,7 +658,7 @@ pub struct NodeTemplate {
     /// order, and a hash map has none. Parameters no group names stay
     /// together in one leading section, so a type that declares nothing
     /// looks exactly as it did
-    /// (`docs/implementation/parameter-groups-plan.md`, PGRP-1).
+    /// (`docs/implementation/done/parameter-groups-plan.md`, PGRP-1).
     pub param_groups: Vec<(String, Vec<String>)>,
     /// The closed set of output ports this type's nodes may carry, for a node
     /// whose outputs the user **picks** rather than the template fixing them.
@@ -885,7 +885,7 @@ impl NodeTemplate {
 
     /// Declares this node's **transform section**: the geometry it outputs is
     /// moved, turned and scaled by parameters of its own, applied after the
-    /// processor runs (`docs/implementation/node-transform-section-plan.md`).
+    /// processor runs (`docs/implementation/done/node-transform-section-plan.md`).
     ///
     /// The spelling, the defaults and the ranges are `geometry.transform`'s,
     /// so the same quantity never carries two names, and the applying code is

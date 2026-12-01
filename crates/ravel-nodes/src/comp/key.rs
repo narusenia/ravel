@@ -15,7 +15,7 @@
 //! brightness of the backdrop does not move the key), in `luma` mode the
 //! luminance distance. A pixel within `tolerance` is removed; one past
 //! `tolerance + softness` is kept. Spill suppression, edge treatment and garbage
-//! mattes are not built (`effects-library-plan.md`, non-goals).
+//! mattes are not built (`M6-expression/effects-library.md`, non-goals).
 //!
 //! **Not a shell node**: an ordinary user-placed node; no `Document` access.
 

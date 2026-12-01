@@ -246,7 +246,7 @@ piece_mode: "whole"（既定 = 今の挙動） | "instances"
 - **3D。** `instance_source` の中心寄せが平面限定で、`Vec3` ソースは明示エラー。
   ピース分解も同じ線を引く（`orient` / `scale3` が来たら別途）
 - **GPU 経路の最適化。** ピースが増えるとソース数が増えるので、
-  `gpu-resident-geometry-plan.md` の対象になりうるが、まずは CPU で正しさを出す
+  `M8-platform/gpu-resident-geometry.md` の対象になりうるが、まずは CPU で正しさを出す
 - **パス沿いのテキスト（`TYPE-4`）との組み合わせ**の作り込み。`text.path` の
   出力もインスタンスジオメトリなので機構としては通るが、受入条件には含めない
 

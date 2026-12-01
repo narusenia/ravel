@@ -6,7 +6,7 @@
 対象要件: REQ-RENDER-001（キューベースバックグラウンドレンダリング）、
 REQ-RENDER-005（CLI ヘッドレスレンダリング）。
 関連: REQ-CORE-005、REQ-CORE-009、REQ-MEDIA、REQ-PROJ-006。
-前提計画: `motion-blur-plan.md`（品質段階）、`done/exposed-parameters-plan.md`（`--param`）。
+前提計画: `M7-output-layer/motion-blur.md`（品質段階）、`done/exposed-parameters-plan.md`（`--param`）。
 
 ## 2026-08-03 改訂の要点
 
@@ -131,11 +131,11 @@ v1 の書き出しは**評価グラフの外側**に置く。レンダーワー�
 
 ### 品質は `Final` を要求する
 
-`motion-blur-plan.md` の単位 3 が `EvalContext.quality { Preview, Final }` を
+`M7-output-layer/motion-blur.md` の単位 3 が `EvalContext.quality { Preview, Final }` を
 導入する。レンダーワーカーは `Final` を要求し、Viewer の 1024 縮小や
 低サンプルのモーションブラーを踏まない。**この計画は品質段階に依存する。**
 
-**精度も併せて要求する。** `cache-plan.md` はキャッシュエントリに精度
+**精度も併せて要求する。** `M3-responsiveness/cache.md` はキャッシュエントリに精度
 （f32 / f16 / 8bit）を持たせ、要求側が最低精度を宣言する規約にしてある。
 レンダーワーカーは `min_precision = F32` を要求するので、プレビュー用に
 縮約された f16 エントリは**自動的にミスになる**。これにより
@@ -190,7 +190,7 @@ Linux では出せない。
 そうではなかった — 取り込みも Viewer も FFmpeg エンコーダも伝達関数を
 適用しておらず、バッファは display-referred（sRGB エンコード済みの 0–1）で
 自己整合していた。その但し書きは
-[`color-management-plan.md`](../color-management-plan.md) のフェーズ CM が
+[`M4-color/color-management.md`](../M4-color/color-management.md) のフェーズ CM が
 撤回した。作業空間がリニア Rec.709 になり、出力変換が `Encoder` の手前の段に
 入ったので、**EXR は作業空間のまま（リニア 32bit float）**、PNG と動画は
 sRGB へ変換されて書かれる。4 経路の一致は「同じ値」ではなく
@@ -326,7 +326,7 @@ GUI ダイアログ（単位 5）は後から載せる。
 - 互いに素な範囲を同じディレクトリへ書く 2 ジョブが、衝突拒否に
   引っかからないテスト。
 - ワーカーが `Quality::Final`（と `Precision::F32`）を要求していることの
-  テスト。`motion-blur-plan.md` の `BLUR-3` がこの検証を残していた。
+  テスト。`M7-output-layer/motion-blur.md` の `BLUR-3` がこの検証を残していた。
 
 ### 単位 3: CLI（`ravel-cli render`）
 
@@ -452,7 +452,7 @@ GUI ダイアログ（単位 5）は後から載せる。
 - `docs/requirements/REQ-RENDER.md`: 001 / 005 の受入条件を更新。
   Write ノード（002）と OCIO（003）が別スコープである旨を注記。
 - `docs/implementation/plan.md`: 「export not implemented」を更新。
-- `docs/implementation/audio-plan.md`: 音声書き出しが非対象でなくなった旨。
+- `docs/implementation/M1-correctness/audio.md`: 音声書き出しが非対象でなくなった旨。
 - `docs/specifications/ui-spec.md`: レンダーキューパネル。
 - `docs/dev/`: CLI の使い方と、永続化クレートの位置。**対話モード
   （`ravel-cli interactive`）を含める** — 単位 7 が先に入り、ページがまだ
@@ -496,7 +496,7 @@ GUI ダイアログ（単位 5）は後から載せる。
 ## 非対象
 
 - **Write ノード**（REQ-RENDER-002）。評価純粋性とディスクキャッシュ設計の
-  問題。`cache-plan.md` が「明示キャッシュノード」を将来方向として同じ議論に
+  問題。`M3-responsiveness/cache.md` が「明示キャッシュノード」を将来方向として同じ議論に
   置いているので、**着手するならそちらと一緒に決める**。
 - **OCIO / カラーマネジメント**（REQ-RENDER-003）。
 - **プロセス内並列レンダリング**、分散レンダリングの制御層。

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Locale-resolving coverage for the node hover popover and its Properties
-//! counterpart (`docs/implementation/node-discoverability-plan.md`, DISC-2).
+//! counterpart (`docs/implementation/done/node-discoverability-plan.md`, DISC-2).
 //!
 //! The lib unit tests run with an empty i18n store — initializing the
 //! global store there would leak into every other test of that binary

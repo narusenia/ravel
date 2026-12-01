@@ -16,7 +16,7 @@
 //! family the machine does not have resolves to the built-in face with
 //! [`FontRef::is_fallback`] set, so opening a project authored elsewhere
 //! renders text in the wrong font instead of failing the graph
-//! (`docs/implementation/typography-plan.md`, unit 1).
+//! (`docs/implementation/M6-expression/typography.md`, unit 1).
 
 use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};

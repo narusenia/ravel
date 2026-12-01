@@ -563,7 +563,7 @@ enum RouteSpec {
 ///
 /// Deliberately narrower than [`VideoCodec`]: that enum covers what the
 /// *decoder* understands, while this table is what Ravel is willing to
-/// *write* (`docs/implementation/render-export-plan.md`, "v1 の出力形式").
+/// *write* (`docs/implementation/done/render-export-plan.md`, "v1 の出力形式").
 /// DNxHR and VP8 are decode-only for now and so are absent rather than listed
 /// as unavailable, which would misreport a policy choice as an environment
 /// gap.

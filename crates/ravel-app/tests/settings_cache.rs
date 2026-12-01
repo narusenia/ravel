@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Preferences ▸ Cache, observed on what the four rows decide
-//! (`docs/implementation/settings-screen-plan.md`, `SET-8`; REQ-PROJ-004).
+//! (`docs/implementation/M3-responsiveness/settings-screen.md`, `SET-8`; REQ-PROJ-004).
 //!
 //! The page carries the limits and the location and nothing else. The disk
 //! tier's own switch is deliberately absent: `Tier::Disk` is charged by
@@ -12,7 +12,7 @@
 //! Every assertion here reads an eviction, a settings file or a cache
 //! directory — never the state of a control. In particular the limit rows are
 //! pinned by **crossing the ceiling**: a test that stays under the limit
-//! passes just as well with the budget code dead (`cache-plan.md`).
+//! passes just as well with the budget code dead (`M3-responsiveness/cache.md`).
 
 use gpui::{
     AnyWindowHandle, AppContext as _, Context, IntoElement, Pixels, Render, SharedString, Size,

@@ -184,7 +184,7 @@ impl EvalError {
 /// that collisions are impossible: 1/4096 frame is exactly one motion-blur
 /// sample interval at the smallest useful shutter angle (11.25° = 1/32 frame)
 /// with 128 samples, and 128 ticks apart in the 360° / 32 samples case.
-/// `motion-blur-plan.md`'s sample-count clamp reads [`TimeKey::SUBFRAME_SCALE`]
+/// `M7-output-layer/motion-blur.md`'s sample-count clamp reads [`TimeKey::SUBFRAME_SCALE`]
 /// to warn when a requested interval would fall below one tick instead of
 /// silently collapsing the samples.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -245,7 +245,7 @@ impl TimeKey {
 /// entry serves a request whose floor it meets or exceeds, because handing a
 /// higher-precision value to a lower requirement is lossless and needs no
 /// conversion. The reverse misses, which is what keeps an export from picking
-/// up a reduced preview entry (`cache-plan.md`).
+/// up a reduced preview entry (`M3-responsiveness/cache.md`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Precision {
     /// 8-bit unsigned normalised.
@@ -271,7 +271,7 @@ pub enum Precision {
 /// one either. Deriving `PartialOrd` would make that mistake expressible, so
 /// this type deliberately does not — the only comparison the cache can write
 /// is equality. For the same reason the axis is excluded from any future
-/// approximate-hit scheme (`cache-plan.md`).
+/// approximate-hit scheme (`M3-responsiveness/cache.md`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Quality {
     /// Interactive preview: the fewest samples that still shows the effect.
@@ -1227,7 +1227,7 @@ impl ProcessorRegistry for Evaluator {
 ///
 /// One place decides what "the same evaluation" means, so the rule cannot
 /// drift between the pass-through path, the processing path and the layers
-/// that will key on it later (`cache-plan.md`). Every axis but
+/// that will key on it later (`M3-responsiveness/cache.md`). Every axis but
 /// [`Precision`] is matched by equality; precision is matched by order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct CacheIdentity {
@@ -2391,7 +2391,7 @@ impl Evaluator {
     /// The budget's pots are shared, so the output-stage frame cache and the
     /// shared decode cache can push node results out and be pushed out in
     /// turn. Whoever receives an eviction list routes the ids it does not own
-    /// here (`cache-plan.md`, `CACHE-5`) — and because a worker has a third
+    /// here (`M3-responsiveness/cache.md`, `CACHE-5`) — and because a worker has a third
     /// cache the evaluator cannot reach (`CACHE-8`, in the hooks), what this
     /// call cannot place is kept rather than discarded. Deciding an id
     /// belongs to nobody is the settling pass's job, not this one's.
@@ -3320,7 +3320,7 @@ impl Evaluator {
         // makes the reserved set and the evaluated set the same one. The port
         // stays visible and can still be disconnected — an existing document
         // must keep opening — and `ravel-cli render` reports every parameter
-        // this drops (`docs/implementation/render-warning-channel-plan.md`).
+        // this drops (`docs/implementation/done/render-warning-channel-plan.md`).
         let overlays = parameter_overlays(&node_ref, &mut input_values);
         let overridden =
             |key: &str| -> bool { overlays.iter().any(|(overlaid, _)| overlaid == key) };

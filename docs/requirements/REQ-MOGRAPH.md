@@ -37,7 +37,7 @@
   - [x] 寿命/サイズ/色が per-point 属性としてカーブ制御できる
   - [x] スクラブ・巻き戻しがシミュレーションキャッシュで破綻しない
   - [x] パーティクルポイントを他ノード（インスタンス複製等）のソースに使える（`scatter.points` が各粒にシェイプを立てる）
-- **実装**: CPU（`particle.simulate`、仕様は `procedural-geometry.md`「パーティクル」）。GPU シミュレーションは `particle-plan.md` 単位 6 で未実装。
+- **実装**: CPU（`particle.simulate`、仕様は `procedural-geometry.md`「パーティクル」）。GPU シミュレーションは `M6-expression/particle.md` 単位 6 で未実装。
 - **依存**: REQ-CORE-010, REQ-CORE-011, REQ-CORE-012, REQ-GPU-001
 
 ## REQ-MOGRAPH-003: 3D基本機能

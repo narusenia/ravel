@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! `particle.simulate`: frame-sequential point particles (REQ-MOGRAPH-002,
-//! `docs/implementation/particle-plan.md`).
+//! `docs/implementation/M6-expression/particle.md`).
 //!
 //! The node is a [`StatefulProcessor`]: the particles of frame `t` follow from
 //! those of frame `t - 1`, the parameters and inputs of frame `t`, and nothing
@@ -1920,7 +1920,7 @@ pub(crate) mod tests {
     }
 
     /// Wall time of one steady-state step at 10k and 100k live particles, for
-    /// the `max_points` default (`perf-baseline.md`). Run with
+    /// the `max_points` default (`docs/dev/perf-baseline.md`). Run with
     /// `cargo test -p ravel-nodes --release particle_step_time -- --ignored --nocapture`
     /// and read `uptime` first: a loaded machine measures the load.
     #[test]

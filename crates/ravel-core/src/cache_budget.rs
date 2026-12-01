@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! The single memory authority every Ravel cache answers to
-//! (`docs/implementation/cache-plan.md`, unit `CACHE-3`).
+//! (`docs/implementation/M3-responsiveness/cache.md`, unit `CACHE-3`).
 //!
 //! Ravel keeps several caches — evaluator node results, the GPU texture pool,
 //! later the output-stage frame cache and the shared decode cache. Left to
@@ -390,7 +390,7 @@ impl CacheBudget {
     ///
     /// This is what the texture pool is allowed to keep as idle: the pool
     /// holds no limit of its own, so the VRAM ceiling is decided in exactly
-    /// one place (`cache-plan.md`). The pool re-reads it when a texture is
+    /// one place (`M3-responsiveness/cache.md`). The pool re-reads it when a texture is
     /// released, so it **follows** the resident side rather than tracking it
     /// instantly — see the note on approximation in
     /// `ravel_gpu::texture_pool`.

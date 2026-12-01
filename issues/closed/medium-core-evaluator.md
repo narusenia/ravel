@@ -121,7 +121,7 @@ O(1) ハッシュ、ノードごとの確保ゼロ。
 > 実測で RON 360 段は 2 MiB スタックに収まり、464 段で溢れる）。上限は
 > `MAX_SUBNET_DEPTH`（**64 → 16**）が要求する段数の上に置かれ、保存側にも
 > 深さ検査が入ったので「保存できたが開けない」も消えた。詳細は
-> [`../closed/HIGH-26-ravprj-saves-deeper-than-it-loads.md`](../closed/HIGH-26-ravprj-saves-deeper-than-it-loads.md)
+> [`../closed/HIGH-26-ravprj-saves-deeper-than-it-loads.md`](HIGH-26-ravprj-saves-deeper-than-it-loads.md)
 > と `docs/dev/persistence.md` の「保存できたものは開ける」。
 >
 > **残っているのは評価側**（下記の `eval_node` / `pull_input` の再帰と、
@@ -379,7 +379,7 @@ fn positions_bounds(&self) -> Option<Rect> {
 ## MED-CORE-12 | bug | ドメインパラメータの選択肢を宣言していないノードがあり、タイポが既定値に黙って吸われる
 
 > 起票時は `MED-CORE-10` を名乗っていたが、その番号は
-> [closed/medium-core-evaluator.md](../closed/medium-core-evaluator.md) の
+> [closed/medium-core-evaluator.md](medium-core-evaluator.md) の
 > 「閉集合の文字列パラメータが dropdown でない」（解決済み）が既に使っている。
 > **同じ監査の取りこぼし分**なので内容は続きだが、ID は別に取り直した（2026-09-28）。
 

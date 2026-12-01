@@ -20,7 +20,7 @@
 
 ## 影響
 
-デコード経路の CPU 時間を支配する。[HIGH-16](../closed/HIGH-16-no-decoded-frame-cache.md) と乗算的に効く。
+デコード経路の CPU 時間を支配する。[HIGH-16](HIGH-16-no-decoded-frame-cache.md) と乗算的に効く。
 
 ## 修正方針
 
@@ -49,7 +49,7 @@
 > **方針 1 の実測効果は小さい。** 1080p / 8bit の `decode_video_frame` で
 > **-0.06〜0.10 ms（約 1%）**。この経路のコストは ingest が約 89% を占めており、
 > スケーラ生成はその外側の小さな項でしかない。詳細と計測順バイアスの訂正は
-> [`../../docs/implementation/perf-baseline.md`](../../docs/implementation/perf-baseline.md)
+> [`../../docs/implementation/perf-baseline.md`](../../docs/dev/perf-baseline.md)
 > の `HIGH-17` 節。
 
 ## 検証
@@ -59,5 +59,5 @@
 
 ## 関連
 
-- [HIGH-16](../closed/HIGH-16-no-decoded-frame-cache.md)
+- [HIGH-16](HIGH-16-no-decoded-frame-cache.md)
 - [medium/media-audio.md](../medium/media-audio.md) — 同関数の 8bit 固定変換による精度損失

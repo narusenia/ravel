@@ -81,6 +81,14 @@ Ravelは「ノードグラフファースト」のアーキテクチャ。全て
  結果をビューアに表示
 ```
 
+**タイムラインモデル**: `Document` は Composition を持ち、Composition は順序付きの
+レイヤーシェルを持ち、各レイヤーがノードネットワークを 1 つ所有する（REQ-LAYER）。
+シェルは時間配置・トランスフォーム・不透明度・ブレンドに加え、任意のタイムリマップ
+（レイヤーのネットワークだけをリタイムする）とトラックマット（別レイヤーのアルファ /
+輝度で切り抜く。マット元は自身を合成しない）を持つ。`compile_composition` がシェルを
+合成用の DAG ノードへ展開し、評価はレイヤーネットワークの境界を再帰的にまたぐ。
+オーディオはタイムリマップされない。実装は `crates/ravel-core/src/composition/`。
+
 **ノード評価の疑似コード**（レイヤーネットワークモデル v3、REQ-LAYER-007）:
 ```rust
 // 実装シグネチャ:
@@ -327,7 +335,7 @@ impl AnimationChannel {
 
 ### 再生クロック
 
-再生位置の正は状況で切り替わる（`docs/implementation/audio-plan.md` 決定 4、
+再生位置の正は状況で切り替わる（`docs/implementation/M1-correctness/audio.md` 決定 4、
 実装は `crates/ravel-app/src/audio/` と `src/playback.rs`）:
 
 - **アクティブコンプに音声トラックがあり出力デバイスが開けたとき**:
@@ -461,7 +469,7 @@ coalesce された `Params` が求めたプロセッサ再構築が失われる�
 > Viewer 用サービスだけで、レンダーとベンチマークは要求したフレームだけを
 > 評価する。
 > **ディスク層・共有デコードキャッシュは未実装**で、担当は
-> `docs/implementation/cache-plan.md` の `CACHE-8` / `CACHE-11`。
+> `docs/implementation/M3-responsiveness/cache.md` の `CACHE-8` / `CACHE-11`。
 > 予算の上限は**解決済みの `settings.toml` の `[cache]` から作られる**
 > （`SET-8`）。起動時は `ProjectState::new` が
 > `ResolvedSettings::cache_budget()` で予算を作り、その後の変更 —
@@ -498,7 +506,7 @@ coalesce された `Params` が求めたプロセッサ再構築が失われる�
 新しい受け入れ地点（結果を後から受け取るキャッシュや publish）を足すときは、
 この表に行を足し、「どの前提で作ったか」を照合する手段を同じ変更で入れる。
 経緯と個々の判断は
-[`result-provenance-plan.md`](../implementation/done/result-provenance-plan.md)。
+[`../implementation/done/result-provenance-plan.md`](../implementation/done/result-provenance-plan.md)。
 
 ## プロジェクトファイル構造
 
@@ -597,7 +605,7 @@ project.ravprj (zip)
 
 Ravel は UI フレームワークを**フォークして使う**。これは選択肢ではなく既定の
 事実で、本節はその範囲・境界・上流追従のコストを定める
-（`REQ-INFRA-009`、[`gpu-backend-plan.md`](../implementation/gpu-backend-plan.md)
+（`REQ-INFRA-009`、[`M8-platform/gpu-backend.md`](../implementation/M8-platform/gpu-backend.md)
 の `GPUBK-9`）。
 
 ### 二段構成

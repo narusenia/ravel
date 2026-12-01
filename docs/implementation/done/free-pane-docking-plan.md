@@ -11,7 +11,7 @@
 
 対象要件: REQ-UI-005 (v2)、REQ-UI-009 (v2)。関連: REQ-UI-004、REQ-UI-013。
 
-`panel-placement-plan.md`（#181）を **supersede** する。同計画の課題意識
+`M5-ux/panel-placement.md`（#181）を **supersede** する。同計画の課題意識
 （View トグルがプリセット配置依存）は本計画の DOCK-2 が既定スロット挿入として
 引き継ぐ。
 
@@ -297,7 +297,7 @@ ravel-app（配線）
 - アプリレベル: 全窓レイアウト + `WindowPlacement` + AlwaysOnTop を
   設定ディレクトリの専用 TOML（例: `<config>/ravel/layout.toml`）に保存、
   起動時復元（**LOW-APP-14 の解消**）。`settings.toml` の 4 層マージとは
-  独立させ、`settings-screen-plan.md` のスコープと衝突させない。
+  独立させ、`M3-responsiveness/settings-screen.md` のスコープと衝突させない。
 - カスタムワークスペースの名前付き保存/復元 UI（`PresetLibrary::save_custom`
   への導線 — REQ-UI-005 の未達受入条件）。
 - `.ravprj` 埋込: オプトイントグル（既定 OFF）。開いたとき

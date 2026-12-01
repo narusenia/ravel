@@ -251,7 +251,7 @@ format v4 のまま `#[serde(default)]` の追加フィールドとして入り�
 
 **v4 → v5 のベクタパラメータ畳み込み**
 （`ravel_core::composition::Document::fold_component_params`、実装計画は
-[`../implementation/vector-field-plan.md`](../implementation/vector-field-plan.md)
+[`../implementation/M6-expression/vector-field.md`](../implementation/M6-expression/vector-field.md)
 の単位 5）。ノードのパラメータは自由なキー / 値の対なので、旧ファイルの
 `center_x: Float(..)` はテンプレート宣言と一致しなくても RON パースを通り、
 黙って読まれなくなるだけ。だから `migrate_v4_to_v5` はバージョン印だけを
@@ -260,13 +260,13 @@ format v4 のまま `#[serde(default)]` の追加フィールドとして入り�
 
 **v5 → v6 のカーブパラメータ変換**
 （`Document::upgrade_curve_params`、実装計画は
-[`../implementation/properties-parameter-editors-plan.md`](../implementation/properties-parameter-editors-plan.md)
+[`../implementation/M5-ux/properties-parameter-editors.md`](../implementation/M5-ux/properties-parameter-editors.md)
 の単位 1）。`field.curve_remap` の `points` は `"0:0,1:1"` 文字列だったのを
 `ParameterValue::Curve` に変えた。理由も形も v5 と同じで、`migrate_v5_to_v6` は
 版印だけを進め、変換は `source_version < 6` のときに走る。
 
 **v7 → v8 の色のリニア化**（`Document::linearize_colors`、実装計画は
-[`../implementation/color-management-plan.md`](../implementation/color-management-plan.md)
+[`../implementation/M4-color/color-management.md`](../implementation/M4-color/color-management.md)
 の `CM-2`）。パイプラインがリニアになったので、作者が指定した色の**意味**が
 変わった。`migrate_v7_to_v8` は版印だけを進め、読み替えは
 `source_version < 8` のときに走る。色を持つ永続化を触るなら次の 4 点が要る。

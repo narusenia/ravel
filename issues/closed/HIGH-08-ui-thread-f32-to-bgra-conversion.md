@@ -16,7 +16,7 @@
 > UI スレッド占有の実測（Apple M5 / macOS 26.3 / release、40 フレーム平均）:
 > **1024×576（対話評価の上限）1.21 ms → 0、1920×1080 4.33 ms → 0**。
 > 60 fps 予算 16.7 ms に対し 1080p で 26% が空いた。変換自体もワーカー上で
-> 2.5 倍速くなっている。測定は `docs/implementation/perf-baseline.md`。
+> 2.5 倍速くなっている。測定は `docs/dev/perf-baseline.md`。
 >
 > ピクセル出力は不変。旧変換を `reference_bgra` として逐語で保存し、
 > `produces_the_same_bytes_as_the_previous_conversion` が丸め境界 64 段 +
@@ -41,7 +41,7 @@
 ## 影響
 
 UI スレッドのレイテンシに直接ミリ秒単位で加算される。
-[CRIT-01](../closed/CRIT-01-eval-update-notifies-whole-workspace.md) の再レンダー嵐と重なり体感を悪化させる。
+[CRIT-01](CRIT-01-eval-update-notifies-whole-workspace.md) の再レンダー嵐と重なり体感を悪化させる。
 
 ## 修正方針
 
@@ -56,4 +56,4 @@ UI スレッドのレイテンシに直接ミリ秒単位で加算される。
 
 ## 関連
 
-- [HIGH-09](HIGH-09-viewer-gpu-cpu-gpu-roundtrip.md), [HIGH-04](../closed/HIGH-04-per-frame-blocking-readback.md)
+- [HIGH-09](HIGH-09-viewer-gpu-cpu-gpu-roundtrip.md), [HIGH-04](HIGH-04-per-frame-blocking-readback.md)

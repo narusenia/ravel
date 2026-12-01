@@ -409,7 +409,7 @@ impl FrameBuffer {
     ///
     /// The reduction the output-stage frame cache applies when the request
     /// that produced the frame declared a floor of [`Precision::F16`] or
-    /// below (`cache-plan.md`, `CACHE-5`): the entry then *is* what it
+    /// below (`M3-responsiveness/cache.md`, `CACHE-5`): the entry then *is* what it
     /// promised and an `F32` request misses it rather than being served a
     /// reduced picture.
     ///

@@ -75,7 +75,7 @@ en カタログにキーがあるか検査する。
   `ravel-ui::node_locale` のレジストリ走査テストが en / ja 両方の欠落を落とす。
   `description` と `params.<name>` は任意。解決は
   `ravel-app::node_locale`（ラベルのキー欠落時は `type_key` にフォールバック）
-- **ロケールは環境設定 ▸ 言語から切り替えられる**（`settings-screen-plan.md` の
+- **ロケールは環境設定 ▸ 言語から切り替えられる**（`M3-responsiveness/settings-screen.md` の
   `SET-4`）。選択肢は `ravel_i18n::available_locales()`（順序不定なので
   呼び出し側でソート）で、ラベルは各カタログの `language.name`
   （`ravel_i18n::locale_display_name`）。**新しいロケールには `language.name` を

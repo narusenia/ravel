@@ -14,7 +14,7 @@
 //! cargo run -p ravel-core --release --example field_expression_scaling
 //! ```
 //!
-//! Results are recorded in `docs/implementation/perf-baseline.md`. Run it on
+//! Results are recorded in `docs/dev/perf-baseline.md`. Run it on
 //! an idle machine: a concurrent build moves the absolute numbers by more than
 //! the effect being measured. The **shape** is more robust than the absolute
 //! numbers, because the three sizes are measured round-robin rather than one

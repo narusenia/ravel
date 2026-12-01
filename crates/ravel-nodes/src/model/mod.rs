@@ -4,7 +4,7 @@
 //! Model import (REQ-3D-008): glTF / GLB and Wavefront OBJ into a [`Scene`].
 //!
 //! Geometry and normals only — materials, textures, animation and skinning
-//! are out of scope (`docs/implementation/3d-scene-plan.md`, unit 9). A
+//! are out of scope (`docs/implementation/M6-expression/3d-scene.md`, unit 9). A
 //! glTF node hierarchy becomes nested [`Scene`]s, so a transform on a parent
 //! node composes onto its children exactly as `scene.add` nesting does; OBJ
 //! has no hierarchy, so each of its objects is one flat entry.

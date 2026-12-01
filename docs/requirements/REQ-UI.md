@@ -88,7 +88,7 @@
   複製して分割・エリアを閉じる）。境界ドラッグでリサイズ。
   Blender 式コーナードラッグは採用しない。
 - **View トグル**: レイアウトツリーに無いパネルのトグルは `PanelKind` ごとの
-  既定スロットへ挿入する（#181 の解消。`panel-placement-plan.md` を吸収）。
+  既定スロットへ挿入する（#181 の解消。`M5-ux/panel-placement.md` を吸収）。
 - **永続化**: 全ウィンドウのレイアウトと配置をアプリレベル設定に保存し
   起動時に復元。カスタムワークスペースの名前付き保存/復元。`.ravprj` への
   埋込は保存時オプトイン（既定 OFF）で、開いたときの適用はセッション限定 —
@@ -147,7 +147,7 @@
   **設定 UI は「一覧」と「編集」の 2 段**に分ける。一覧（現在の割り当てとその由来を
   読む）と編集（chord をその場で入力し、衝突を検出する）は規模も前提も別物なので、
   受入条件も分けて数える。一覧までが
-  [`../implementation/settings-screen-plan.md`](../implementation/settings-screen-plan.md)
+  [`../implementation/M3-responsiveness/settings-screen.md`](../implementation/M3-responsiveness/settings-screen.md)
   の `SET-5`、編集は `SET-12`。
 - **受入条件**（一覧 / ファイル上書き）:
   - [x] ユーザーの `<config_base>/ravel/keybindings.toml` が既定の割り当てを上書きする

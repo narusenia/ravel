@@ -2402,7 +2402,7 @@ impl NodeEditorPanel {
     ///
     /// Nothing calls this but the command: `NodeMetadata::position` is saved
     /// data, and a collapse, an extract or a node insertion must not silently
-    /// rewrite where the user put things (`node-graph-readability-plan.md`).
+    /// rewrite where the user put things (`M5-ux/node-graph-readability.md`).
     /// A layout that moves nothing records no undo step, for the same reason
     /// [`Self::set_bypass`] does not.
     fn auto_layout_nodes(&mut self, cx: &mut Context<Self>) {
@@ -2529,7 +2529,7 @@ impl NodeEditorPanel {
     /// The choice is a preference rather than a property of this panel, this
     /// window or this project, so it is written to the global settings layer
     /// and read back by whatever node editor is built next
-    /// (`node-graph-readability-plan.md`, `NGR-3`). The field is kept in step
+    /// (`M5-ux/node-graph-readability.md`, `NGR-3`). The field is kept in step
     /// so the current panel repaints without waiting to be rebuilt.
     fn set_edge_style(&mut self, style: EdgeStyle, cx: &mut Context<Self>) {
         self.edge_style = style;

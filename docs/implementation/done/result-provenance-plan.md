@@ -218,7 +218,7 @@ happens-before により finalize は新しい設定を読んでいる。どち�
 ## Phase 4: 文書
 
 - `PROV-6`: `docs/specifications/architecture.md` の評価・キャッシュの節に
-  「受け入れ地点で前提を照合する」規則と 4 地点の表を書く。`cache-plan.md` の
+  「受け入れ地点で前提を照合する」規則と 4 地点の表を書く。`M3-responsiveness/cache.md` の
   `CACHE-5` / `CACHE-6` / `CACHE-8` の記述から本計画へ参照を張る。
   `docs/dev/doc-checklist.md` を辿る。計画を `done/` へ移す
 

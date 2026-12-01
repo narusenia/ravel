@@ -244,7 +244,7 @@ width   1920 ← auto
   作れるようにしても、**ラスタは依然コンプ解像度で周りが透明になるだけ**で、
   コンプ枠外へはみ出した内容は保持されない。
   `REQ-PLUGIN.md`（OFX の画像モデルは矩形 RGBA + RoD / ROI）と
-  `ofx-host-plan.md` の `OFX-4` 完了条件「RoD / ROI が Ravel の bbox と矛盾しない」が
+  `M8-platform/ofx-host.md` の `OFX-4` 完了条件「RoD / ROI が Ravel の bbox と矛盾しない」が
   いずれ強制するが、**前提が動くうちに計画書を書かない**（`REQ-PLUGIN` 自身が
   同じ理由で OFX の計画着手を `GPUBK-8` の後に置いている）。
 

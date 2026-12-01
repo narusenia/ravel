@@ -8,7 +8,7 @@
 
 ## 計画
 
-- [`color-management-plan.md`](../color-management-plan.md)
+- [`M4-color/color-management.md`](color-management.md)
 
 ## カラーマネジメント（REQ-RENDER-003 / REQ-CORE-009）
 
@@ -26,7 +26,7 @@
 
 CM-1〜5（自前の固定変換で骨格を作る単位）は #363 でマージ済み。`HIGH-25` を
 回収した。作業空間はリニア Rec.709 原色で、プロジェクト単位の切り替えフラグは
-持たない（`color-management-plan.md` の決定事項）。
+持たない（`M4-color/color-management.md` の決定事項）。
 
 **`CM-6`（`ocio-rs`）は 2026-08-10 に見送りを判断した。** 成熟度が計画時から
 変わっておらず（0.2.1 が 4 週間更新なし、star 3、直近のコミットが全部ビルド

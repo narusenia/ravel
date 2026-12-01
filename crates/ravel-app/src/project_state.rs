@@ -345,7 +345,7 @@ pub struct ProjectState {
     /// The cache budget the evaluation worker answers to, retained for the
     /// same reason: the render worker's evaluator gets a clone, so both
     /// answer to one authority rather than two independent limits
-    /// (`cache-plan.md`, `CACHE-3`).
+    /// (`M3-responsiveness/cache.md`, `CACHE-3`).
     ///
     /// Unconditional, unlike `eval` and `gpu`: accounting needs no adapter,
     /// and a session whose budget only exists on a machine with a GPU would
@@ -702,7 +702,7 @@ impl ProjectState {
         // inside `GpuEvalHooks`, before the worker thread that builds the
         // `Evaluator` exists, so both have to be handed the same budget from
         // here — that is what "one authority" means in practice
-        // (`cache-plan.md`, `CACHE-3`).
+        // (`M3-responsiveness/cache.md`, `CACHE-3`).
         //
         // The global layer is installed before the first window opens
         // (`main`), so its `[cache]` limits are in force from the first

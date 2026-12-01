@@ -269,7 +269,7 @@ Position ロールを宣言するかどうかの判断（下記）が逆にな�
 - **3D の `orient` / `scale3`。** `geometry.transform` は既に
   `channel3_parameter` なので Z 成分は通るが、インスタンスの
   `rot` / `scale` は 2D 専用属性のまま（`InstanceTransform` の doc）。
-  3D は `3d-scene-plan.md`
+  3D は `M6-expression/3d-scene.md`
 - **`geometry.transform` ノードの撤去。** 残す。入力を 1 つ取って
   変換するノードは、セクションと違って**グラフの途中に差し込める**
   （`merge` の後、`scatter` の前）ので役割が別

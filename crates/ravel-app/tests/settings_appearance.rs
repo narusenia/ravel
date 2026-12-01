@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Appearance settings, observed on the theme rather than on the controls
-//! (`docs/implementation/settings-screen-plan.md`, `SET-3`).
+//! (`docs/implementation/M3-responsiveness/settings-screen.md`, `SET-3`).
 //!
 //! Every assertion here reads `gpui_component::Theme` — the mode in force, the
 //! two theme configs, and a colour out of the palette. That a dropdown exists

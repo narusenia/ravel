@@ -19,7 +19,7 @@
 //! gpui-component's theme schema stops at colors, one font size and a radius.
 //! Spacing on a 4px step and named durations have nowhere to live in it, and
 //! adding them to the fork would collide on every upstream follow
-//! (`docs/implementation/ui-component-layer-plan.md`). Ravel's schema is
+//! (`docs/implementation/done/ui-component-layer-plan.md`). Ravel's schema is
 //! therefore authoritative, and `gpui_component::ThemeConfig` is *derived* from
 //! it by the application host — never the other way round. This crate does not
 //! depend on gpui-component and must not start to.
@@ -601,7 +601,7 @@ pub const DEFAULT_ICON_SIZE: Pixels = px(16.0);
 ///
 /// One size at both density steps, unlike an icon: the box is a *mark* rather
 /// than a glyph sized to its row, and 14px is what the visual spec fixed
-/// (`docs/implementation/ui-component-layer-plan.md`, "部品ごと"). A theme
+/// (`docs/implementation/done/ui-component-layer-plan.md`, "部品ごと"). A theme
 /// has no token for it because the schema models no control geometry.
 pub const CHECKBOX_SIZE: Pixels = px(14.0);
 /// The check or dash drawn inside a [`CHECKBOX_SIZE`] box.

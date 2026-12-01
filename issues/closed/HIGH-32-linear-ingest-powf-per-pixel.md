@@ -93,7 +93,7 @@ Apple M 系 / macOS、loadavg 6〜19、3 ラウンド）:
 ## 検証
 
 - 1080p / 4K のデコード 1 フレームあたり時間を、色空間ごと
-  （sRGB / Rec709 / PQ / Linear）に計測して `perf-baseline.md` に記録する
+  （sRGB / Rec709 / PQ / Linear）に計測して `docs/dev/perf-baseline.md` に記録する
 - **LUT の出力が `convert()` と厳密に一致する**ことをテストで固定する
   （`the_display_table_reproduces_the_transfer_function` と同じ形）
 - 既定の no-op 経路（`ColorSpace::WORKING`）がテーブルを引かずに素通りすること
@@ -102,8 +102,8 @@ Apple M 系 / macOS、loadavg 6〜19、3 ラウンド）:
 
 - [HIGH-17](HIGH-17-sws-scaler-recreated-per-frame.md) — 同じ関数。
   スケーラ再生成と per-pixel ループ。**同時に直すのが自然**
-- [HIGH-16](../closed/HIGH-16-no-decoded-frame-cache.md) — 解決済み。
+- [HIGH-16](HIGH-16-no-decoded-frame-cache.md) — 解決済み。
   順再生では効かないので本件を隠さない
-- [closed/HIGH-31](../closed/HIGH-31-float-decode-through-8bit-rgba.md) —
+- [closed/HIGH-31](HIGH-31-float-decode-through-8bit-rgba.md) —
   `a1b571d` が解決した本体。本件はその副作用ではなく `93919c6` が主因
 - `docs/specifications/color-management.md` — ingest 規則（`CM-2`）

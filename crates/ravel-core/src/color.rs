@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Colour spaces, transfer functions, primary matrices, 3D LUTs, and the one
-//! shared quantiser (`docs/implementation/color-management-plan.md`, CM-1).
+//! shared quantiser (`docs/implementation/M4-color/color-management.md`, CM-1).
 //!
 //! # Two axes, never one enum
 //!
@@ -524,7 +524,7 @@ pub fn quantize_u8(value: f32) -> u8 {
 /// evaluating the transfer function. The result is the same value the
 /// `encode`-then-`quantize` pair produces — bit for bit, by construction of
 /// the table — for a fraction of the cost. Numbers and conditions are in
-/// `docs/implementation/perf-baseline.md`.
+/// `docs/dev/perf-baseline.md`.
 ///
 /// This shaves the CPU cost; it does not make the transform free. `CM-7`
 /// bakes it into a GPU 3D LUT applied in the wgpu path, which removes the
@@ -1656,7 +1656,7 @@ mod tests {
     }
 
     /// Measurement harness for the display-transform numbers in
-    /// `docs/implementation/perf-baseline.md`. It measures rather than
+    /// `docs/dev/perf-baseline.md`. It measures rather than
     /// asserts, so it stays out of the normal run:
     ///
     /// ```text

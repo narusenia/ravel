@@ -662,7 +662,7 @@ GUI で調整した設定がそのまま効くという期待も裏切る。
 
 ## 関連
 
-- `docs/implementation/settings-screen-plan.md` の `SET-8`（#374）— 差を作った単位
+- `docs/implementation/M3-responsiveness/settings-screen.md` の `SET-8`（#374）— 差を作った単位
 - `MED-APP-10`（同ファイル）— 設定が効かない件の本体（GUI 側は解消済み）
 
 **解決済み**: この PR。global → project の設定層を `ravel-cli` の予算へ接続し、
@@ -766,7 +766,7 @@ GUI で調整した設定がそのまま効くという期待も裏切る。
 帰結が 3 つ:
 
 1. shape ノードを追加するたびにこの match を編集しないと bbox が出ない
-   （`geometry-ops-plan.md` 単位 11 の `shape.line` / `shape.grid` が該当）
+   （`M6-expression/geometry-ops.md` 単位 11 の `shape.line` / `shape.grid` が該当）
 2. `geometry.transform` や `scatter.*` を経た**実際の形状が反映されない**
 3. `docs/specifications/procedural-geometry.md` の設計原則 1
    「固定機能のリピーターを作らない」に対する既存の例外
@@ -1163,7 +1163,7 @@ Timeline に書き込み操作を足すこと**（ホイールを縦ズームに
 
 色ではない Vec4 パラメータが色スウォッチと `(r, g, b)` テキストで表示され、
 成分を個別に編集できない。**実例**: `attribute.set` の `type = "vec4"`
-（`vector-field-plan.md` 単位 5 で `value` が型駆動の 1 パラメータになった）。
+（`M6-expression/vector-field.md` 単位 5 で `value` が型駆動の 1 パラメータになった）。
 同じノードの `type = "color"` は色なので現状の描画が正しく、両者を
 テンプレート側の宣言で区別する必要がある。
 
@@ -1221,7 +1221,7 @@ Timeline に書き込み操作を足すこと**（ホイールを縦ズームに
 `Channel3` で宣言してから**。現状は `center_x` / `center_y` のように
 Float 2 本に分解されており（`crates/ravel-core/src/registry/builtin.rs:566-582`
 他）、Vector 行にほとんど到達しない。統合は
-`docs/implementation/vector-field-plan.md` 単位 5 が担当する。
+`docs/implementation/M6-expression/vector-field.md` 単位 5 が担当する。
 
 **検証**: 成分ラベルが型のアリティに応じて X / Y / Z / W になるテスト。
 
@@ -1239,7 +1239,7 @@ Float 2 本に分解されており（`crates/ravel-core/src/registry/builtin.rs
 > （perf、PR #344 で解決）と番号が衝突していた。台帳は ID で引くもので、
 > `scripts/docs.sh id MED-APP-30` が 2 票を返すのは索引の不具合なので、
 > **`UIX-7` B で `MED-APP-44` に振り直した**。動かしたのはこちら（新しい方）で、
-> perf 側は PR #344 / `HIGH-28` / `hands-on-findings-handoff.md` が
+> perf 側は PR #344 / `HIGH-28` / `docs/handoff/2026-08-08-hands-on-findings.md` が
 > **当時の記録として**参照しているため触っていない。
 >
 > **個票との差分**:
@@ -1272,7 +1272,7 @@ let names = match components.len() {
 2 成分だけ X / Y で、**3 成分以上は無条件に色扱い**。Vec3 パラメータに
 キーフレームを打つと、Timeline の子行が `R` / `G` / `B` と表示される。
 
-**再現**: `constant.vec3`（`vector-field-plan.md` 単位 6、#402）の値に
+**再現**: `constant.vec3`（`M6-expression/vector-field.md` 単位 6、#402）の値に
 キーフレームを打つ。
 
 **既存の票は覆っていない**:
@@ -1337,7 +1337,7 @@ let names = match components.len() {
 ドロップダウンはレイヤーフィールドの別経路、パラメータ → 出力ポート型の追随は
 どこにも無い（`set_params` が retype するのはパラメータポートだけ）。
 複数クレートに跨るので Design gate に当たる。
-→ [`done/contextual-parameter-options-plan.md`](../../docs/implementation/done/contextual-parameter-options-plan.md)
+→ [`../../docs/implementation/done/contextual-parameter-options-plan.md`](../../docs/implementation/done/contextual-parameter-options-plan.md)
 の `CPO-1`〜`CPO-7`。この issue はその単位が入った時点で閉じる。
 
 **残余**: v13 より前の文書で `port` に `"frame"` 以外が入っていた `layer.ref`

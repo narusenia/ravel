@@ -36,7 +36,7 @@
 
 - **autosave**（`auto_save_interval_seconds`）— オートセーブタスクが存在しない
 - **proxy 再生**（`proxy_resolution`）— 消費側が存在しない
-- **OCIO カラー設定** — 消費側が存在しない（`color-management-plan.md` の
+- **OCIO カラー設定** — 消費側が存在しない（`M4-color/color-management.md` の
   `CM-6` が開くまで動かない）
 
 `app_settings.rs` の外でこれらの名前が出てこないことで確認できる。

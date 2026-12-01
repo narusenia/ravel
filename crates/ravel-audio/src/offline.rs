@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Rendering a frame range's soundtrack in one pass
-//! (`docs/implementation/render-export-plan.md`, unit 4).
+//! (`docs/implementation/done/render-export-plan.md`, unit 4).
 //!
 //! Playback asks the [`Mixer`] for the next few milliseconds, over and over,
 //! from a device callback. A render asks it once, for a whole range, from
@@ -111,7 +111,7 @@ impl RangeMixdown {
 /// [`skipped`](RangeMixdown::skipped).
 ///
 /// Decoding is full-length and memory-resident (decision 8 of
-/// `audio-plan.md`), and every asset is decoded at most once however many
+/// `M1-correctness/audio.md`), and every asset is decoded at most once however many
 /// layers use it.
 pub fn mix_range(
     document: &Document,

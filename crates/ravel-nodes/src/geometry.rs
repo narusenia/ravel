@@ -88,7 +88,7 @@ impl NodeProcessor for GeometryTransformProcessor {
 
 /// The body of `geometry.transform`, shared with the **transform section** a
 /// template declares with `NodeTemplate::with_transform_section`
-/// (`docs/implementation/node-transform-section-plan.md`). A node that
+/// (`docs/implementation/done/node-transform-section-plan.md`). A node that
 /// declares the section reads the same parameter spellings, so one function
 /// serves both and the two can never drift apart.
 ///

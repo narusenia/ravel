@@ -140,15 +140,15 @@ tsukumoe の ADR-0014 に揃える。Ravel 向けの調整点は末尾の表。
 
 | M | ディレクトリ | 吸収するフェーズ | 代表的な計画（現ファイル名） |
 |---|---|---|---|
-| M0 | `M0-foundation/` | TASK-ID 世代（`archive/`）、初期の基盤 | `archive/task-*`、`done/layer-network-model-plan.md`、`done/gpui-command-focus-refactor-plan.md`、`done/playback-foundation-plan.md`、`developer-docs-plan.md` |
+| M0 | `M0-foundation/` | TASK-ID 世代（`archive/`）、初期の基盤 | `archive/task-*`、`done/layer-network-model-plan.md`、`done/gpui-command-focus-refactor-plan.md`、`done/playback-foundation-plan.md`、`M0-foundation/developer-docs.md` |
 | M1 | `M1-correctness/` | A, A2, A3, A4, A5, A6, B3 | `done/data-safety-plan.md`、`done/audio-correctness-plan.md`、`done/pointer-feedback-plan.md`、`done/result-provenance-plan.md`、`done/render-warning-channel-plan.md` |
 | M2 | `M2-format/` | B, B2 | `done/asset-identity-plan.md`、`done/discrete-keyframes-plan.md`、`done/parameter-groups-plan.md`、`done/exposed-parameters-plan.md` |
-| M3 | `M3-responsiveness/` | C, C2, C3, C4 | `settings-screen-plan.md`、`cache-plan.md`、`gpu-compositing-plan.md`、`done/zero-copy-viewer-plan.md`、`done/render-export-plan.md`、`done/gpu-device-loss-recovery-plan.md` |
-| M4 | `M4-color/` | CM | `color-management-plan.md` |
-| M5 | `M5-ux/` | UX, E | `refactor-plan-0808.md`、`done/viewer-*-plan.md`、`done/tool-system-plan.md` |
-| M6 | `M6-expression/` | D, F | `effects-library-plan.md`、`typography-plan.md`、`particle-plan.md`、`style-attributes-plan.md`、`vector-field-plan.md` |
-| M7 | `M7-output-layer/` | G | `layer-shell-wiring-plan.md`、`motion-blur-plan.md` |
-| M8 | `M8-platform/` | H, I | `gpu-backend-plan.md`、`plugin-system-plan.md`、`ofx-host-plan.md`、`gpui-kit-migration-plan.md`、`gpu-resident-geometry-plan.md` |
+| M3 | `M3-responsiveness/` | C, C2, C3, C4 | `M3-responsiveness/settings-screen.md`、`M3-responsiveness/cache.md`、`M3-responsiveness/gpu-compositing.md`、`done/zero-copy-viewer-plan.md`、`done/render-export-plan.md`、`done/gpu-device-loss-recovery-plan.md` |
+| M4 | `M4-color/` | CM | `M4-color/color-management.md` |
+| M5 | `M5-ux/` | UX, E | `M5-ux/workflow-ux.md`、`done/viewer-*-plan.md`、`done/tool-system-plan.md` |
+| M6 | `M6-expression/` | D, F | `M6-expression/effects-library.md`、`M6-expression/typography.md`、`M6-expression/particle.md`、`M6-expression/style-attributes.md`、`M6-expression/vector-field.md` |
+| M7 | `M7-output-layer/` | G | `M7-output-layer/layer-shell-wiring.md`、`M7-output-layer/motion-blur.md` |
+| M8 | `M8-platform/` | H, I | `M8-platform/gpu-backend.md`、`M8-platform/plugin-system.md`、`M8-platform/ofx-host.md`、`M8-platform/gpui-kit-migration.md`、`M8-platform/gpu-resident-geometry.md` |
 | M9 | `M9-audit-sweep/` | （新設）この計画 | `audit-sweep-plan.md` |
 
 #### Ravel 向けの調整点
@@ -159,7 +159,7 @@ tsukumoe の ADR-0014 に揃える。Ravel 向けの調整点は末尾の表。
 | 状態の表記 | 「完了」等の語 | **既存の記号を維持**（✅ 🟡 ⬜ ❓ ❌） | `ravel-impl` / `plane-sync` / `scripts/docs.sh` が記号を解釈している。語に変えると 3 か所の解釈を同時に直す必要があり、得るものが無い |
 | `issues/` | 無い | **残す**。索引は未解決分だけ、`closed/` は現状維持（更新しない） | 票は実装単位ではない（完了条件を持たない）という既存の区別を保つ |
 | `archive/tasks/`（52 本） | 無い | 削除する（利用者決定 2026-12-01） | 現行設計ではなく経緯の記録だけ。git 履歴に残る |
-| 計画でない文書 | — | `perf-baseline.md` → `docs/dev/perf-baseline.md`、`path-channel-design.md` → `docs/specifications/path-channel.md`、`hands-on-findings-handoff.md` → `docs/handoff/2026-08-08-hands-on-findings.md`、`plan.md` → 削除（中身は roadmap と specifications へ） | 計画ディレクトリには計画だけを置く |
+| 計画でない文書 | — | `docs/dev/perf-baseline.md` → `docs/dev/perf-baseline.md`、`docs/specifications/path-channel.md` → `docs/specifications/path-channel.md`、`docs/handoff/2026-08-08-hands-on-findings.md` → `docs/handoff/2026-08-08-hands-on-findings.md`、`plan.md` → 削除（中身は roadmap と specifications へ） | 計画ディレクトリには計画だけを置く |
 | `docs/implementation/README.md` | 無い | 削除。索引の役は roadmap と各 M の README が持つ | `scripts/docs.sh` の「索引から辿れない文書」検査の許可リストを差し替える |
 
 ### SWEEP-0-01 状態の置き場をマイルストーン表へ移す
@@ -207,8 +207,8 @@ tsukumoe の ADR-0014 に揃える。Ravel 向けの調整点は末尾の表。
 
 - **対象票**: MED-DOC-01（トップレベルの混在、`plan.md` の陳腐化）
 - **作業**: トップレベルの計画 38 本を対応表に従って `M*/` へ移し、
-  接尾辞と日付を落とす（例: `cache-plan.md` → `M3-responsiveness/cache.md`、
-  `refactor-plan-0808.md` → `M5-ux/workflow-ux.md`）。計画でない 3 本を
+  接尾辞と日付を落とす（例: `M3-responsiveness/cache.md` → `M3-responsiveness/cache.md`、
+  `M5-ux/workflow-ux.md` → `M5-ux/workflow-ux.md`）。計画でない 3 本を
   上の表のとおり移し、`plan.md` を削除する（「未実装」と書いた既に実装済みの
   記述は捨て、現在も正しい概要は `docs/specifications/architecture.md` か
   roadmap へ）。各計画の冒頭を REQ-ID・状態・依存の 3 行に揃える（状態は
@@ -794,7 +794,7 @@ tsukumoe の ADR-0014 に揃える。Ravel 向けの調整点は末尾の表。
 `Cargo.lock` を変えるのは `3-03`、`3-07`、`3-21` で、`3-21` は `3-07` にも
 依存させる（R2）。
 
-### PLUG-1（既存: `plugin-system-plan.md`）
+### PLUG-1（既存: `M8-platform/plugin-system.md`）
 
 - **対象票**: MED-CORE-09 の前半（未知の `type_key` が明示エラーになる）
 - 内容と完了条件は計画書が正。この計画では再定義しない
@@ -1024,7 +1024,7 @@ tsukumoe の ADR-0014 に揃える。Ravel 向けの調整点は末尾の表。
   従う）。`TooltipOverlays` の二重化を解く
 - **主に触るファイル**: `crates/ravel-dock/src/menu.rs`、`crates/ravel-widgets/src/`（新規メニュー、`tooltip.rs`）、
   メニューの利用側（`ravel-app` のパネル）、`docs/dev/add-widget.md`
-- **依存**: KIT-3（既存: `gpui-kit-migration-plan.md`）、SWEEP-3-14〜3-17（利用側のパネル）
+- **依存**: KIT-3（既存: `M8-platform/gpui-kit-migration.md`）、SWEEP-3-14〜3-17（利用側のパネル）
 - **完了条件**: `ravel-dock` にドック以外の部品が無い。gallery にメニューが出る
 
 ### SWEEP-3-21 設定フィールドのテスト経路（lock）
@@ -1446,7 +1446,7 @@ low をここで単位化する。
 | 票 | 食い違い | 扱い |
 |---|---|---|
 | LOW-APP-23 | **同じ ID が 2 件ある**（評価時間の表示位置 / スプラッシュ後の `window not found`） | 片方に新しい ID を振る必要がある（利用者判断）。この計画では前者を SWEEP-4-09、後者を SWEEP-5-04 に対応させた |
-| LOW-APP-23（評価時間） | `hands-on-findings-handoff.md` に 2026-08-09 の利用者判断「見送り」があるのに票は開いたまま | SWEEP-4-09 で再確認 |
+| LOW-APP-23（評価時間） | `docs/handoff/2026-08-08-hands-on-findings.md` に 2026-08-09 の利用者判断「見送り」があるのに票は開いたまま | SWEEP-4-09 で再確認 |
 | LOW-CORE-07 / LOW-UI-05 | 票は「`AI-2c` / `AI-2a` で解消する」と書くが、両単位はマージ済みで `Graph::set_params`（未知キーで `continue`）と `remove_layers`（ロック済みで `continue`）は変わっていない | 未解決として SWEEP-5-09 |
 | MED-CORE-08 / HIGH-41 | `bincode` はジャーナルだけでなく `eval/sim.rs` のハッシュ（`hash_comp_fields` ほか 3 箇所）でも使われている。`rayon` もコアではプール群だけが使う | SWEEP-1-01 でハッシュの直列化を置き換え、`rayon` も外す |
 | MED-CORE-08 | 削除は要件 REQ-PROJ-002（Must）の受入条件「操作ジャーナル」「ジャーナルリプレイで復元」と食い違う | SWEEP-1-01 で要件を改める（決定事項 1 の帰結） |

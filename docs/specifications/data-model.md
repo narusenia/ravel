@@ -425,7 +425,7 @@ im::HashMap<AssetId, MediaAssetEntry>` が評価時のアセット表
 （`ravel-core::composition::asset`）。キーは採番される `AssetId` で、
 表示名（`MediaAssetEntry::name`）とは別物 — 参照は ID なので MediaBin から
 自由に改名でき、同名の素材が 2 つあってもよい
-（`docs/implementation/asset-identity-plan.md`）。
+（`docs/implementation/done/asset-identity-plan.md`）。
 `media` ノードは `asset_id` パラメータでこの表を引き、`AssetKind` に応じて
 3 経路でフレームを得る。`Container` はレイヤーローカル時間（秒）から
 `media_frame = floor(t · media_fps)`（ストリーム末尾に clamp）でフレームを
@@ -658,7 +658,7 @@ struct ExposedParameters { entries: Vec<ExposedParameter> }  // 順序＝提示�
   `.ravprj` は手編集・マージされるテキストなので、不変条件を破る宣言は
   **その宣言だけを捨てて**プロジェクトは開く（警告に出す）。
 - **追従が要るのはパラメータキーの改名だけ。** ポート改名は「4 箇所を 1 操作で
-  書き換える」（`network-interface-editing-plan.md`）に宣言の束縛を 5 番目として
+  書き換える」（`M2-format/network-interface-editing.md`）に宣言の束縛を 5 番目として
   加え、`KeyRename` が同一 Document スナップショットで運ばれる。
 - **値の範囲は定数と素材参照に限る。** キーフレーム・式・`PathPoints` ・
   `Curve` は非対象で、宣言は値ソースを置き換えず `ChannelSource::Constant` の
@@ -944,7 +944,7 @@ disk_enabled = false
   通常エントリはこの枠を使えず、通常エントリの圧力で sim が退避されることも
   ない
 - `root` / `disk_limit_mb` / `disk_enabled` はディスク層の設定。**層の実装は
-  未実装で、担当は `docs/implementation/cache-plan.md` の `CACHE-11`。**
+  未実装で、担当は `docs/implementation/M3-responsiveness/cache.md` の `CACHE-11`。**
   `disk_enabled = false`（既定）では割り当ては 0 になる
 - **`vram_limit_mb` / `ram_limit_mb` / `sim_reserve_ratio` は実行時に届く**
   （`SET-8`）。起動時の予算は解決済みのこの節から作られ、環境設定 ▸

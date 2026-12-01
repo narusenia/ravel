@@ -20,7 +20,7 @@
 ## 問題
 
 第1段（`done/ui-responsiveness-plan.md`、`CRIT-01` / `HIGH-06` / `HIGH-07`）と
-第2段（`gpu-compositing-plan.md`、`HIGH-04` / `HIGH-05` / `HIGH-08`）は
+第2段（`M3-responsiveness/gpu-compositing.md`、`HIGH-04` / `HIGH-05` / `HIGH-08`）は
 **呼ばれる回数**と**1 ピクセルあたりのコスト**を落とした。第3段が扱うのは
 残った軸 — **要素数に対する 1 回あたりのコスト**である。
 
@@ -230,7 +230,7 @@ project notify を吸収できる。
 - 計装は**リリースビルドで測定コストを持たない**か、持つなら
   `debug_assertions` か feature で切れる
 - ドラッグ 1 回・再生 1 秒あたりの実行回数を測る手順が
-  `docs/implementation/perf-baseline.md` に載る
+  `docs/dev/perf-baseline.md` に載る
 - 計装を使った現状値（`RESP3-7`〜`RESP3-11` の before）を記録する
 
 ### `RESP3-6` `Params` ヒントでコンパイル済みチェーンを保持
@@ -400,7 +400,7 @@ project notify を吸収できる。
 
 - `roadmap.md` フェーズ C3
 - `done/ui-responsiveness-plan.md`（第1段）
-- `gpu-compositing-plan.md`（第2段）
-- `cache-plan.md`（`CacheIdentity` と無効化の粒度）
-- `perf-baseline.md`（測定シナリオ）
+- `M3-responsiveness/gpu-compositing.md`（第2段）
+- `M3-responsiveness/cache.md`（`CacheIdentity` と無効化の粒度）
+- `docs/dev/perf-baseline.md`（測定シナリオ）
 - `issues/README.md`（個票）

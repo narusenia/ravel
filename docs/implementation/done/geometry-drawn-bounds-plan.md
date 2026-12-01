@@ -281,7 +281,7 @@ Instance 域の `stroke_width` は別扱いで、**その階層の最大値に�
   引数に取る関数では原理的に塞げない** — ジオメトリは自分がどのノードに
   どう描かれるかを知らない。`shape.rect` は `stroke_width` を書かないので、
   `shape.rect` → `rasterize(stroke_width = 40)` は本計画の後も bbox が
-  内容より小さい。筋は `style-attributes-plan.md` の方向（線の指定を属性へ
+  内容より小さい。筋は `M6-expression/style-attributes.md` の方向（線の指定を属性へ
   寄せる）で、`LOW-APP-33` を**この残余として開いたまま**にしてある。
   Viewer が下流ノードのパラメータを読む案は採らない — 「測る関数は 1 つ」を
   2 つに戻す

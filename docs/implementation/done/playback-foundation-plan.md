@@ -94,7 +94,7 @@ Viewer ◀── ViewerFrame（世代フィルタ済み）◀── finalize ─
    — **実装済み**
    - 再生中の評価要求投函（frame 付き）と ViewerFrame 連続更新。
    - 完了: スモーク実行でフレームが進むこと（ログ/span）、
-     ドロップカウンタの記録。perf-baseline.md に再生時の
+     ドロップカウンタの記録。docs/dev/perf-baseline.md に再生時の
      フレームレート計測を追記（step 6 部分、シナリオ (e)）。
    - 共有 `PlaybackPosition` により選択駆動評価も再生ヘッド位置の
      フレームで評価される（一時停止中のパラメータ編集が frame 0 に

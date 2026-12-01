@@ -166,7 +166,7 @@ pub const SHELL_GROUPS: [PropertyGroup; 5] = [
 ];
 
 /// One After Effects-style *reveal* criterion: a property row is shown when it
-/// matches at least one active criterion (`refactor-plan-0808.md`, unit 5).
+/// matches at least one active criterion (`M5-ux/workflow-ux.md`, unit 5).
 ///
 /// The criteria filter the rows [`property_rows`] produces; they never change
 /// which rows exist. A row hidden by a filter is hidden everywhere — the

@@ -5,7 +5,7 @@
 //!
 //! An image sequence has nowhere to put sound, so a render whose composition
 //! has audio layers writes a WAV beside the frames, covering exactly the same
-//! frame range (`docs/implementation/render-export-plan.md`, unit 4). The mix
+//! frame range (`docs/implementation/done/render-export-plan.md`, unit 4). The mix
 //! itself is [`ravel_audio::offline::mix_range`] — the same mixer, the same
 //! document → track mapping, and the same fade and gain evaluation the
 //! application plays through. Nothing about the sound is decided here except

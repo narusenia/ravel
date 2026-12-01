@@ -10,7 +10,7 @@
 //! twin of the shader's `path_sample`: the same four answers from the same
 //! rules, so a feature that needs them (vertex colours, stroke alignment)
 //! gives the same picture on either path
-//! (`docs/implementation/path-shading-plan.md`).
+//! (`docs/implementation/M6-expression/path-shading.md`).
 //!
 //! "Same rules" is structural, not a promise. The vertex layout is the one the
 //! GPU reads — device-space vertices with [`super::CONTOUR_BREAK`] sentinels

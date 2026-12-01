@@ -15,8 +15,8 @@
 > リードバック／アップロード／`wait`／明示 `flush`／バッチ上限でのみ submit する
 > （アプリではビューアのリードバックがフレームごとの flush 点 = 1 submit / フレーム）。
 > 未使用だった `GpuTask` trait は除去。10 レイヤー再生形で submits 29/評価 → 0.48/評価、
-> `evaluate` 合計 −16%。設計は `docs/implementation/gpu-backend-plan.md`（GPUBK-2）、
-> 計測は `docs/implementation/perf-baseline.md`。
+> `evaluate` 合計 −16%。設計は `docs/implementation/M8-platform/gpu-backend.md`（GPUBK-2）、
+> 計測は `docs/dev/perf-baseline.md`。
 
 **該当**: `crates/ravel-nodes/src/blur.rs:75-118`, `:147-163`,
 `color_correct.rs:88-134`, `merge.rs:120-173`, `transform.rs:130-176`,
@@ -46,7 +46,7 @@ M 個の GPU ノード連鎖でフレームあたり M 回超の submit と M �
 > ブラーは水平パスで premultiply、垂直パスで un-premultiply して2パス構成を維持。
 > transform はタップ単位で範囲外を透明にし、CPU シェル transform と一致させた
 > （クランプに戻すと落ちるテストあり）。設計は
-> `docs/implementation/gpu-compositing-plan.md`（GPUCOMP-3 / 4）。
+> `docs/implementation/M3-responsiveness/gpu-compositing.md`（GPUCOMP-3 / 4）。
 
 **該当**: `crates/ravel-nodes/src/shaders/blur.wgsl:34-49`,
 `shaders/transform.wgsl:18-38`（対比: `crates/ravel-nodes/src/comp/transform.rs:94-125`）
@@ -167,7 +167,7 @@ N 個の GPU ノードに供給される CPU 常駐 `FrameBuffer`（デコード
 > とおり、これは設計判断ではなく回帰だった。`GPUBK-8` の実装メモが
 > 「`id<MTLCommandQueue>` は取れない」「OFX ホストは別タイムラインの
 > キューを作って同期する」と申し送っていた前提が外れたので、
-> `gpu-backend-plan.md` / `roadmap.md` / `interop.rs` の該当記述を訂正した。
+> `M8-platform/gpu-backend.md` / `roadmap.md` / `interop.rs` の該当記述を訂正した。
 > `interop` への取得口は消費者（OFX ホスト）と一緒に足す。
 >
 > D3D12 は 29.0.4 で無変更で、`raw_device` / `raw_queue` / `Queue::as_raw` /
@@ -219,7 +219,7 @@ gfx-rs/wgpu v29 ... zed-industries/wgpu@357a0c5
 ```
 
 Linux の GLES/EGL 限定のパッチで、Ravel は GLES を使わない
-（`gpu-backend-plan.md` の「非対象」に OpenGL が名指しされている）。
+（`M8-platform/gpu-backend.md` の「非対象」に OpenGL が名指しされている）。
 しかも upstream v29 より 4 コミット遅れている。`gpui-ce` 側も
 `wgpu = "29.0.3"` を crates.io から取っており、このフォークを見ていない。
 
@@ -238,7 +238,7 @@ Windows / Linux の CI が通ること（EGL パッチを捨てるので Linux �
 
 **注意**: 将来 wgpu にパッチが要ると判断した場合（例: `wgpu-hal` の
 `metal::QueueShared::raw` が private で OFX に `id<MTLCommandQueue>` を
-渡せない件 — `gpu-backend-plan.md` の `GPUBK-8` 節）、フォークに戻す前に
+渡せない件 — `M8-platform/gpu-backend.md` の `GPUBK-8` 節）、フォークに戻す前に
 **gpui-ce 側も同じ rev に揃える**こと。片側だけ動かすとこの状態に戻る。
 
 ## MED-GPU-10 | bug | `geometry.transform` がベジェ接線を変換しないので、回転・スケールで曲線の形が壊れる
@@ -366,7 +366,7 @@ scale = outer.scale * local.scale   （成分ごと）
 > プリミティブの値）。被覆は CPU では引き続き zeno が決め、頂点色を持たないパスは per-pixel 走査を
 > しない。塗りは案 A（1 色のまま。Point の `Cd` は無視）。`stroke_align`（0=中央 / 1=内側 /
 > 2=外側）は同じ評価器の符号付き距離で CPU / GPU とも被覆を作る。
-> 設計は `docs/implementation/path-shading-plan.md`。
+> 設計は `docs/implementation/M6-expression/path-shading.md`。
 
 **該当**: `crates/ravel-nodes/src/rasterize/mod.rs:503`（`element_colors`）、
 `:607`（`path_vertex_mask`）、`:753`、`:885`
@@ -391,7 +391,7 @@ shape.line → attribute.curveu → field.attribute("u") → field.ramp
   → field.apply(target = "Cd") → rasterize
 ```
 
-`field.apply` までは正しく点ごとの色が乗る（`style-attributes-plan.md` 単位 6 の
+`field.apply` までは正しく点ごとの色が乗る（`M6-expression/style-attributes.md` 単位 6 の
 テストが pin している）が、`rasterize` が読まない。
 
 **修正の障壁**（着手前に読むこと）:
@@ -404,7 +404,7 @@ shape.line → attribute.curveu → field.attribute("u") → field.ramp
   `Mask::render_into` で 0..255 の被覆を得て 1 色でブレンドする
   （`Canvas::blend_coverage`）。頂点色の補間には「その画素がどの頂点の間にあるか」が
   要り、被覆マスクだけでは出せない。**CPU 側の方式決定が最初の関門**
-- **`stroke_align` が同じ理由で `style-attributes-plan.md` 単位 3 へ繰り延べ
+- **`stroke_align` が同じ理由で `M6-expression/style-attributes.md` 単位 3 へ繰り延べ
   済み。** CPU に概念が無いものを近似すると CPU/GPU 一致が壊れる、という同じ構図。
   **この 2 つは同じ判断の下にあるのでまとめて設計する価値がある**
 - 複数クレートに跨るので **AGENTS.md の設計ゲートに該当する。計画書が要る**
@@ -416,5 +416,5 @@ shape.line → attribute.curveu → field.attribute("u") → field.ramp
 2. Point → Primitive のフォールバック（先頭 or 平均） — 期待と違う絵が出る
 3. **頂点補間** — 採用方針。ただし上の障壁により計画書が要る
 
-**関連**: `style-attributes-plan.md` 単位 6 の注記（完了条件をこの制約に
+**関連**: `M6-expression/style-attributes.md` 単位 6 の注記（完了条件をこの制約に
 合わせて直してある）、同 単位 1 / 単位 3（`stroke_align`）

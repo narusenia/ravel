@@ -3,7 +3,7 @@
 
 //! The memory cap on full-length audio decode, against a real file.
 //!
-//! Decision 8 of `docs/implementation/audio-plan.md` decodes a whole asset
+//! Decision 8 of `docs/implementation/M1-correctness/audio.md` decodes a whole asset
 //! into memory and caps it at [`MAX_DECODE_BYTES`]. The cap only means
 //! something if crossing it is *noticed*: an asset that quietly stopped at
 //! 128 MiB would render as sound that cuts out partway, which is worse than

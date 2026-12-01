@@ -45,7 +45,7 @@ const MAX_BEATS_PER_QUERY: usize = 4096;
 ///
 /// This is **UI state, not a composition attribute**: it steers nothing in
 /// the rendered picture, so it is persisted in `ui_state.json` rather than in
-/// the document (`docs/implementation/refactor-plan-0808.md`, unit 8).
+/// the document (`docs/implementation/M5-ux/workflow-ux.md`, unit 8).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BpmGrid {

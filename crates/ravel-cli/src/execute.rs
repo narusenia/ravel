@@ -63,7 +63,7 @@ impl CancelFlag {
 ///
 /// `budget` is the same one the hooks were built with, so the worker's node
 /// cache, the texture pool and the shared decode cache are counted against
-/// one ceiling rather than three (`cache-plan.md`, `CACHE-3`).
+/// one ceiling rather than three (`M3-responsiveness/cache.md`, `CACHE-3`).
 pub fn execute<H: EvalWorkerHooks>(
     hooks: H,
     budget: SharedCacheBudget,

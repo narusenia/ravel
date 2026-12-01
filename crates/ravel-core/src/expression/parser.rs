@@ -4,7 +4,7 @@
 //! Recursive-descent parser for the expression language.
 //!
 //! The grammar is the one recorded in
-//! `docs/implementation/expression-language-plan.md`, loosest binding first:
+//! `docs/implementation/done/expression-language-plan.md`, loosest binding first:
 //!
 //! ```text
 //! expr           := ternary

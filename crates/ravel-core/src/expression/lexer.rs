@@ -4,7 +4,7 @@
 //! Hand-written lexer for the expression language.
 //!
 //! The token set is fixed by the surface syntax recorded in
-//! `docs/implementation/expression-language-plan.md`: C/After-Effects-style
+//! `docs/implementation/done/expression-language-plan.md`: C/After-Effects-style
 //! operators, decimal number literals, `[A-Za-z_][A-Za-z0-9_]*` identifiers,
 //! `.` for both context namespaces (`res.width`) and attribute components
 //! (`@P.x`), and `@` introducing an attribute reference.

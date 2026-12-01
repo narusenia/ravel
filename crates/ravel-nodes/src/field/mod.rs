@@ -2304,7 +2304,7 @@ mod tests {
 
     // ---- agreement with the value-domain `vector.*` nodes -----------------
     //
-    // `vector-field-plan.md` unit 8 could not pin these when it landed,
+    // `M6-expression/vector-field.md` unit 8 could not pin these when it landed,
     // because the field side did not exist yet. The two implementations are
     // separate — one transforms a column in `ravel-core`, the other a wire
     // value in `ravel-nodes` — so nothing but a test keeps them answering the

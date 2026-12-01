@@ -13,7 +13,7 @@
 //! 1. **Blocking fence-wait granularity.** `wgpu`'s `PollType::Wait` on the
 //!    Metal backend polls the command buffer status and `thread::sleep(1ms)`s
 //!    when it is not done, so a wait rounds up to a 1 ms multiple
-//!    (`perf-baseline.md`). Compared against `waitUntilCompleted` and against
+//!    (`docs/dev/perf-baseline.md`). Compared against `waitUntilCompleted` and against
 //!    a status spin.
 //! 2. **Per-pass encode cost.** `wgpu` records every dispatch as its own
 //!    compute pass (`ComputePipeline::dispatch` in `crate::compute`), which on
@@ -26,7 +26,7 @@
 //! Because the two sides run the same kernel over the same textures with the
 //! same threadgroup geometry, the difference is attributable to the
 //! description layer. What it does *not* give is a frame-level number: see the
-//! `GPUBK-14` section of `docs/implementation/gpu-backend-plan.md` for what
+//! `GPUBK-14` section of `docs/implementation/M8-platform/gpu-backend.md` for what
 //! this probe is and is not evidence for.
 //!
 //! Run with `--release`; the numbers are meaningless in a debug build.

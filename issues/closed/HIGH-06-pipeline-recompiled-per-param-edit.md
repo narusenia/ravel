@@ -7,7 +7,7 @@
 | 領域 | ravel-gpu / シェーダ・パイプライン, ravel-app / eval_hooks |
 | 該当 | `crates/ravel-gpu/src/shader.rs:133-137`, `crates/ravel-gpu/src/compute.rs:52-88`, `crates/ravel-app/src/eval_hooks.rs:73-113` |
 
-> **解決済み**: PR #193（2026-07-28）。3点すべて実施。実測は `docs/implementation/perf-baseline.md`「RESP-3 完了時」。
+> **解決済み**: PR #193（2026-07-28）。3点すべて実施。実測は `docs/dev/perf-baseline.md`「RESP-3 完了時」。
 > 設計は `docs/implementation/done/ui-responsiveness-plan.md`。
 
 ## 現状
@@ -31,7 +31,7 @@ GPU ノードのコンストラクタは `ShaderManager::compile_source` を呼�
 ブラー半径スライダーのドラッグ = 変更イベントごとにコンピュートパイプライン再コンパイル。
 
 **当初この項目を「編集中の体感を最も悪化させている要因」と書いたが、測定はそれを支持しない。**
-`perf-baseline.md`「RESP-3 完了時」の実測では、変更前でも
+`docs/dev/perf-baseline.md`「RESP-3 完了時」の実測では、変更前でも
 `register_processors`（全プロセッサ再登録 + パイプライン再生成 + naga 再検証）は
 tick の約23%（0.31 ms / 1.31 ms）で、残りは `gpu_upload` と GPU ノードの
 `node_process`。編集時の体感の主因は第2段

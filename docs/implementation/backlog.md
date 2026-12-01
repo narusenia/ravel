@@ -40,28 +40,28 @@
 
 | 項目 | 担当計画 | 単位 |
 |---|---|---|
-| ノード検索を type 名でも引く | `refactor-plan-0808.md` | UX-4 |
-| AE の reveal ショートカット一式 | `refactor-plan-0808.md` | UX-5 |
-| Timeline に値のスクラブ | `refactor-plan-0808.md` | UX-6 |
-| Shift + プレイヘッド移動でキーへスナップ | `refactor-plan-0808.md` | UX-7 |
-| AE 相当の Timeline ショートカット | `refactor-plan-0808.md` | UX-7 |
-| コンポの Duration を可視化 | `refactor-plan-0808.md` | UX-8 |
-| Timeline の BPM グリッド | `refactor-plan-0808.md` | UX-8 |
-| ループ範囲の指定とループ再生 | `refactor-plan-0808.md` | UX-9 |
-| AssetImport 時の自動配置をやめる | `refactor-plan-0808.md` | UX-10 |
-| Outliner からのレイヤー追加 | `refactor-plan-0808.md` | UX-10 |
-| 停止したら再生開始位置へ戻す | `refactor-plan-0808.md` | UX-11 |
-| 起動時にコンポを作るかの on/off | `refactor-plan-0808.md` | UX-11 |
-| ノードの自動整列 | `node-graph-readability-plan.md` | NGR-1, NGR-2 |
-| 型でエッジの色を変える | `node-graph-readability-plan.md` | NGR-4 |
-| NodeEditor の上→下フローモード | `node-graph-readability-plan.md` | NGR-5 |
-| Reroute ノード | `node-graph-readability-plan.md` | NGR-6 |
-| エッジの間にノードを挟む | `node-graph-readability-plan.md` | NGR-7 |
-| Wrangle 相当 | `wrangle-plan.md` | WRG-1〜7 |
+| ノード検索を type 名でも引く | `M5-ux/workflow-ux.md` | UX-4 |
+| AE の reveal ショートカット一式 | `M5-ux/workflow-ux.md` | UX-5 |
+| Timeline に値のスクラブ | `M5-ux/workflow-ux.md` | UX-6 |
+| Shift + プレイヘッド移動でキーへスナップ | `M5-ux/workflow-ux.md` | UX-7 |
+| AE 相当の Timeline ショートカット | `M5-ux/workflow-ux.md` | UX-7 |
+| コンポの Duration を可視化 | `M5-ux/workflow-ux.md` | UX-8 |
+| Timeline の BPM グリッド | `M5-ux/workflow-ux.md` | UX-8 |
+| ループ範囲の指定とループ再生 | `M5-ux/workflow-ux.md` | UX-9 |
+| AssetImport 時の自動配置をやめる | `M5-ux/workflow-ux.md` | UX-10 |
+| Outliner からのレイヤー追加 | `M5-ux/workflow-ux.md` | UX-10 |
+| 停止したら再生開始位置へ戻す | `M5-ux/workflow-ux.md` | UX-11 |
+| 起動時にコンポを作るかの on/off | `M5-ux/workflow-ux.md` | UX-11 |
+| ノードの自動整列 | `M5-ux/node-graph-readability.md` | NGR-1, NGR-2 |
+| 型でエッジの色を変える | `M5-ux/node-graph-readability.md` | NGR-4 |
+| NodeEditor の上→下フローモード | `M5-ux/node-graph-readability.md` | NGR-5 |
+| Reroute ノード | `M5-ux/node-graph-readability.md` | NGR-6 |
+| エッジの間にノードを挟む | `M5-ux/node-graph-readability.md` | NGR-7 |
+| Wrangle 相当 | `M5-ux/wrangle.md` | WRG-1〜7 |
 
 `Wrangle 相当` の元の記述は「式言語（`EXPR-*`）と WGSL シェーダノード
 （`PLUG-3`）の交差点」だったが、**`PLUG-3` は要らない**というのが調査の
-結論。根拠は `wrangle-plan.md` の「調査で分かったこと」。
+結論。根拠は `M5-ux/wrangle.md` の「調査で分かったこと」。
 
 #### まだ計画の無いもの
 
@@ -80,11 +80,11 @@
 | REQ-CORE-010 | 属性の削除 / Lua 式からの参照 | MOD-4 / なし |
 | REQ-CORE-011 | 全部 | `done/stateful-eval-plan.md` |
 | REQ-MOGRAPH-001 | フィールド変調 / 変調結果 / Lua 式 | MOD-1〜5 / なし |
-| REQ-MOGRAPH-004 | 全部 | `typography-plan.md` |
-| REQ-MOGRAPH-005 | ほぼ全部 | `effects-library-plan.md`（トランジション除く） |
+| REQ-MOGRAPH-004 | 全部 | `M6-expression/typography.md` |
+| REQ-MOGRAPH-005 | ほぼ全部 | `M6-expression/effects-library.md`（トランジション除く） |
 
 Should 以下で状態が変わったもの:
 
 | 要件 | 変更 |
 |---|---|
-| REQ-CORE-013 | Could → **Should**。「v1 では採用しない」を撤回（`evaluation-scope-plan.md`） |
+| REQ-CORE-013 | Could → **Should**。「v1 では採用しない」を撤回（`M6-expression/evaluation-scope.md`） |

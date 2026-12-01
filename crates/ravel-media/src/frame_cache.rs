@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! The decoded-frame cache every media consumer shares
-//! (`docs/implementation/cache-plan.md`, unit `CACHE-8`).
+//! (`docs/implementation/M3-responsiveness/cache.md`, unit `CACHE-8`).
 //!
 //! Before this module the only memory of a decode was per-consumer and one
 //! entry deep: the `media` node kept the reader it had opened plus the last
@@ -52,7 +52,7 @@
 //! [`Reservation`] for [`CacheKind::MediaFrame`] and the shared
 //! [`CacheBudget`](ravel_core::cache_budget::CacheBudget) decides what has to
 //! go — a private eviction policy here would be exactly the second authority
-//! `cache-plan.md` exists to prevent.
+//! `M3-responsiveness/cache.md` exists to prevent.
 //!
 //! # Eviction lists name entries this cache does not own
 //!

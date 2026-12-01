@@ -1,7 +1,7 @@
 // Copyright 2026 Ravel Contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! GPU-resident geometry (`docs/implementation/gpu-resident-geometry-plan.md`,
+//! GPU-resident geometry (`docs/implementation/M8-platform/gpu-resident-geometry.md`,
 //! unit 1).
 //!
 //! [`GpuGeometry`] is the GPU counterpart of [`ravel_core::geometry::Geometry`]

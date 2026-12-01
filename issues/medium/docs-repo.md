@@ -6,7 +6,7 @@
 
 **該当**: `docs/implementation/README.md`, `docs/implementation/backlog.md` (1,502 行), `docs/implementation/roadmap.md` (1,206 行), `docs/implementation/plan.md` (241 行)
 
-- トップレベルに 42 ファイル（34 本の `*-plan.md` + `hands-on-findings-handoff.md` 等）が並び、`README.md` のステータス分類が実態と乖離している（`gpu-compositing-plan.md` は 9 単位完了済みなのに `In progress`、`3d-scene-plan.md` / `particle-plan.md` / `layer-shell-wiring-plan.md` / `cache-plan.md` / `color-management-plan.md` / `ci-cache-plan.md` などは大半マージ済みなのに `Planned`、`panel-placement-plan.md` は置換済みなのにトップレベル残留）。
+- トップレベルに 42 ファイル（34 本の `*-plan.md` + `docs/handoff/2026-08-08-hands-on-findings.md` 等）が並び、`README.md` のステータス分類が実態と乖離している（`M3-responsiveness/gpu-compositing.md` は 9 単位完了済みなのに `In progress`、`M6-expression/3d-scene.md` / `M6-expression/particle.md` / `M7-output-layer/layer-shell-wiring.md` / `M3-responsiveness/cache.md` / `M4-color/color-management.md` / `M8-platform/ci-cache.md` などは大半マージ済みなのに `Planned`、`M5-ux/panel-placement.md` は置換済みなのにトップレベル残留）。
 - `plan.md` が「ステートフルシミュレーションや多層フレームキャッシュは未実装」「collapse/extract が未実装」など既に完了済みの内容を未実装と記述したまま。
 - `backlog.md` は **382 完了行 vs 80 未完了行（82.7% が完了履歴）**、68 計画節のうち 43 節が 100% 完了済み。`roadmap.md` も 20 フェーズ中 15 フェーズが完了済みで、冒頭の `issues/ の 102 件` も実数（191 件）と食い違う。
 

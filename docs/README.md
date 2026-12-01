@@ -83,8 +83,8 @@ mise run docs:check            # リンク切れ / 索引漏れ / issue 件数�
 | `M{n}-*/README.md` | マイルストーンごとの**単位表。状態と依存はここだけで管理する** |
 | `M{n}-*/` の計画書 | 機能ごとの計画書（設計の正） |
 | [backlog.md](implementation/backlog.md) | 予定の決まっていない項目だけ |
-| [plan.md](implementation/plan.md) | サブシステム別の実装概要（`SWEEP-0-02` で削除予定） |
-| [perf-baseline.md](implementation/perf-baseline.md) | 評価とレンダーの測定値 |
+| [dev/perf-baseline.md](dev/perf-baseline.md) | 評価とレンダーの測定値 |
+| [handoff/](handoff/) | セッション引き継ぎ（日付付き。古いものは削除する） |
 | [done/](implementation/done/) | 完了した計画（`SWEEP-0-03` で `M*/` へ移る） |
 | [archive/](implementation/archive/) | 旧 TASK-ID 世代。**由来の記録であって現行設計ではない** |
 

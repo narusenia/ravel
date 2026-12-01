@@ -16,7 +16,7 @@
 >
 > | 症状 | 状態 |
 > |---|---|
-> | UI スレッドでの f32 → BGRA 変換 | ✅ `GPUCOMP-9`（#284）が評価ワーカーへ移した（`HIGH-08` 解決）。さらに #363 で **10.1× 高速化**（rayon + 境界表、`perf-baseline.md`） |
+> | UI スレッドでの f32 → BGRA 変換 | ✅ `GPUCOMP-9`（#284）が評価ワーカーへ移した（`HIGH-08` 解決）。さらに #363 で **10.1× 高速化**（rayon + 境界表、`docs/dev/perf-baseline.md`） |
 > | リードバック実装そのもの | ✅ `GPUCOMP-8` を `GPUBK-6`（#282）が回収 |
 > | 解像度上限（`VIEWER_MAX_DIM`） | ✅ `VRES-1`（#300）が定数を撤去し係数モデルへ |
 > | **GPU→CPU→GPU の往復** | ✅ **macOS / Linux / Windows すべて解決**（下記） |
@@ -30,7 +30,7 @@
 > | **Windows** | ✅ 解決（#391） | `ZC-7` / `ZC-8`（GPUI wgpu/DX12 renderer とデバイス採用） |
 >
 > 引受計画:
-> [`zero-copy-viewer-plan.md`](../../docs/implementation/done/zero-copy-viewer-plan.md)。
+> [`../../docs/implementation/done/zero-copy-viewer-plan.md`](../../docs/implementation/done/zero-copy-viewer-plan.md)。
 > `ZC-1`（#373）が判断ゲートを開け、`ZC-2`（#382）が GPUI の Metal デバイスを
 > 取り込み、`ZC-3`（#384）が surface 経路を通し、`ZC-4`（#386）が寿命を閉じて
 > 既定を有効にした。`ZC-5`（#388）は Linux の描画側、`ZC-7` は Windows の
@@ -64,7 +64,7 @@ GPU 評価されたフレームは毎回
 `ViewerResolution` 係数（既定 `Half`）に置き換わっている。**この経路の
 コストは変わっていない** — 変わったのは、ユーザーが `Full` を選んで
 コンポ解像度で評価できるようになり、そのとき本 issue のコストを
-まともに踏むこと。`GPUBK-9` の計測（`perf-baseline.md`）では 1080p 全体
+まともに踏むこと。`GPUBK-9` の計測（`docs/dev/perf-baseline.md`）では 1080p 全体
 約 15.8 ms のうち転送 2.04 ms + BGRA 変換 1.63 ms が本 issue の範囲で、
 支配項ではない（約 23%）。
 
@@ -96,9 +96,9 @@ GPU 評価されたフレームは毎回
 - **時間の実測は載せていない。** 消える段のうち「GPUI のアップロードと
   アトラス churn」は gpui-ce の内部にありウィンドウ無しには測れず、
   総和を主張すると測れない部分を含んだ数字になる。`ZC-1` の推定
-  （`perf-baseline.md`、段 2 + 段 3 = 1.70〜4.70 ms）は**下限** —
+  （`docs/dev/perf-baseline.md`、段 2 + 段 3 = 1.70〜4.70 ms）は**下限** —
   測れない段 4 はそこに上積みされる
 
 ## 関連
 
-- [HIGH-04](../closed/HIGH-04-per-frame-blocking-readback.md), [HIGH-05](../closed/HIGH-05-shell-chain-cpu-per-pixel.md), [HIGH-08](../closed/HIGH-08-ui-thread-f32-to-bgra-conversion.md)
+- [HIGH-04](HIGH-04-per-frame-blocking-readback.md), [HIGH-05](HIGH-05-shell-chain-cpu-per-pixel.md), [HIGH-08](HIGH-08-ui-thread-f32-to-bgra-conversion.md)

@@ -75,7 +75,7 @@
   なので、他人が作ったプリセットをそのまま置ける。層マージがフィールド単位なのに
   対し、バインドはコマンド単位でマージし chord を別コマンドから外す規則を持つ）。
   ワークスペース配置も層化しないので別ファイル。判断の根拠は
-  [`../implementation/settings-screen-plan.md`](../implementation/settings-screen-plan.md)。
+  [`../implementation/M3-responsiveness/settings-screen.md`](../implementation/M3-responsiveness/settings-screen.md)。
   項目がファイルとして扱いにくい規模に育ったら分割を再検討する。
 - **グローバル設定構造**（`<config_base>` は OS 別の設定ベース。上記参照）:
   ```text
@@ -131,7 +131,7 @@
 
   **統一するのは「宣言」の層だけ。** 名前・型・既定値・説明・束縛と、その検証・
   永続化・列挙を 1 つの機構にする。**その下のポート配管を統一するとは言っていない** —
-  `network-interface-editing-plan.md` は `expose_param_port`（通常ノードのパラメータ
+  `M2-format/network-interface-editing.md` は `expose_param_port`（通常ノードのパラメータ
   昇格）と subnet の promote パラメータ（ピン同期が管理）を**別機構として維持する**と
   決めており、本要件はそれを変えない。宣言層はその上に載る。
 
@@ -162,7 +162,7 @@
         （format v7。v6 以前は宣言ゼロとして読む）
   - [x] 束縛先のノードやレイヤーを改名・再配線しても宣言が壊れない
   - [x] ポート名 / パラメータキーの改名時に宣言の束縛が同一コミットで追従する
-        （`network-interface-editing-plan.md` の「改名は 4 箇所を 1 つの操作で
+        （`M2-format/network-interface-editing.md` の「改名は 4 箇所を 1 つの操作で
         書き換える」に宣言を加える）
   - [x] 宣言に無い名前を与えたとき、型が合わないときは明示的なエラーになる
   - [x] 宣言の一覧を機械可読形式で取得できる（CLI から入力を発見できる）

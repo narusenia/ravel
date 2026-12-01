@@ -15,7 +15,7 @@ Element 3D / Cinema 4D Lite 相当のスコープ。
 REQ-MOGRAPH-003 が概要を定めていたが、実装に入れる粒度まで詳細化するために
 本ファイルへ分割した。REQ-MOGRAPH-003 の ID は参照用に残す。
 
-設計スケッチと実装単位は `docs/implementation/3d-scene-plan.md`。
+設計スケッチと実装単位は `docs/implementation/M6-expression/3d-scene.md`。
 ジオメトリ表現の規約は `docs/specifications/procedural-geometry.md`。
 
 ## REQ-3D-001: Scene とオブジェクト
@@ -63,7 +63,7 @@ REQ-MOGRAPH-003 が概要を定めていたが、実装に入れる粒度まで�
   Scene に置く手段は無い**。複製そのものは同計画の完了後、`scatter.*` の
   既存のインスタンス機構でジオメトリと同じように効く（ビデオウォールは
   そこで組める）。変形（コーナーピン、ワープ）は別で、Mesh + UV への
-  テクスチャ割り当てが要る — 条件は `3d-scene-plan.md` 単位 4 の制約
+  テクスチャ割り当てが要る — 条件は `M6-expression/3d-scene.md` 単位 4 の制約
   （テクスチャサンプリングを画像専用の暗黙 quad に作らない）を守ること。
 - **依存**: REQ-CORE-010, REQ-3D-002, REQ-3D-003
 - **関連計画**: `docs/implementation/done/image-instancing-plan.md`。FrameBuffer を
@@ -182,7 +182,7 @@ REQ-MOGRAPH-003 が概要を定めていたが、実装に入れる粒度まで�
 - **説明**: ディレクショナル / ポイント / アンビエントの 3 種。Scene に
   追加し、`scene.render` が Mesh の法線と合わせて陰影を計算する。
   **マテリアルとシェーダグラフは対象外**で、色は既存の `Cd` 属性と
-  スタイル属性（`style-attributes-plan.md`）を使う。
+  スタイル属性（`M6-expression/style-attributes.md`）を使う。
 - **受入条件**:
   - [ ] 3 種のライトを Scene に追加できる
   - [ ] ライトのパラメータにキーフレームを打てる

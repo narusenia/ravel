@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! The one path from persisted settings to running behaviour
-//! (`docs/implementation/settings-screen-plan.md`, unit `SET-1`; closes the
+//! (`docs/implementation/M3-responsiveness/settings-screen.md`, unit `SET-1`; closes the
 //! core of `MED-APP-10`).
 //!
 //! Four layers merge into one value (`default → global → project → user`,

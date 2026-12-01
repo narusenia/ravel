@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Audio playback wiring: document observer → mixer tracks → CPAL engine
-//! (`docs/implementation/audio-plan.md`, unit 3).
+//! (`docs/implementation/M1-correctness/audio.md`, unit 3).
 //!
 //! [`AudioService`] owns the optional [`AudioEngine`] and turns document
 //! changes into mixer commands:

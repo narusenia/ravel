@@ -270,7 +270,7 @@ pub struct TexturePool {
     lru: LruBudget,
     /// The VRAM authority, when the pool is subordinate to one. The idle
     /// allowance is then recomputed from it on every release instead of
-    /// being a limit of the pool's own (`cache-plan.md`, `CACHE-3`).
+    /// being a limit of the pool's own (`M3-responsiveness/cache.md`, `CACHE-3`).
     share: Option<IdleShare>,
     /// Running count of textures created by this pool (for diagnostics).
     total_created: u64,

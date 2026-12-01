@@ -672,7 +672,7 @@ mod tests {
 
     /// One cold evaluation of `geometry.iterate` at 10 / 100 / 1000 pieces,
     /// which is what picks `max_iterations`' default
-    /// (`docs/implementation/perf-baseline.md`).
+    /// (`docs/dev/perf-baseline.md`).
     ///
     ///     cargo test --release -p ravel-nodes --lib iterate::tests::measure \
     ///         -- --ignored --nocapture

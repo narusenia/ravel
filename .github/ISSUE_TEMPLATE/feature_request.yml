@@ -9,8 +9,9 @@ body:
 
         Ravel's planned work is public: the roadmap lives in
         [`docs/implementation/roadmap.md`](https://github.com/narusenia/ravel/blob/main/docs/implementation/roadmap.md)
-        and every unit in
-        [`docs/implementation/backlog.md`](https://github.com/narusenia/ravel/blob/main/docs/implementation/backlog.md).
+        and every unit in the
+        `docs/implementation/M*/README.md` tables (items with no plan yet are in
+        [`backlog.md`](https://github.com/narusenia/ravel/blob/main/docs/implementation/backlog.md)).
         Worth a look — what you want may already be scheduled.
   - type: textarea
     id: problem

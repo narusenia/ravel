@@ -55,7 +55,7 @@ gpui_platform = { package = "gpui_ce_platform", git = "https://github.com/naruse
 gpui-component = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "b751abf523dc0a2d02a55cb97667b4ea6c341d96" }
 # The behaviour layer under `gpui-component`. Ravel's own widgets are built on
 # this rather than on `gpui-component`'s styled parts
-# (`docs/implementation/ui-component-layer-plan.md`, `UIX-2` onward).
+# (`docs/implementation/done/ui-component-layer-plan.md`, `UIX-2` onward).
 gpui-base = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "b751abf523dc0a2d02a55cb97667b4ea6c341d96" }
 # Renamed with the kit: `gpui-component-assets` → `gpui-kit-assets`.
 gpui-kit-assets = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "b751abf523dc0a2d02a55cb97667b4ea6c341d96" }
@@ -107,10 +107,10 @@ zeno = "0.3"
 # `rustybuzz` and `swash` at this exact version, so naming it here adds a
 # direct edge rather than a crate — and it is pure Rust, which is why font
 # resolution can live in `ravel-core` without `ravel-cli` linking a platform
-# font API (`docs/implementation/typography-plan.md`, unit 1).
+# font API (`docs/implementation/M6-expression/typography.md`, unit 1).
 ttf-parser = "0.25"
 # Text shaping, line breaking and bidirectional resolution for
-# `ravel_core::text::layout` (`docs/implementation/typography-plan.md`, unit
+# `ravel_core::text::layout` (`docs/implementation/M6-expression/typography.md`, unit
 # 2). All three are pure Rust and already in the tree at these versions —
 # `rustybuzz` behind `usvg`, the two `unicode-*` crates behind `cosmic-text` —
 # so naming them here adds direct edges rather than crates, and none of them
@@ -122,7 +122,7 @@ unicode-linebreak = "0.1"
 # Polygon triangulation (`geometry::triangulate`). GeoRust's port of mapbox
 # earcut: `MIT OR Apache-2.0`, `num-traits` its only dependency, and the
 # `Earcut` instance keeps its scratch buffers between calls so a per-frame
-# triangulation allocates nothing (`docs/implementation/path-ops-plan.md`,
+# triangulation allocates nothing (`docs/implementation/M6-expression/path-ops.md`,
 # Phase 0b).
 earcut = "0.4.11"
 # Model import (`ravel_nodes::model`, REQ-3D-008). `gltf` is `MIT OR Apache-2.0`.
@@ -170,7 +170,7 @@ criterion = { version = "0.5", features = ["html_reports"] }
 ffmpeg-the-third = "6"
 
 # Command-line front end (`ravel-cli`). Approved as production dependencies for
-# the render CLI (`docs/implementation/render-export-plan.md`, unit 3); none of
+# the render CLI (`docs/implementation/done/render-export-plan.md`, unit 3); none of
 # them is linked into the GUI binary.
 clap = { version = "4", features = ["derive"] }
 indicatif = "0.17"

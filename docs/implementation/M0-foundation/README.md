@@ -8,9 +8,8 @@
 
 ## 計画
 
-- [`developer-docs-plan.md`](../developer-docs-plan.md)
-- [`plan.md`](../plan.md)
+- [`developer-docs.md`](developer-docs.md)
 
-単位表は無い（TASK-ID 世代は `archive/` に由来の記録として残る）。`plan.md` は陳腐化しており、実装が正。
+単位表は無い（TASK-ID 世代は `archive/` に由来の記録として残る）。
 
 単位表は無い。

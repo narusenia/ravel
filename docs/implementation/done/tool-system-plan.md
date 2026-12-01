@@ -86,7 +86,7 @@ ops）、Viewer オーバーレイ（グリッド/セーフエリア）と
    path→rasterize 自動配線 + 選択切替。
 8. **PathChannel 設計書**: パスアニメーション（点数変化パスの補間が難問）
    の設計メモを docs/implementation/ に残す（実装しない）。
-   → `docs/implementation/path-channel-design.md`（v2 = 同点数線形補間
+   → `docs/specifications/path-channel.md`（v2 = 同点数線形補間
    + Step フォールバック、v3 = 弧長リサンプリング方針）。
 
 単位 1〜5 が UI 系列（順に依存）、単位 6 は core 系列で 2〜5 と並行可能。

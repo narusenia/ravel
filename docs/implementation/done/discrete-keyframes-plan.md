@@ -229,6 +229,6 @@ frame_offset, min_x, max_x, max_samples, integral)` に切り出した。
 - **Bool のキーフレーム**。`StepCurve<T>` が入れば機構としては足りるが、
   要求が出ていない。出たら `StringSteps` と同じ形で足す
 - **String の補間**（クロスフェード等）。テキストアニメーションは
-  `typography-plan.md` の領分
+  `M6-expression/typography.md` の領分
 - **Int の補間モード選択**（丸め方を floor / ceil から選ぶ）。`round()` 固定。
   要求が出てから

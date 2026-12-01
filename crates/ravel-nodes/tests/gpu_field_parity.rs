@@ -3,7 +3,7 @@
 
 //! CPU / GPU parity of every field, and of `field.apply`'s combine, plus the
 //! fallback and one-dispatch contracts
-//! (`docs/implementation/gpu-resident-geometry-plan.md`, unit 2).
+//! (`docs/implementation/M8-platform/gpu-resident-geometry.md`, unit 2).
 //!
 //! The CPU `apply_field` is the oracle. Each field is applied to the same
 //! geometry on both paths and every column is compared: the target within an

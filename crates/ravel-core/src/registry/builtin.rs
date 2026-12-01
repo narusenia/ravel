@@ -383,7 +383,7 @@ fn channel2_parameter(key: &str, x: f32, y: f32) -> Parameter {
 
 /// A 3-component vector parameter. Parameters that gain a Z component with
 /// 3D support are declared `Channel3` from the start so `.ravprj` migration
-/// runs once instead of twice (`3d-scene-plan.md` unit 1a).
+/// runs once instead of twice (`M6-expression/3d-scene.md` unit 1a).
 fn channel3_parameter(key: &str, x: f32, y: f32, z: f32) -> Parameter {
     Parameter {
         key: key.into(),
@@ -412,12 +412,12 @@ fn color_parameter(key: &str, rgba: [f32; 4]) -> Parameter {
 /// reads `fill` or `stroke_width` from a point. Offering the domain anyway
 /// would put a third "succeeds and changes nothing" trap next to the two this
 /// codebase already paid for — the `stroke_align` attribute that unit 1 of
-/// `style-attributes-plan.md` declined to declare until it worked, and the
+/// `M6-expression/style-attributes.md` declined to declare until it worked, and the
 /// `attribute.set(domain = "primitive")` that silently wrote to points.
 ///
 /// Per-point colour is `attribute.set` / `field.apply` writing `Cd`, which
 /// loose points do render. Per-point styling *of a path* needs vertex
-/// interpolation in the rasterizer — `path-shading-plan.md`.
+/// interpolation in the rasterizer — `M6-expression/path-shading.md`.
 pub const STYLE_DOMAINS: [&str; 2] = ["primitive", "instance"];
 
 /// Attribute domains supported by the general-purpose attribute nodes. Unlike
@@ -689,7 +689,7 @@ fn style_stroke() -> NodeTemplate {
 
 /// Writes the Detail dash attributes. Separate from `style.stroke` because a
 /// dash is the one stroke property that costs the rasterizer its GPU path
-/// (`style-attributes-plan.md` unit 3), so it should be visible in the graph
+/// (`M6-expression/style-attributes.md` unit 3), so it should be visible in the graph
 /// that a dash was asked for.
 fn style_dash() -> NodeTemplate {
     NodeTemplate::new("style.dash", "Style Dash", NodeCategory::Geometry)
@@ -926,7 +926,7 @@ fn field_length() -> NodeTemplate {
 /// `field.angle`: the direction of a vector field as radians, `atan2(y, x)`.
 ///
 /// The bridge from a direction field to `rot`, which is an F32 and cannot
-/// take a vector (`vector-field-plan.md`: no implicit conversion, an explicit
+/// take a vector (`M6-expression/vector-field.md`: no implicit conversion, an explicit
 /// node instead).
 fn field_angle() -> NodeTemplate {
     NodeTemplate::new("field.angle", "Field Angle", NodeCategory::Field)
@@ -3498,7 +3498,7 @@ fn shape_custom_path() -> NodeTemplate {
 ///
 /// Utility rather than Geometry: the node produces a value, not geometry —
 /// `text.layout` is the one that turns a string and this face into glyph
-/// instances (`docs/implementation/typography-plan.md`).
+/// instances (`docs/implementation/M6-expression/typography.md`).
 ///
 /// A family the machine does not have does **not** fail the evaluation. The
 /// node answers with the built-in face and one warning, so opening someone
@@ -3523,7 +3523,7 @@ fn text_font() -> NodeTemplate {
 /// `scatter.*` produces — an instance domain plus the glyph outlines in
 /// `instance_sources` — so `rasterize` draws it, `geometry.merge` merges it,
 /// and a field modulates it without any of them knowing what text is
-/// (`docs/implementation/typography-plan.md`, unit 2).
+/// (`docs/implementation/M6-expression/typography.md`, unit 2).
 ///
 /// Per-character animation is **not** a parameter here. The node writes
 /// `char_index` / `word_index` / `line_index` / `char_progress` / `advance`,

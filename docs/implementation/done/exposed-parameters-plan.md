@@ -22,7 +22,7 @@
 対象要件: REQ-PROJ-006（公開パラメータ宣言）。
 関連: REQ-RENDER-005、REQ-PLUGIN-002、REQ-PLUGIN-004、REQ-PLUGIN-005、
 REQ-GPU-003、REQ-LAYER-002、REQ-LAYER-003。
-前提計画: `network-interface-editing-plan.md`。
+前提計画: `M2-format/network-interface-editing.md`。
 
 ## 問題
 
@@ -37,7 +37,7 @@ REQ-GPU-003、REQ-LAYER-002、REQ-LAYER-003。
 
 4 つ目は既に要件として存在していた（REQ-GPU-003「入出力テクスチャと
 ユニフォームパラメータを宣言的に定義」）。3 つ目は評価側が完成済みで
-編集手段が無い（`network-interface-editing-plan.md`）。
+編集手段が無い（`M2-format/network-interface-editing.md`）。
 
 **1 つの機構として切り出さないと、4 回実装して 4 回別の仕様になる。**
 
@@ -52,7 +52,7 @@ CLI が `--param Title.headline=...` のようにレイヤー名やノードパ�
 宣言側が名前・型・既定値・説明を持ち、束縛先を内部に隠す。**改名・再配線で
 外部契約が壊れないこと**が受入条件になる。
 
-### `network-interface-editing-plan.md` が先に来る
+### `M2-format/network-interface-editing.md` が先に来る
 
 評価側は完成している（`net.in` がカスタム出力ポートを評価し、`subnet` が
 外側ピンを内部 In に名前で束縛して再帰評価する）。だが**ポートを生やす経路が
@@ -134,7 +134,7 @@ CLI が `--param Title.headline=...` のようにレイヤー名やノードパ�
 - 束縛先を「ノード ID + パラメータキー」で持つ。**ノード ID なので
   ノードの改名・再配線に強い**
 - **ただしパラメータキー自体の改名には追従が必要。**
-  `network-interface-editing-plan.md` の「改名は 4 箇所を 1 つの操作で書き換える」
+  `M2-format/network-interface-editing.md` の「改名は 4 箇所を 1 つの操作で書き換える」
   （In のカスタムポート名がポート名・同名パラメータのキー・Properties の
   `custom.<name>`・subnet の promote 名を兼ねている）に**宣言の束縛を 5 番目として
   加える**。部分適用を作らない
@@ -166,7 +166,7 @@ CLI が `--param Title.headline=...` のようにレイヤー名やノードパ�
   レンダのたびに巻き戻る。既定値は列挙（`EXPO-3`）で読ませる値
 - **改名の追従が要るのは 1 箇所だけ。** 永続状態としてパラメータキーを
   書き換えるのは `Graph::rename_port` の経路のみ
-  （`network-interface-editing-plan.md` の実測表）。`rename_custom_port` が
+  （`M2-format/network-interface-editing.md` の実測表）。`rename_custom_port` が
   `PortEdit`（グラフ + `KeyRename`）を返し、Document コミットが
   `follow_key_rename` を同じスナップショットで適用する
 - **束縛先の探索は文書全体。** ノード ID は文書全域で一意（REQ-LAYER-009）
@@ -385,5 +385,5 @@ REQ-PLUGIN-005 の (2) を回収する。
 - **宣言のグループ化・階層化**。v1 はフラットなリスト
 - **宣言の型に対する範囲制約（min / max / ステップ）**。Properties の
   パラメータエディタが持つ情報と重複するので、そちらとの統合を別途決める
-- **プラグイン manifest の実装**（REQ-PLUGIN-004）。`plugin-system-plan.md`
+- **プラグイン manifest の実装**（REQ-PLUGIN-004）。`M8-platform/plugin-system.md`
 - **CLI そのもの**。`render-export-plan.md`

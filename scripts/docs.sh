@@ -165,7 +165,7 @@ cmd_panel() {
     fi
 
     bold "── 関連計画（言及の多い順）"
-    grep -rc -i "$name" docs/implementation/*-plan.md 2>/dev/null |
+    grep -rc -i "$name" docs/implementation/M*/*.md 2>/dev/null |
         awk -F: '$2 > 0 {printf "%5d  %s\n", $2, $1}' | sort -rn | head -6
 
     bold "── 関連 issue"
@@ -224,7 +224,7 @@ PY
     # 計画 heading by filename; a hit here is a hint to check by hand.
     bold "── roadmap / M*/README.md にファイル名で出てこない計画書（要確認）"
     local unlisted=0
-    for plan in docs/implementation/*-plan.md docs/implementation/M*/*.md; do
+    for plan in docs/implementation/M*/*.md; do
         local name
         name=$(basename "$plan")
         [ "$name" = "README.md" ] && continue

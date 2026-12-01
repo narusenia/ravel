@@ -19,8 +19,8 @@
 > 4K 26.89 ms → 6.23–7.58 ms（−72〜−77%）**。ステージング確保数は
 > 20 フレームで **0**。最悪ケースの改善が平均より大きく、変更前 4K の
 > max 67.11 ms が 7.22–9.79 ms に収まった。測定は
-> `docs/implementation/perf-baseline.md`、計画は
-> `docs/implementation/gpu-backend-plan.md` の `GPUBK-6` 節。
+> `docs/dev/perf-baseline.md`、計画は
+> `docs/implementation/M8-platform/gpu-backend.md` の `GPUBK-6` 節。
 >
 > 「対応案 4（readback せずテクスチャを直接表示）」は未実施で、
 > `GPUCOMP-11` / `GPUBK-9` の範囲。残件として

@@ -1,7 +1,7 @@
 // Copyright 2026 Ravel Contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Auto-layout of node positions (`node-graph-readability-plan.md`, `NGR-1`).
+//! Auto-layout of node positions (`M5-ux/node-graph-readability.md`, `NGR-1`).
 //!
 //! A pure function: it takes the graph, the nodes to move, their drawn sizes
 //! and the axis, and returns the new position of every node it moved. It never

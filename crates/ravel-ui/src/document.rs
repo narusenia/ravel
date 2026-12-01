@@ -398,7 +398,7 @@ pub struct MediaLayerSpec<'a> {
 /// When `spec.audio_stream_index` is set, the shell also gets an
 /// [`AudioSource`](ravel_core::composition::AudioSource) for the **same**
 /// asset id, which is how a video layer's sound is wired
-/// (`docs/implementation/audio-plan.md`, unit 4): the audio is a shell
+/// (`docs/implementation/M1-correctness/audio.md`, unit 4): the audio is a shell
 /// property, so its timing follows the same `start_frame` / `in_frame` /
 /// `out_frame` the network is evaluated with.
 pub fn add_media_layer(

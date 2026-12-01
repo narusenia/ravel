@@ -5,7 +5,7 @@
 対象要件: REQ-UI-004（スコープ付きビューア）。
 関連: REQ-GPU-001（デバイス共有）、REQ-INFRA-009（バックエンド内製化）、
 REQ-RENDER-001（レンダーキュー）。
-前提計画: `gpu-backend-plan.md`（`GPUBK-9` の計測）、`gpu-compositing-plan.md`。
+前提計画: `M8-platform/gpu-backend.md`（`GPUBK-9` の計測）、`M3-responsiveness/gpu-compositing.md`。
 
 ## 問題
 
@@ -26,7 +26,7 @@ REQ-RENDER-001（レンダーキュー）。
 
 ### 計測が示したこと（`GPUBK-9`、2026-08-06）
 
-`perf-baseline.md` の「ビューア経路の表示解像度」節。1080p / 10 レイヤーの内訳:
+`docs/dev/perf-baseline.md` の「ビューア経路の表示解像度」節。1080p / 10 レイヤーの内訳:
 
 | 成分 | ms | 割合 |
 |---|---|---|
@@ -228,8 +228,8 @@ EvalContext.resolution   ← 既存。評価はこれだけを見る
 - `docs/specifications/ui/` のビューア節
 - `docs/ui-impl-status.md` のビューア行（`VIEWER_MAX_DIM` の記述を消す）
 - `docs/dev/persistence.md`（`VRES-3` で触る分）
-- `gpu-compositing-plan.md` の `GPUCOMP-11` を本計画へ委譲したことを書く
-- `perf-baseline.md` に係数ごとの実測を追記（`Full` / `Half` / `Quarter`）
+- `M3-responsiveness/gpu-compositing.md` の `GPUCOMP-11` を本計画へ委譲したことを書く
+- `docs/dev/perf-baseline.md` に係数ごとの実測を追記（`Full` / `Half` / `Quarter`）
 
 **完了条件**
 
@@ -241,7 +241,7 @@ EvalContext.resolution   ← 既存。評価はこれだけを見る
 
 - `VRES-1` / `VRES-3` / `VRES-4` の判定ロジックはヘッドレス
 - `VRES-2` と `VRES-4` の体感は実機（`cliclick` でのドラッグ確認）
-- **`perf-baseline.md` への追記は係数ごとに。** 測定は
+- **`docs/dev/perf-baseline.md` への追記は係数ごとに。** 測定は
   `GPUBK-9` の節に書いた作法に従う（同一機体・交互・中央値・loadavg を記録）。
   **この機体の loadavg 平常値は 3 前後**で 2 以下は待っても来ないので、
   絶対値ではなく係数間の比を見る
@@ -269,8 +269,8 @@ EvalContext.resolution   ← 既存。評価はこれだけを見る
 
 ## 関連
 
-- `gpu-backend-plan.md` の `GPUBK-9`（本計画の判断根拠となる計測）
-- `gpu-compositing-plan.md` の `GPUCOMP-11`（`VIEWER_MAX_DIM` の判断。
+- `M8-platform/gpu-backend.md` の `GPUBK-9`（本計画の判断根拠となる計測）
+- `M3-responsiveness/gpu-compositing.md` の `GPUCOMP-11`（`VIEWER_MAX_DIM` の判断。
   本計画へ委譲）
 - `done/viewer-comp-coordinate-scale-plan.md`（評価バッファとコンポ座標の変換）
 - `done/render-export-plan.md`（書き出しはコンポ解像度。係数は掛からない）

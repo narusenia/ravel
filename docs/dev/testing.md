@@ -70,7 +70,7 @@ cargo test --workspace --features ffmpeg
   （片方の画素を pin すると、もう片方への切り替えが回帰に見える）
 - **CPU / GPU 両実装があるノードは等価性テストを必ず持つ。** アルファ規約と
   タップ境界がずれる形のバグは目視で気づけない
-- パフォーマンスの主張には測定を添える（`docs/implementation/perf-baseline.md`）。
+- パフォーマンスの主張には測定を添える（`docs/dev/perf-baseline.md`）。
   warm cache の数字を cold の根拠に使わない
 - テストが書けない場合は**その旨を明示する**（`AGENTS.md` の Definition of done）
 

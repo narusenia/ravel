@@ -734,7 +734,7 @@ fn wait_for_work(
 ///
 /// Called whenever an interactive request is picked up: read-ahead was
 /// filling from a playhead position the user has since left, so the queue is
-/// stale by construction (`cache-plan.md`: 対話要求が来たら投機は即破棄).
+/// stale by construction (`M3-responsiveness/cache.md`: 対話要求が来たら投機は即破棄).
 fn discard_speculative(speculative: &Receiver<EvalRequest>) {
     while speculative.try_recv().is_ok() {}
 }
@@ -2444,7 +2444,7 @@ mod tests {
     /// that rebuilt the evaluator would throw the budget away before a single
     /// frame was evaluated — the node cache would be unbounded in the real
     /// application while every unit test, which hands the budget straight to
-    /// the cache, still passed (`cache-plan.md`: "a test that never reaches
+    /// the cache, still passed (`M3-responsiveness/cache.md`: "a test that never reaches
     /// the limit passes even when the budget code is dead").
     #[test]
     fn the_cache_budget_survives_a_structural_resync() {
@@ -2650,7 +2650,7 @@ mod tests {
         }
     }
 
-    /// The core of `cache-plan.md`: scrubbing forward and back must not
+    /// The core of `M3-responsiveness/cache.md`: scrubbing forward and back must not
     /// recompute anything. `take_timings` reports only nodes that actually
     /// ran, so an empty list *is* "no `process()` call".
     #[test]

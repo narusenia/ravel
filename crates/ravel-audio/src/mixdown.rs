@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Document → mixer track mapping
-//! (`docs/implementation/audio-plan.md`, unit 3).
+//! (`docs/implementation/M1-correctness/audio.md`, unit 3).
 //!
 //! [`AudioMixdown`] turns the audio-carrying layers of a composition into
 //! [`TrackSpec`]s (desired mixer state) and, once the source audio has been

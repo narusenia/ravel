@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! The settings apply path, end to end
-//! (`docs/implementation/settings-screen-plan.md`, `SET-1`; `MED-APP-10`).
+//! (`docs/implementation/M3-responsiveness/settings-screen.md`, `SET-1`; `MED-APP-10`).
 //!
 //! These live in their own test binary because the i18n store is
 //! process-global and switching the active locale would otherwise leak into

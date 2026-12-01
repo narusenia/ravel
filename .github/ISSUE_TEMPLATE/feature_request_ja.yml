@@ -9,8 +9,8 @@ body:
 
         予定している作業は公開されています。順序は
         [`docs/implementation/roadmap.md`](https://github.com/narusenia/ravel/blob/main/docs/implementation/roadmap.md)、
-        単位の一覧は
-        [`docs/implementation/backlog.md`](https://github.com/narusenia/ravel/blob/main/docs/implementation/backlog.md)。
+        単位の一覧は `docs/implementation/M*/README.md` の表、計画の無い項目は
+        [`backlog.md`](https://github.com/narusenia/ravel/blob/main/docs/implementation/backlog.md)。
         欲しいものが既に予定に入っているかもしれません。
   - type: textarea
     id: problem

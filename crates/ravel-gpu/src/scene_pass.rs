@@ -67,7 +67,7 @@ static NEXT_MESH_ID: AtomicU64 = AtomicU64::new(1);
 
 /// One vertex of a static mesh, in the layout the vertex shader reads.
 ///
-/// 32 bytes, the figure `docs/implementation/perf-baseline.md` sizes the
+/// 32 bytes, the figure `docs/dev/perf-baseline.md` sizes the
 /// upload budget with.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]

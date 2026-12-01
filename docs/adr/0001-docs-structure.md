@@ -121,8 +121,8 @@
 - ロードマップには**クラスタ単位で 1 行**として載せる。個票は `issues/` へ
   リンクする。critical / high は ID を明記し、medium / low はクラスタ名と
   件数で示す。
-- **計画書が引き受けた issue はクラスタから外す**（`cache-plan.md` が 7 件、
-  `gpu-compositing-plan.md` が 5 件、`settings-screen-plan.md` が 2 件、
+- **計画書が引き受けた issue はクラスタから外す**（`M3-responsiveness/cache.md` が 7 件、
+  `M3-responsiveness/gpu-compositing.md` が 5 件、`M3-responsiveness/settings-screen.md` が 2 件、
   完了した `done/ui-responsiveness-plan.md` が 3 件）。同じ関数を 2 方向から
   直して衝突させないため。
 - クラスタ行に完了条件は書かない。issue 個票の「修正方針」と「検証」が正。

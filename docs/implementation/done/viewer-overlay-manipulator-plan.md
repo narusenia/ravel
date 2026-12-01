@@ -45,7 +45,7 @@
 2. `geometry.transform` や `scatter.*` を経た**実際の形状が反映されない**
 3. `docs/specifications/procedural-geometry.md` の設計原則 1
    「固定機能のリピーターを作らない」に照らした既存の例外
-   （`style-attributes-plan.md` が指摘する fill / stroke と同じ構図）
+   （`M6-expression/style-attributes.md` が指摘する fill / stroke と同じ構図）
 
 **Field オーバーレイをこの流儀では作れない。** フィールドは型キーから形が
 決まらず、評価しないと値が分からない。
@@ -148,7 +148,7 @@ trait ViewerOverlay {
 |---|---|---|---|
 | 時間 | `eval_targets()` は現在フレームの 1 点 | モーションパス（位置キーフレームの空間軌跡） | `OverlayContext` にフレーム範囲を持たせる余地を残す。**評価要求としては 1 点のまま**（軌跡はチャネル直読みで足りる。理由は「非対象」節） |
 | 座標系 | `OverlayPainter` はコンプ空間のみ | ドラッグ中の数値 HUD、定規・ガイド、要素 index ラベル | **スクリーン空間の描画も `OverlayPainter` の API に入れる**。既に `SELECTION_HANDLE_PX`（`viewer.rs:2716`）と `paint_path_handle`（`:2705`）がズーム不変の固定 px で描いており、2 つの座標系は実質すでに混在している |
-| 入力 | `handles()` と `drag()`（マウスのみ） | Viewer 上のテキスト編集（キャレット・IME） | trait には**追加しない**。フォーカスとキー入力を取るオーバーレイは別の設計判断なので `typography-plan.md` 側の課題として記録する（「非対象」節） |
+| 入力 | `handles()` と `drag()`（マウスのみ） | Viewer 上のテキスト編集（キャレット・IME） | trait には**追加しない**。フォーカスとキー入力を取るオーバーレイは別の設計判断なので `M6-expression/typography.md` 側の課題として記録する（「非対象」節） |
 | 編集対象 | `OverlayEdit` はノードパラメータの更新 | レイヤー殻の transform、親子付け替え | **`OverlayEdit` を「Document への変更」として定義する**。ノードパラメータ更新と殻チャネル更新の両方を表せる形にし、undo 規約（1 ジェスチャ 1 スナップショット）は共通にする |
 
 ### 殻トランスフォームは `ParamRole` とは別経路で扱う
@@ -159,7 +159,7 @@ trait ViewerOverlay {
 `ParamRole` の一般機構と混ぜない。混ぜると `Layer` に架空のパラメータ名を
 生やすことになる。
 
-なお殻マニピュレータは `vector-field-plan.md` 単位 A（Vec パラメータ正規化）に
+なお殻マニピュレータは `M6-expression/vector-field.md` 単位 A（Vec パラメータ正規化）に
 **依存しない** — 殻は最初から `[AnimationChannel; 2]` で 1 つの概念として
 まとまっており、`_x` / `_y` の名前推測問題が無い。したがって単位 5 より先に
 実装できる。
@@ -187,7 +187,7 @@ multi-target 化するのと**同じ機構**なので、独自の経路を作ら
 .with_param_role("rotation", ParamRole::Angle)      // 回転ハンドル
 ```
 
-これは **Vec パラメータの正規化（`vector-field-plan.md` 単位 A）に依存する**。
+これは **Vec パラメータの正規化（`M6-expression/vector-field.md` 単位 A）に依存する**。
 `center_x` / `center_y` が別パラメータのままでは 1 つの `ParamRole` を
 付けられない。`Channel2` へ統合されてはじめて宣言が成立する。
 
@@ -391,7 +391,7 @@ ViewerPanel::render()
 - 選択ノードの FIELD 出力（`DataTypeId::FIELD`）をコンプ空間のグリッドで
   サンプルし、ヒートマップとして描く
 - 表示モード: ヒートマップ / 等値線 / ベクトル矢印（ベクトルフィールドは
-  `vector-field-plan.md` の VEC-1 が入っているので**有効**）
+  `M6-expression/vector-field.md` の VEC-1 が入っているので**有効**）
 - サンプル解像度は表示サイズから決め、上限を設ける。ズームしても
   サンプル数が発散しないようにする
 - カラーマップと不透明度をパネルのトグルで調整する
@@ -443,7 +443,7 @@ ViewerPanel::render()
 - 殻の変換が掛かっているレイヤーでは、ハンドル位置に殻の行列を適用する
   （bbox が既にやっている `:1937-1941 transform_rect` と同じ扱い）
 
-**依存**: `vector-field-plan.md` 単位 A（Vec パラメータ正規化）
+**依存**: `M6-expression/vector-field.md` 単位 A（Vec パラメータ正規化）
 
 **完了条件**
 
@@ -452,7 +452,7 @@ ViewerPanel::render()
 - キーフレーム付き `center` のドラッグがチャネルを平坦化しないテスト
 - 殻の変換が非恒等なレイヤーでハンドルが図形に重なるテスト
 - **`shape.line` / `shape.grid` が `ParamRole` を宣言していることのテスト。**
-  `geometry-ops-plan.md` の単位 11 がこの条件を持っていたが、`ParamRole` は
+  `M6-expression/geometry-ops.md` の単位 11 がこの条件を持っていたが、`ParamRole` は
   この単位が入れる型なので、宣言とテストはここで回収する
 
 ### 単位 7: レイヤー殻のマニピュレータとドラッグ HUD
@@ -482,14 +482,14 @@ ViewerPanel::render()
 - 親を持つレイヤーは親の変換込みで見た目に一致させる（bbox が既に
   `transform_rect` で行っている扱いと同じ）
 - **親子リンクの線**をこの単位に含める: 子のアンカーから親のアンカーへ線を引く。
-  親の設定 UI 自体は `layer-shell-wiring-plan.md` の `SHELL-5`（Properties の
+  親の設定 UI 自体は `M7-output-layer/layer-shell-wiring.md` の `SHELL-5`（Properties の
   Parent ドロップダウン）が持つので、**線の表示だけを引き受ける**
 - `paint_selection_bbox` の doc コメント（`viewer.rs:2751-2752`）が
   「レイヤー単位のスケールジェスチャーが無い」と書いている前提はこの単位で
   変わるので、コメントも同時に直す
 
 **依存**: 単位 1（`OverlayEdit` の殻対応と スクリーン空間描画）。
-**`vector-field-plan.md` 単位 A には依存しない**（殻は最初から
+**`M6-expression/vector-field.md` 単位 A には依存しない**（殻は最初から
 `[AnimationChannel; 2]`）。
 
 **完了条件**
@@ -585,11 +585,11 @@ ViewerPanel::render()
 - ベクトル属性の矢印（`N` / 接線 / `up` / 速度など、`Vec2` / `Vec3` の属性を
   選んで矢印で描く）
 - 要素 index のラベル（スクリーン空間。表示数に上限を設ける）
-- グループ（`evaluation-scope-plan.md` の group 規約）ごとの色分け
+- グループ（`M6-expression/evaluation-scope.md` の group 規約）ごとの色分け
 - 属性値のテキスト表示は**数値一覧ではない** — 空間上の 1 点に添える形に
   限る（一覧は `attribute-spreadsheet-plan.md` の担当）
 
-`particle-plan.md` の速度ベクトル表示（同計画が非対象としたトレイルとは別）は
+`M6-expression/particle.md` の速度ベクトル表示（同計画が非対象としたトレイルとは別）は
 この単位に乗る。専用の描画経路を作らない。
 
 **依存**: 単位 3
@@ -620,7 +620,7 @@ ViewerPanel::render()
   色相だけでは 360 バケットしかなく、500 名で 258 色に潰れた（実測）
 - **矢印の対象属性はピッカーで選ぶ**。候補は評価済みジオメトリが実際に持つ
   Vec2 / Vec3 / Vec4 列（`P` は除く）で、予約名の固定リストではない。
-  `particle-plan.md` の velocity 表示はこれに乗るだけで専用経路を持たない
+  `M6-expression/particle.md` の velocity 表示はこれに乗るだけで専用経路を持たない
 - **属性列はコピーせず借用して index で読む。** ピッカーは型だけを見る。
   100 万点で 1 render あたり picker 758 µs → 1 µs、矢印 296 µs → 17〜22 µs
   （実測、release）。列を丸ごとコピーすると上限 2000 マークとは無関係に
@@ -657,11 +657,11 @@ ViewerPanel::render()
 | **ドラッグ中の数値 HUD** | **単位 7**（新規） |
 | **ジオメトリ属性の矢印 / index ラベル / group 色分け** | **単位 8**（新規） |
 | **モーションパス（軌跡表示＋キー位置のドラッグ）** | **単位 9**（新規）。空間ベジェは持たない |
-| **親子リンクの線** | **単位 7** に同居（親の設定 UI は `layer-shell-wiring-plan.md` の `SHELL-5`） |
-| パーティクルの速度ベクトル | 単位 8 に乗る（`particle-plan.md` は独自経路を作らない） |
-| マスク / ロトのパス編集 | `effects-library-plan.md` FX-4。パス編集オーバーレイの拡張として設計する（1 レイヤーに複数パスが付くので選択粒度が増える） |
-| テキストのキャレット / ベースライン / 字送りハンドル | `typography-plan.md`。**キー入力とフォーカスを取るオーバーレイ**という別種の設計判断を含むので本計画では扱わない |
-| 3D のカメラ視錐台 / ライト / 軸ギズモ | `3d-scene-plan.md`。**同計画にオーバーレイ単位があるか未確認** — 無ければどちらにも属していないので、3D 着手時に本機構へ載せる形で単位を作る |
+| **親子リンクの線** | **単位 7** に同居（親の設定 UI は `M7-output-layer/layer-shell-wiring.md` の `SHELL-5`） |
+| パーティクルの速度ベクトル | 単位 8 に乗る（`M6-expression/particle.md` は独自経路を作らない） |
+| マスク / ロトのパス編集 | `M6-expression/effects-library.md` FX-4。パス編集オーバーレイの拡張として設計する（1 レイヤーに複数パスが付くので選択粒度が増える） |
+| テキストのキャレット / ベースライン / 字送りハンドル | `M6-expression/typography.md`。**キー入力とフォーカスを取るオーバーレイ**という別種の設計判断を含むので本計画では扱わない |
+| 3D のカメラ視錐台 / ライト / 軸ギズモ | `M6-expression/3d-scene.md`。**同計画にオーバーレイ単位があるか未確認** — 無ければどちらにも属していないので、3D 着手時に本機構へ載せる形で単位を作る |
 | ドラッグ中のスナップ / 整列ガイド | `viewer-snap-guides-plan.md` `SNAP-1`（吸着線の描画は本機構に乗る） |
 | 定規とユーザーガイド | `viewer-snap-guides-plan.md` `SNAP-2`（`Composition` への追加フィールド、format v4 据え置き） |
 | アルファのチェッカーボード | `viewer-inspection-plan.md` `INSP-1`。**本機構には乗らない** — 絵の下に敷くものなので背景の描画モード |
@@ -669,7 +669,7 @@ ViewerPanel::render()
 | カーソル下のピクセル値読み取り | `viewer-inspection-plan.md` `INSP-3`（表示は本機構のスクリーン空間描画に乗る） |
 | ボックス選択（ラバーバンド）の枠 | `viewer-tool-extensions-plan.md` の `TOOLX-2`（枠の描画は本機構に乗る） |
 | プロキシ / 解像度低下 / ドロップフレーム / キャッシュ状態 | `viewer-inspection-plan.md` `INSP-4` |
-| ROI（作業領域）枠 | **見送り**。部分レンダリングの機能が無いので枠だけ描いても使われない。`cache-plan.md` / `render-export-plan.md` が部分評価を持った時点で引き取る |
+| ROI（作業領域）枠 | **見送り**。部分レンダリングの機能が無いので枠だけ描いても使われない。`M3-responsiveness/cache.md` / `render-export-plan.md` が部分評価を持った時点で引き取る |
 | 3D 以外で本機構に乗らないもの | チェッカーボードとチャンネル表示の 2 件だけ。それ以外の可視化はすべてこの trait を通す |
 
 ## 検証
@@ -682,7 +682,7 @@ ViewerPanel::render()
 
 ## 非対象
 
-- **3D のマニピュレータ**。`3d-scene-plan.md` 待ち
+- **3D のマニピュレータ**。`M6-expression/3d-scene.md` 待ち
 - **属性スプレッドシート**。値の一覧は `attribute-spreadsheet-plan.md` の
   担当。本計画は空間上の可視化に限る
 - **ペンツールの直接編集の拡張**。`tool-system-plan.md` が担当。
@@ -694,10 +694,10 @@ ViewerPanel::render()
   空間補間を入れるには `position` を「2 本の独立チャネル」から「空間キー列」へ
   変える必要がある。それはカーブエディタ・ドープシート・`keyframes` ヘルパ・
   永続化のすべてに波及するので、本計画では扱わない（2026-07-30 の判断）
-- **親の設定 UI**。`layer-shell-wiring-plan.md` の `SHELL-5`。本計画は
+- **親の設定 UI**。`M7-output-layer/layer-shell-wiring.md` の `SHELL-5`。本計画は
   リンク線の表示だけを持つ
 - **キー入力を取るオーバーレイ**（Viewer 上のテキスト編集）。
-  `typography-plan.md` 側の課題
+  `M6-expression/typography.md` 側の課題
 - **ROI 枠**。上記「候補の棚卸し」に見送りとして記録
 
 棚卸し表からは**引受先が決まった候補も消さない** — 消えると同じ空白が

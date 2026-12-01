@@ -11,10 +11,10 @@ not apply, and say so rather than leaving it blank.
 ## Why now
 
 <!--
-なぜこの変更を今やるのか。roadmap のフェーズ、backlog の単位 ID、issue の
+なぜこの変更を今やるのか。roadmap のマイルストーン、M*/README.md の単位 ID、issue の
 番号など、根拠になるものを指してください。
 
-The grounds: a roadmap phase, a backlog unit, an issue, or a bug report.
+The grounds: a roadmap milestone, a unit in an M*/README.md table, an issue, or a bug report.
 -->
 
 ## What changed

@@ -66,4 +66,4 @@ Open Core — the core engine, built-in nodes, and plugin APIs are open source (
 - [Architecture](docs/specifications/architecture.md)
 - [Data Model](docs/specifications/data-model.md)
 - [UI Specification](docs/specifications/ui-spec.md)
-- [Implementation Plan](docs/implementation/plan.md)
+- [Implementation Plan](docs/implementation/roadmap.md)

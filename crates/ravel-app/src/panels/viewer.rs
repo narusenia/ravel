@@ -653,7 +653,7 @@ pub struct ViewerPanel {
 
 impl ViewerPanel {
     /// **Deliberately outside the panel visibility gate** (`MED-UI-02`,
-    /// `docs/implementation/panel-visibility-plan.md`).
+    /// `docs/implementation/done/panel-visibility-plan.md`).
     ///
     /// The other document-mirroring panels delay their sync while their tab is
     /// behind another one, because a rebuilt row model nobody can see is pure

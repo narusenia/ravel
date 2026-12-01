@@ -20,12 +20,12 @@ image = { workspace = true }
 exr = { workspace = true }
 png = { workspace = true }
 thiserror = { workspace = true }
-anyhow = { workspace = true }
 tracing = { workspace = true }
 rayon = { workspace = true }
 ffmpeg-the-third = { workspace = true, optional = true }
 
 [dev-dependencies]
+anyhow = { workspace = true }
 criterion = { workspace = true }
 tempfile = { workspace = true }
 

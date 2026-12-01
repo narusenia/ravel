@@ -252,12 +252,12 @@ impl BufferPool {
                 share.publish(self.lru.used());
             }
             if let Some(buffer) = self.idle.remove(&id) {
-                log::trace!("buffer pool: reused {} bytes", key.capacity);
+                tracing::trace!("buffer pool: reused {} bytes", key.capacity);
                 return buffer;
             }
         }
         self.total_created += 1;
-        log::trace!(
+        tracing::trace!(
             "buffer pool: allocated {} bytes (total created {})",
             key.capacity,
             self.total_created
@@ -291,7 +291,7 @@ impl BufferPool {
                 if let Some(ids) = self.by_key.get_mut(&evicted.key) {
                     ids.retain(|&x| x != id);
                 }
-                log::debug!(
+                tracing::debug!(
                     "buffer pool: evicted {} bytes (idle now {})",
                     evicted.key.capacity,
                     self.lru.used()

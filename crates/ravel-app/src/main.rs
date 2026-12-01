@@ -40,21 +40,11 @@ fn main() {
         eprintln!("[ravel] failed to initialize i18n: {error}");
     }
 
-    // An isolated live-edit socket, for driving this launch from outside
-    // without touching the global settings.
-    let isolated_socket = ravel_project::paths::isolated_live_edit_socket(
-        ravel_app::live_edit::socket_flag(std::env::args().skip(1)),
-        std::env::var_os(ravel_project::paths::LIVE_EDIT_SOCKET_ENV),
-    );
-
     gpui_platform::application()
         .with_assets(ravel_app::assets::RavelAssets)
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
             gpui_component::init(cx);
-            if let Some(path) = isolated_socket {
-                cx.set_global(ravel_app::live_edit::IsolatedSocket(path));
-            }
             // Before the theme: it names families that only resolve once the
             // bundled faces are registered. Before the splash too — the splash
             // draws text.

@@ -5,7 +5,7 @@
 //! (Windows) an agent on the same machine uses to edit the open document.
 //!
 //! **Closed by default.** It opens only when a launch names an isolated socket
-//! (`--live-edit-socket <path>`, [`IsolatedSocket`]) or when the *global* settings layer says
+//! (`--live-edit-socket <path>` or `RAVEL_LIVE_EDIT_SOCKET`) or when the *global* settings layer says
 //! `[agent] live_edit_enabled = true`, read once at startup. The project layer
 //! is never consulted: a `.ravprj` comes from elsewhere and must not be able
 //! to open a door into the user's session.
@@ -77,14 +77,6 @@ pub struct LiveEdit {
     _drain: Task<()>,
 }
 
-/// An isolated socket the launch asked for (`--live-edit-socket <path>` or
-/// `RAVEL_LIVE_EDIT_SOCKET`). Set once by `main`; it opens the door at that path
-/// without the global `live_edit_enabled` setting, so a test run never edits the
-/// user's settings file.
-pub struct IsolatedSocket(pub PathBuf);
-
-impl gpui::Global for IsolatedSocket {}
-
 /// The path after `--live-edit-socket` (or `--live-edit-socket=<path>`) in
 /// `args`, the program name excluded by the caller.
 pub fn socket_flag(args: impl IntoIterator<Item = String>) -> Option<PathBuf> {
@@ -103,7 +95,12 @@ pub fn socket_flag(args: impl IntoIterator<Item = String>) -> Option<PathBuf> {
 /// Open the door if the launch names an isolated socket or the global settings
 /// say so. `None` when closed or when it could not be opened (logged).
 pub fn start(project: &Entity<ProjectState>, cx: &mut App) -> Option<Entity<LiveEdit>> {
-    let isolated = cx.try_global::<IsolatedSocket>().map(|s| s.0.clone());
+    // An isolated socket the launch asked for opens the door without the global
+    // `live_edit_enabled` setting, so a test run never edits the user's settings.
+    let isolated = ravel_project::paths::isolated_live_edit_socket(
+        socket_flag(std::env::args().skip(1)),
+        std::env::var_os(ravel_project::paths::LIVE_EDIT_SOCKET_ENV),
+    );
     let enabled = isolated.is_some() || enabled_in_global_layer(cx);
     start_at(project, enabled, isolated, cx)
 }

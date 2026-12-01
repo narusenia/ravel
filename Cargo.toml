@@ -18,6 +18,8 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+# MSRV equals the pinned toolchain: nothing builds or tests an older compiler.
+rust-version = "1.95"
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/NaruseNia/ravel"
 

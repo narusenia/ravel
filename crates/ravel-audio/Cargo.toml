@@ -3,6 +3,7 @@ name = "ravel-audio"
 description = "Audio engine with CPAL output, multi-track mixing, and DSP for Ravel"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

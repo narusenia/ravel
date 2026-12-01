@@ -3,6 +3,7 @@ name = "ravel-widgets"
 description = "Ravel's own widget layer and the design tokens (colors, spacing, density, motion) it is built from"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

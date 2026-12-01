@@ -3,6 +3,7 @@ name = "ravel-nodes"
 description = "Built-in node processors for the Ravel DAG evaluation pipeline"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

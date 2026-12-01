@@ -357,9 +357,19 @@ fn an_expression_that_nests_absurdly_is_refused_rather_than_crashing() {
 /// than failing a test, which is exactly the failure mode these limits exist
 /// to prevent — so it has to be provoked deliberately, at a size that makes
 /// the guarantee mean something.
+///
+/// The 1 MiB margin was calibrated on optimised code. At opt-level 0 (the
+/// `dev` profile) every frame is several times larger and the largest accepted
+/// expression overflows 1 MiB, so unoptimised builds get 8 MiB — still no more
+/// than the main thread has.
 fn on_a_small_stack(body: impl FnOnce() + Send + 'static) {
+    let stack_size = if cfg!(debug_assertions) {
+        8 * 1024 * 1024
+    } else {
+        1024 * 1024
+    };
     std::thread::Builder::new()
-        .stack_size(1024 * 1024)
+        .stack_size(stack_size)
         .spawn(body)
         .expect("spawns")
         .join()

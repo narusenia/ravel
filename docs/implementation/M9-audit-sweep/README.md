@@ -21,10 +21,10 @@
 | SWEEP-0-03 | 完了計画と archive の再配置 | — | SWEEP-0-02 | ✅ | #652 |
 | SWEEP-0-04 | 引き継ぎファイルの整理と skill リンク | — | SWEEP-0-03 | ✅ | #652 |
 | SWEEP-0-05 | dev プロファイルと pre-commit を軽くする | — | SWEEP-0-04 | ✅ | #653 |
-| SWEEP-0-06 | ツールチェーンと MSRV を固定する | — | SWEEP-0-05 | 🟡 | — |
+| SWEEP-0-06 | ツールチェーンと MSRV を固定する | — | SWEEP-0-05 | ✅ | #657 |
 | SWEEP-0-07 | CI の穴を塞ぐ（ffmpeg の ravel-app と Action の固定） | — | SWEEP-0-04 | ✅ | #654 |
 | SWEEP-0-08 | CI の重複ビルドと監査の欠落 | — | SWEEP-0-07 | 🟡 | — |
-| SWEEP-0-09 | クレート単位の不要依存と log の残り（lock） | — | SWEEP-0-06 | ⬜ | — |
+| SWEEP-0-09 | クレート単位の不要依存と log の残り（lock） | — | SWEEP-0-06 | 🟡 | — |
 | SWEEP-0-10 | live-edit を起動フラグで隔離して開く | — | SWEEP-0-04 | ✅ | #656 |
 | SWEEP-0-11 | アプリ画面のスクリーンショット | — | SWEEP-0-10, SWEEP-0-09 | ⬜ | — |
 | SWEEP-0-12 | UI 要素ツリーの検査 | — | SWEEP-0-11 | ⬜ | — |

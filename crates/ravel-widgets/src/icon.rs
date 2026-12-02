@@ -115,7 +115,7 @@ impl UiIcon {
             Self::ExternalLink => "icons/external-link.svg",
             Self::FolderClosed => "icons/folder-closed.svg",
             Self::Frame => "icons/artboard-2-line.svg",
-            Self::InterpolationBezier => "icons/ravel-interpolation-bezier-a.svg",
+            Self::InterpolationBezier => "icons/ravel-interpolation-bezier.svg",
             Self::InterpolationLinear => "icons/interpolation-linear.svg",
             Self::InterpolationStep => "icons/interpolation-step.svg",
             Self::Minus => "icons/minus.svg",

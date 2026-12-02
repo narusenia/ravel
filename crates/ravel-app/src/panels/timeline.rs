@@ -6563,7 +6563,7 @@ fn paint_bar_label(
 }
 
 /// Paints a keyframe marker as a real diamond (rotated square), matching
-/// the lucide diamond icon used by the Properties keyframe toggle.
+/// the `ravel-diamond` icon used by the Properties keyframe toggle.
 fn paint_diamond(cx_pos: Pixels, cy: Pixels, color: Hsla, window: &mut Window) {
     let half = px(DIAMOND_SIZE / 2.0);
     let mut builder = PathBuilder::fill();

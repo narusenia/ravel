@@ -386,3 +386,30 @@ ICON-1 の結果。全候補を描画して見比べ、利用者が選んだ（2
 | `UiIcon::Settings` | `settings（gpui-component）` | `settings-3-line` |  |
 | `UiIcon::TriangleAlert` | `triangle-alert（gpui-component）` | `alert-line` |  |
 | `UiIcon::ZoomFit` | `maximize（gpui-component）` | `fullscreen-line` |  |
+| 内部 `close` | `close（gpui-component）` | `close-line` |  |
+| 内部 `search` | `search（gpui-component）` | `search-line` |  |
+| 内部 `info` | `info（gpui-component）` | `information-line` |  |
+| 内部 `circle-check` | `circle-check（gpui-component）` | `checkbox-circle-line` |  |
+| 内部 `circle-x` | `circle-x（gpui-component）` | `close-circle-line` |  |
+| 内部 `inbox` | `inbox（gpui-component）` | `inbox-line` |  |
+| 内部 `chevrons-up-down` | `chevrons-up-down（gpui-component）` | `expand-up-down-line` |  |
+| 内部 `sort-ascending` | `sort-ascending（gpui-component）` | `sort-asc` |  |
+| 内部 `sort-descending` | `sort-descending（gpui-component）` | `sort-desc` |  |
+| 内部 `eye` | `eye（gpui-component）` | `eye-line` |  |
+| 内部 `eye-off` | `eye-off（gpui-component）` | `eye-off-line` |  |
+| 内部 `loader` | `loader（gpui-component）` | `loader-4-line` |  |
+| 内部 `undo-2` | `undo-2（gpui-component）` | `arrow-go-back-line` |  |
+| 内部 `book-open` | `book-open（gpui-component）` | `book-open-line` |  |
+| 内部 `asterisk` | `asterisk（gpui-component）` | `asterisk` |  |
+| 内部 `case-sensitive` | `case-sensitive（gpui-component）` | `font-size` |  |
+| 内部 `replace` | `replace（gpui-component）` | `find-replace-line` |  |
+| 内部 `window-close` | `window-close（gpui-component）` | `close-line` |  |
+| 内部 `window-minimize` | `window-minimize（gpui-component）` | `subtract-line` |  |
+| 内部 `window-maximize` | `window-maximize（gpui-component）` | `checkbox-blank-line` |  |
+| 内部 `window-restore` | `window-restore（gpui-component）` | `checkbox-multiple-blank-line` |  |
+
+内部アイコンは、Ravel が使うウィジェット（notification・dialog・select・table・
+setting・tab・button・input・menu・`TitleBar`）が `IconName` で引くものを洗い出し、
+`assets/icons/` に同名で置いて上書きした（`RavelAssets` が先勝ち）。`replace.svg` は
+input の置換ボタン用の Remix `find-replace-line` で、`NodeAttributeTransfer` は
+独自の `ravel-attribute-transfer.svg` に移した。

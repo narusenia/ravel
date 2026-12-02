@@ -12,8 +12,8 @@
 - [ ] `assets/locales/en.toml` / `ja.toml` に `[node."<type_key>"]` の
       `label`（必須）と `description` / `params.<name>`（任意）を追加
 - [ ] `crates/ravel-app/src/assets.rs` の `RavelIcon::for_node_type` に
-      `type_key` のアイコンを 1 行追加（SVG が新規なら Lucide から
-      `assets/icons/` へ vendoring。手順は `ui-design-impl` スキル）。
+      `type_key` のアイコンを 1 行追加（SVG が新規なら Remix Icon から
+      `assets/icons/` へ vendoring、無い形は `ravel-*.svg` を描く。手順は `ui-design-impl` スキル）。
       **必須**: `every_node_template_icon_is_embedded` が全テンプレートに
       固有のアイコンを要求するので、カテゴリ既定へのフォールバックは
       テスト失敗になる

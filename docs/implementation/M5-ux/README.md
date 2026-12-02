@@ -15,6 +15,7 @@
 - [`M5-ux/align-panel.md`](align-panel.md)
 - [`M5-ux/properties-parameter-editors.md`](properties-parameter-editors.md)
 - [`M5-ux/panel-placement.md`](panel-placement.md)
+- [`M5-ux/remix-icon-migration.md`](remix-icon-migration.md)
 - [`docs/handoff/2026-08-08-hands-on-findings.md`](../../handoff/2026-08-08-hands-on-findings.md)
 
 `docs/handoff/2026-08-08-hands-on-findings.md` は計画でなく引き継ぎで、`M5-ux/panel-placement.md` は置き換え済み（由来として残る）。
@@ -335,6 +336,13 @@ SHEET-1 と SIM-3 と OVL-2 は同じ型（`EvalRequest` / `EvalUpdate`）を触
 ので、OVL-2 と SIM-3 は新しい形に**相乗りするだけ**になり、同じ概念が 3 回
 実装される事態は消えた。`results` は `nodes` と同じ長さ・同じ順序で埋まり、
 失敗したターゲットも `Err` としてスロットを保つ（位置引きが成り立つ）。
+
+## Remix Icon への移行（`M5-ux/remix-icon-migration.md`）
+
+| ID | 単位 | REQ | 依存 | 状態 | PR |
+|---|---|---|---|---|---|
+| ICON-1 | 全アイコンの見直しと Remix の対応表（line / fill の規則、独自グリフ、ライセンス）。表は利用者の承認で完了 | — | — | 🟡 | |
+| ICON-2 | 表どおりに SVG・LICENSE・vendoring 手順・Lucide への言及を置き換え | — | ICON-1 | ⬜ | |
 
 ## 完了した計画
 

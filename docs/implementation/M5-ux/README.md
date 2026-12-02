@@ -341,8 +341,8 @@ SHEET-1 と SIM-3 と OVL-2 は同じ型（`EvalRequest` / `EvalUpdate`）を触
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
-| ICON-1 | 全アイコンの見直しと Remix の対応表（line / fill の規則、独自グリフ、ライセンス）。表は利用者の承認で完了 | — | — | 🟡 | |
-| ICON-2 | 表どおりに SVG・LICENSE・vendoring 手順・Lucide への言及を置き換え | — | ICON-1 | ⬜ | |
+| ICON-1 | 全アイコンの見直しと Remix の対応表（line / fill の規則、独自グリフ、ライセンス）。表は利用者の承認で完了 | — | — | ✅ | — |
+| ICON-2 | 表どおりに SVG・LICENSE・vendoring 手順・Lucide への言及を置き換え。独自グリフを描く | — | ICON-1 ✅ | 🟡 | |
 
 ## 完了した計画
 

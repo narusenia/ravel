@@ -3,7 +3,7 @@ name: ui-design-impl
 description: >-
   Ravel の UI（パネル・ウィジェット・アイコン）を設計・実装するときの手順。
   3層構造（ravel-core / ravel-ui / ravel-app）への切り分け、gpui-component
-  ウィジェット選定、テーマカラー、t! による i18n、Lucide アイコンの
+  ウィジェット選定、テーマカラー、t! による i18n、Remix Icon の
   オンデマンド vendoring と RavelIcon 登録までを一気通貫で扱う。
   トリガー: "/ui-design-impl"、新しいパネル・ウィジェット・アイコンの追加、
   「UIを作って」「アイコンを追加して」（Ravel リポジトリ内）。
@@ -40,22 +40,32 @@ Ravel の UI 実装ワークフロー。着手前に必ず読むもの:
 
 ## 3. アイコン
 
-方針: **使う分だけ vendoring**。Lucide 全部盛りは禁止。
-gpui-component ウィジェット内蔵アイコン（chevron 等）は
-`gpui-component-assets` フォールバックが配信するので何もしなくてよい。
+方針: **使う分だけ vendoring**。Remix Icon 全部盛りは禁止。版は **4.9.1 に固定**
+（`assets/icons/` の既存アイコンと揃える）。`-line` を既定にし、`-fill` は状態トグルの
+「オン」側（`CircleFilled` など）だけ。`-mini` / `-large` は使わない（並べると
+大きさが揃わない）。gpui-component ウィジェット内蔵アイコン（chevron 等）は、
+Ravel が `assets/icons/` に**同名で置いた Remix の SVG が先に配信される**
+（`RavelAssets` が先勝ち）。置いていない名前は `gpui-kit-assets` へフォールバックする。
 
 新しいアイコンが必要になったら:
 
-1. https://lucide.dev で名前を確認し、**pinned バージョン**でダウンロード:
+1. https://remixicon.com で意味に合う名前を選び、**pinned バージョン**で取得する。
+   SVG は **手を加えずに**そのまま置く（整形・最適化しない）:
 
    ```bash
-   V=0.462.0   # assets/icons/ 内の既存アイコンとバージョンを揃える
-   curl -sf "https://unpkg.com/lucide-static@$V/icons/<name>.svg" \
+   V=4.9.1
+   curl -sf "https://unpkg.com/remixicon@$V/icons/<カテゴリ>/<name>.svg" \
      -o assets/icons/<name>.svg
    ```
 
-   （ISC ライセンスは `assets/icons/LICENSE` に配置済み。バージョンを
-   上げる場合は全アイコンを同時に更新し LICENSE も差し替える）
+   （カテゴリは remixicon.com の URL か npm tarball の `icons/` で分かる。
+   ライセンス Remix Icon License v1.0 は `assets/icons/LICENSE` に置いてある。
+   版を上げるときは全アイコンを同時に更新し LICENSE も差し替える）
+
+   Remix に無い形は `assets/icons/ravel-<名前>.svg` として描く（Apache-2.0 OR MIT、
+   ファイル先頭に SPDX コメント 2 行）。規則: viewBox `0 0 24 24`、
+   `fill="currentColor"` の塗りの輪郭（stroke は使わない）、線幅 2、外周 2px の余白、
+   角を落とさない。曲線は stroke を path に展開した輪郭で書く。
 
 2. `crates/ravel-app/src/assets.rs` の `RavelIcon` enum に variant を追加し、
    `path()` にマッピングを追加。
@@ -68,7 +78,7 @@ gpui-component ウィジェット内蔵アイコン（chevron 等）は
    ここで落ちる。
 
 アセット配信の仕組み: `RavelAssets`（rust-embed、`assets/icons/**/*.svg`）
-→ miss 時 `gpui_component_assets::Assets` へフォールバック。
+→ miss 時 `gpui_kit_assets::Assets` へフォールバック。
 `main.rs` の `.with_assets(RavelAssets)` で登録済み。
 
 ## 4. 検証

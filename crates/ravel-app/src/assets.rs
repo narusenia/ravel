@@ -741,7 +741,7 @@ impl RavelIcon {
             Self::NodeLayerInfo => "icons/ravel-layer-info.svg",
             // The composition itself: a frame, with the "i" every info node
             // carries.
-            Self::NodeCompInfo => "icons/ravel-comp-info-a.svg",
+            Self::NodeCompInfo => "icons/ravel-comp-info.svg",
             Self::NodeSubnet => "icons/instance-line.svg",
             Self::NodeMerge => "icons/git-merge-line.svg",
             Self::NodeMathScalar => "icons/calculator-line.svg",

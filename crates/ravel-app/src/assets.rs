@@ -4,9 +4,11 @@
 //! Embedded asset source: Ravel's own icons and startup artwork, with a
 //! fallback to the gpui-component icon set.
 //!
-//! Ravel icons are vendored Lucide SVGs (ISC licensed, see
-//! `assets/icons/LICENSE`) and small project-specific glyphs under
-//! `assets/icons/`. Only icons that are actually used are embedded. The
+//! Ravel icons are vendored Remix Icon 4.9.1 SVGs (Remix Icon License v1.0,
+//! see `assets/icons/LICENSE`) and the project's own `ravel-*.svg` glyphs
+//! (Apache-2.0 OR MIT), all under `assets/icons/`. A Remix file that overrides
+//! a gpui-component icon keeps the name the widget asks for (`close.svg`).
+//! Only icons that are actually used are embedded. The
 //! `ui-design-impl` skill documents the vendoring procedure.
 //!
 //! `assets/splash/` holds the startup artwork [`crate::splash`] draws. It is
@@ -57,7 +59,7 @@ impl AssetSource for RavelAssets {
     }
 }
 
-/// Ravel-specific icons (vendored Lucide icons and project glyphs).
+/// Ravel-specific icons (vendored Remix icons and project glyphs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RavelIcon {
     Outliner,
@@ -737,7 +739,8 @@ impl RavelIcon {
             Self::NodeMedia => "icons/film-line.svg",
             Self::NodeLayerRef => "icons/ravel-layer-ref.svg",
             Self::NodeLayerInfo => "icons/ravel-layer-info.svg",
-            // The composition itself: the frame everything else sits in.
+            // The composition itself: a frame, with the "i" every info node
+            // carries.
             Self::NodeCompInfo => "icons/ravel-comp-info.svg",
             Self::NodeSubnet => "icons/instance-line.svg",
             Self::NodeMerge => "icons/git-merge-line.svg",
@@ -820,8 +823,7 @@ impl RavelIcon {
             Self::NodeShapePolygon => "icons/pentagon-line.svg",
             Self::NodeShapeStar => "icons/star-line.svg",
             Self::NodeShapeLine => "icons/ravel-shape-line.svg",
-            // Shares the lattice glyph with `scatter.grid`: both are grids,
-            // and the vendored set has no second one.
+            // Shares the lattice glyph with `scatter.grid`: both are grids.
             Self::NodeShapeGrid => "icons/grid-line.svg",
             Self::NodeShapeCustomPath => "icons/pen-nib-line.svg",
             Self::NodeScatterGrid => "icons/grid-line.svg",
@@ -836,9 +838,9 @@ impl RavelIcon {
             Self::NodeAttributeTransfer => "icons/ravel-attribute-transfer.svg",
             Self::NodeAttributePathSample => "icons/ravel-attribute-path-sample.svg",
             Self::NodeAttributeCurveU => "icons/ravel-attribute-curve-u.svg",
-            // The style family shares glyphs with the nodes it is closest to:
-            // `field.apply` (which modulates the same attributes) and
-            // `shape.custom_path` (whose outline is what a stroke draws).
+            // The style family is drawn with the glyphs of what it styles: a
+            // fill paints like `comp.fill`, a stroke is a marker on the
+            // outline of `shape.custom_path`.
             Self::NodeStyleFill => "icons/paint-line.svg",
             Self::NodeStyleStroke => "icons/mark-pen-line.svg",
             Self::NodeStyleDash => "icons/separator.svg",
@@ -849,9 +851,8 @@ impl RavelIcon {
             Self::NodeFieldRadial => "icons/focus-2-line.svg",
             Self::NodeFieldFalloff => "icons/ravel-field-falloff.svg",
             Self::NodeFieldCurveRemap => "icons/ravel-curve-editor.svg",
-            // A ramp is the colour node of the field family; it shares the
-            // palette glyph with the Color category rather than vendoring a
-            // near-identical gradient icon.
+            // A ramp is a gradient; it shares the stripes glyph with the two
+            // other gradient nodes.
             Self::NodeFieldRamp => "icons/ravel-gradient.svg",
             Self::NodeFieldExpression => "icons/formula.svg",
             Self::Expression => "icons/formula.svg",
@@ -860,26 +861,22 @@ impl RavelIcon {
             Self::NodeFieldMax => "icons/skip-up-line.svg",
             Self::NodeFieldBlend => "icons/contrast-line.svg",
             Self::NodeFieldLength => "icons/expand-width-line.svg",
-            // A sweep from a centre reads as an angle; the vendored set has
-            // no protractor.
+            // A pair of compasses reads as an angle.
             Self::NodeFieldAngle => "icons/compasses-2-line.svg",
             Self::NodeFieldComponent => "icons/git-fork-line.svg",
             Self::NodeFieldComposeVec2 => "icons/ravel-vec2.svg",
             Self::NodeFieldComposeVec3 => "icons/ravel-vec3.svg",
             Self::NodeFieldComposeVec4 => "icons/apps-2-line.svg",
             Self::NodeFieldAttribute => "icons/price-tag-3-line.svg",
-            // The clock the Time category is already drawn with, and an
-            // equals sign for the constant.
+            // A timer for the time field, and an equals sign for the constant.
             Self::NodeFieldTime => "icons/timer-line.svg",
             Self::NodeFieldConstant => "icons/equal-line.svg",
             Self::NodeFieldApply => "icons/ravel-field-apply.svg",
-            // The same glyph the Text Editor panel uses: a letterform is what
-            // a font is, in both places.
+            // A letterform size mark: what a font is.
             Self::NodeTextFont => "icons/font-size.svg",
             Self::NodeTextLayout => "icons/align-left.svg",
             Self::NodeTextToPath => "icons/ravel-text-to-path.svg",
-            // The same glyph `attribute.path_sample` uses: both walk arc
-            // length along a path.
+            // A route glyph: the text walks along a path.
             Self::NodeTextOnPath => "icons/route-line.svg",
             Self::CategoryGeometry => "icons/shapes-line.svg",
             Self::CategoryScene => "icons/box-3-line.svg",

@@ -114,16 +114,16 @@ impl UiIcon {
             Self::Ellipsis => "icons/ellipsis.svg",
             Self::ExternalLink => "icons/external-link.svg",
             Self::FolderClosed => "icons/folder-closed.svg",
-            Self::Frame => "icons/frame.svg",
+            Self::Frame => "icons/artboard-2-line.svg",
             Self::InterpolationBezier => "icons/interpolation-bezier.svg",
             Self::InterpolationLinear => "icons/interpolation-linear.svg",
             Self::InterpolationStep => "icons/interpolation-step.svg",
             Self::Minus => "icons/minus.svg",
-            Self::Network => "icons/network.svg",
+            Self::Network => "icons/node-tree.svg",
             Self::Plus => "icons/plus.svg",
             Self::Settings => "icons/settings.svg",
             Self::TriangleAlert => "icons/triangle-alert.svg",
-            Self::ZoomFit => "icons/maximize.svg",
+            Self::ZoomFit => "icons/fullscreen-line.svg",
         }
         .into()
     }

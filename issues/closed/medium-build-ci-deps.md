@@ -37,6 +37,23 @@ CI の `ffmpeg` ジョブは `-p ravel-media -p ravel-audio -p ravel-nodes -p ra
 
 **修正方針**: すべての外部 Action をフルコミット SHA（コメントにバージョン併記）へピン留めする。
 
+## MED-BLD-05 | deps | 未使用・過剰スコープの依存クレートが `ravel-core` とヘッドレス `ravel-cli` を肥大化させている
+
+**該当**: `crates/ravel-core/Cargo.toml:15, 17, 19-21`, `crates/ravel-gpu/Cargo.toml:12, 57-58`, `crates/ravel-cli/Cargo.toml:25`, `crates/ravel-media/Cargo.toml:22`, `crates/ravel-app/Cargo.toml:49`, `crates/ravel-nodes/Cargo.toml:24`
+
+> **解決済み**: コア以外は `SWEEP-0-09`、コアは `SWEEP-1-01`（PR #665）で `tokio` /
+> `bincode` / `rayon` を外し、`SWEEP-1-02`（PR #666）でロギング依存を既定オフの
+> `logging` feature の裏へ移した。
+
+- **完全未使用のランタイム依存**: `ravel-core` の `tokio`（`rt-multi-thread`, `sync`, `time`, `fs`, `io-util`）は呼び出し元ゼロの `IoRuntime` のみが使用しており、`tokio` + `mio` + `socket2` を全 10 下流クレートへ押し付けている。`ravel-core` の `rayon` / `bincode` も未使用サブシステム経由が大半。
+- **未使用の `[dependencies]`**: `ravel-app/Cargo.toml:49` の `rayon`（0 参照）、`ravel-nodes/Cargo.toml:24` の `pollster`（0 参照）。
+- **テスト/example 専用なのに `[dependencies]` 入り**: `ravel-gpu/Cargo.toml:12` と `ravel-media/Cargo.toml:22` の `anyhow`。
+- **過剰スコープ**: `ravel-core` に `tracing-subscriber` + `tracing-appender`（15 パッケージ、バイナリ起動時の `logging.rs` のみ使用）。`ravel-gpu` が `default = ["hot-reload"]` で `notify` を有効にしているため、ヘッドレス `ravel-cli` に 17 個のファイル監視系パッケージが引き込まれている。
+
+**修正方針**: 未使用依存の削除、`anyhow` の `[dev-dependencies]` 移動、`ravel-cli` での `ravel-gpu` の `default-features = false` 化、`logging.rs` の分離を行う。
+
+---
+
 ## MED-BLD-06 | build | `rust-toolchain.toml` と MSRV（`rust-version`）、`.cargo/config.toml` が未整備
 
 > **解決済み**: `SWEEP-0-06`（#657）。`rust-toolchain.toml` と `[workspace.package] rust-version = "1.95"` を足した。`.cargo/config.toml`（高速リンカ）は作っていない。

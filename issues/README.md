@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | critical | 0 | — |
 | high | 11 | [high/](high/) — 1件1ファイル |
-| medium | 32 | [medium/](medium/) — 領域別6ファイル |
+| medium | 31 | [medium/](medium/) — 領域別6ファイル |
 | low | 52 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の
@@ -37,7 +37,7 @@
 
 - **[HIGH-41](high/HIGH-41-unmaintained-and-fragmented-dependencies.md)**
   保守終了の `im 15`・凍結された `bincode 1`・古い依存・2 つの個人フォークのズレにより `Cargo.lock` で 100 クレートが重複ビルド
-- 関連 medium: [medium/build-ci-deps.md](medium/build-ci-deps.md)（`MED-BLD-03`, `MED-BLD-05`）
+- 関連 medium: [medium/build-ci-deps.md](medium/build-ci-deps.md)（`MED-BLD-03`）
 
 ### アーキテクチャ・データモデル・状態管理
 

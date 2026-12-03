@@ -14,7 +14,7 @@
 |---|---|---|
 | critical | 4 | 1件1ファイル |
 | high | 37 | 1件1ファイル |
-| medium | 87 | 領域別7ファイル（`medium-*.md`） |
+| medium | 88 | 領域別7ファイル（`medium-*.md`） |
 | low | 15 | [low.md](low.md) 1ファイル |
 
 ## critical（4件 — 起票分すべて解決）
@@ -68,7 +68,7 @@
 | [HIGH-40](HIGH-40-docs-sprawl-and-manual-sync-tax.md) | ドキュメントの完了履歴肥大と手動同期の負担 | `SWEEP-0-01`〜`03` / `0-13` / `0-14`（#650〜#652, #655, #658） |
 | [HIGH-48](HIGH-48-ui-screenshot-and-element-inspection-tooling.md) | アプリ UI のスクリーンショットと要素検査の経路が無い | `SWEEP-0-10`〜`12`（#656, #663, #664） |
 
-## medium（87件）
+## medium（88件）
 
 - [medium-app-shell.md](medium-app-shell.md) — `MED-APP-01` `02` `03` `04` `05` `06` `07` `08` `11` `12` `15` `16` `17` `18` `19` `20` `21` `22` `23` `24` `25` `26` `27` `28` `29` `30` `31` `32` `33` `34` `35` `36` `37` `38` `39` `44` `45` `46` `47`（`MED-APP-44` は起票時 `MED-APP-30` で、`30` と衝突していたので振り直した）
 - [medium-core-evaluator.md](medium-core-evaluator.md) — `MED-CORE-01` `02` `03` `04` `05` `06` `07` `08` `09` `10` `11` `12` `13`
@@ -79,7 +79,7 @@
   （起票分すべて解決。[`../medium/ui-rendering.md`](../medium/ui-rendering.md) は
   「問題なしと確認した箇所」だけが残る）
 - [medium-media-audio.md](medium-media-audio.md) — `MED-MED-03` `04` `05` `06` `07` `08` `09` `10` / `MED-AUD-01` `02` `03`
-- [medium-build-ci-deps.md](medium-build-ci-deps.md) — `MED-BLD-01` `02` `04` `06`
+- [medium-build-ci-deps.md](medium-build-ci-deps.md) — `MED-BLD-01` `02` `04` `05` `06`
 - [medium-docs-repo.md](medium-docs-repo.md) — `MED-DOC-01` `02` `03` `04`（起票分すべて解決）
 
 ## low（15件）

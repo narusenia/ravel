@@ -97,8 +97,34 @@ live_edit_enabled = true
 - 取得は主スレッド、`screencapture` の待ちと PNG ヘッダの読みはバックグラウンド
 - エラー: `unsupported-platform`（macOS 以外）、`no-window`（主ウィンドウが無い）、
   `capture-failed`（画面収録の権限が無い、ウィンドウが画面に無い、など）
-- パネル単位の切り出しは未対応: `debug_selector` の矩形は gpui の `Window` から
-  テスト以外では取れない（gpui フォークの変更が要る）
+- パネル単位の切り出しは未対応（ウィンドウ全体を撮る。要素の矩形は下の `inspect`）
+
+## UI 要素ツリーの検査（`inspect`）
+
+文書を変えない要求で、確認も undo の段も無い。主ウィンドウの、直前に描画したフレームにある
+`debug_selector` 付きの要素（名前と矩形。ウィンドウ座標・ポイント単位）と、親の矩形から
+はみ出した要素を返す。
+
+```text
+-> {"id": 5, "inspect": {"target": "window"}}
+<- {"id": 5, "ok": {"debug_build": true,
+     "elements": [{"selector": "timeline/toolbar", "bounds": {"x": 0, "y": 30, "width": 900, "height": 28}}, ...],
+     "clipped": [{"selector": "timeline/toolbar/timecode/input", "ancestor": "timeline/toolbar/timecode",
+                  "overflow": {"top": 0, "right": 0, "bottom": 2, "left": 0}}]}}
+```
+
+- 親子は `/` 区切りの名前で表す（gpui の読み口は平らな表）。`clipped` は各要素を、名前の
+  接頭辞のうち実在する最も近い祖先と比べ、はみ出した辺と量（pt）を返す純粋関数
+  （`live_edit::inspect::clipped`）。0.5pt 以下の差は丸め誤差として無視する
+- **debug ビルドだけ**: 名前を記録するのは `debug_assertions` のときだけ。release ビルドは
+  何も記録せず、`elements` も `clipped` も空で、`debug_build` が `false` になる
+- 付いている名前: パネルは種別（`PanelKind::panel_id`。`timeline`、`viewer`、`properties` …、
+  `ravel-dock` が各ペインの内容領域に付ける）。同じ種別を 2 つ開くと名前が重なり、
+  片方だけが残る。Timeline は `timeline/toolbar`、`timeline/toolbar/timecode`、
+  `timeline/toolbar/timecode/input`（タイムコードをクリックして編集中のときだけ存在）。
+  新しく足すときは、見たい要素の宣言に `.debug_selector(|| "panel/part".to_owned())` を付ける
+- テキストは返さない: gpui の読み口は矩形だけで、文字列は取れない
+- エラー: `no-window`（主ウィンドウが無い）
 
 ## 削除は確認ダイアログで承認されるまで保留される
 

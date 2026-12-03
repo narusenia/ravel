@@ -27,6 +27,19 @@
 //! <- {"id": 3, "ok": {"path": "/abs/shot.png", "width": 2880, "height": 1800}}
 //! <- {"id": 3, "error": {"code": "unsupported-platform", ...}}
 //! ```
+//!
+//! An inspection lists the named UI elements of the main window (selector and
+//! rectangle in window points, from the last frame drawn) and those that reach
+//! past their nearest named ancestor. Only a debug build records names:
+//! `debug_build` says which kind answered, and a release build's list is empty.
+//!
+//! ```text
+//! -> {"id": 5, "inspect": {"target": "window"}}
+//! <- {"id": 5, "ok": {"debug_build": true,
+//!      "elements": [{"selector": "timeline", "bounds": {"x": 0, "y": 0, "width": 9, "height": 9}}],
+//!      "clipped": [{"selector": "timeline/toolbar/timecode/input", "ancestor": "timeline/toolbar/timecode",
+//!                   "overflow": {"top": 0, "right": 0, "bottom": 2, "left": 0}}]}}
+//! ```
 
 use ravel_core::edit::{Applied, BatchError, Created, EditOp};
 use serde_json::{Value, json};
@@ -45,6 +58,9 @@ pub enum Action {
     CaptureWindow {
         path: std::path::PathBuf,
     },
+    /// The named UI elements of the main window and the ones that spill out
+    /// of their parent; changes nothing.
+    InspectWindow,
 }
 
 /// A well-formed request.
@@ -60,7 +76,7 @@ impl Request {
     pub fn ops(&self) -> &[EditOp] {
         match &self.action {
             Action::Edit(ops) => ops,
-            Action::ReadDocument | Action::CaptureWindow { .. } => &[],
+            Action::ReadDocument | Action::CaptureWindow { .. } | Action::InspectWindow => &[],
         }
     }
 }
@@ -98,6 +114,15 @@ pub fn parse_request(line: &str) -> Result<Request, String> {
             action: Action::CaptureWindow { path },
         });
     }
+    if let Some(inspect) = object.remove("inspect") {
+        return match inspect.get("target").and_then(Value::as_str) {
+            Some("window") => Ok(Request {
+                id,
+                action: Action::InspectWindow,
+            }),
+            _ => Err(bad("`inspect.target` must be \"window\"".into())),
+        };
+    }
     let ops = object
         .remove("ops")
         .ok_or_else(|| bad("missing field `ops`".into()))?;
@@ -133,6 +158,20 @@ fn parse_capture(capture: &Value) -> Result<std::path::PathBuf, String> {
 pub fn capture_response(id: &Value, path: &std::path::Path, width: u32, height: u32) -> String {
     json!({"id": id, "ok": {"path": path.to_string_lossy(), "width": width, "height": height}})
         .to_string()
+}
+
+/// The response to an inspection.
+pub fn inspect_response(
+    id: &Value,
+    elements: &[super::inspect::Element],
+    clipped: &[super::inspect::Clipped],
+) -> String {
+    json!({"id": id, "ok": {
+        "debug_build": cfg!(debug_assertions),
+        "elements": elements.iter().map(super::inspect::Element::to_json).collect::<Vec<_>>(),
+        "clipped": clipped.iter().map(super::inspect::Clipped::to_json).collect::<Vec<_>>(),
+    }})
+    .to_string()
 }
 
 /// The response when a capture could not be made.
@@ -281,6 +320,35 @@ mod tests {
             (ok["ok"]["width"].as_u64(), ok["ok"]["height"].as_u64()),
             (Some(2), Some(3))
         );
+    }
+
+    #[test]
+    fn an_inspect_request_needs_the_window_target() {
+        let req = parse_request(r#"{"id": 5, "inspect": {"target": "window"}}"#).unwrap();
+        assert!(req.ops().is_empty());
+        assert!(matches!(req.action, Action::InspectWindow));
+        for line in [
+            r#"{"inspect": {}}"#,
+            r#"{"inspect": {"target": "panel"}}"#,
+            r#"{"inspect": "window"}"#,
+        ] {
+            let refused = parsed(&parse_request(line).unwrap_err());
+            assert_eq!(refused["error"]["code"], "bad-request", "{line}");
+        }
+        let element = super::super::inspect::Element {
+            selector: "a".into(),
+            bounds: super::super::inspect::Rect {
+                x: 0.0,
+                y: 1.0,
+                width: 2.0,
+                height: 3.0,
+            },
+        };
+        let ok = parsed(&inspect_response(&json!(5), &[element], &[]));
+        assert_eq!(ok["ok"]["elements"][0]["selector"], "a");
+        assert_eq!(ok["ok"]["elements"][0]["bounds"]["height"], 3.0);
+        assert_eq!(ok["ok"]["clipped"], json!([]));
+        assert_eq!(ok["ok"]["debug_build"], cfg!(debug_assertions));
     }
 
     #[test]

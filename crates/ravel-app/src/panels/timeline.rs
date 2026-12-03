@@ -3805,13 +3805,21 @@ impl TimelineGpuiPanel {
             div()
                 .w(px(92.0))
                 .h(px(22.0))
-                .child(Input::new(input))
+                .debug_selector(|| "timeline/toolbar/timecode".to_owned())
+                .child(
+                    // `Input` takes no selector; this wrapper is exactly as
+                    // tall as the field, so its bounds are the field's.
+                    div()
+                        .debug_selector(|| "timeline/toolbar/timecode/input".to_owned())
+                        .child(Input::new(input)),
+                )
                 .into_any_element()
         } else {
             div()
                 .id("timeline-timecode")
                 .w(px(92.0))
                 .h(px(22.0))
+                .debug_selector(|| "timeline/toolbar/timecode".to_owned())
                 .flex()
                 .items_center()
                 .px_1()
@@ -3829,6 +3837,7 @@ impl TimelineGpuiPanel {
 
         div()
             .id("timeline-transport-toolbar")
+            .debug_selector(|| "timeline/toolbar".to_owned())
             .h(px(TRANSPORT_HEIGHT))
             .w_full()
             .flex_none()

@@ -36,6 +36,7 @@ use crate::project_state::ProjectState;
 
 pub mod capture;
 pub mod confirm;
+pub mod inspect;
 pub mod protocol;
 #[cfg(unix)]
 mod unix;
@@ -181,6 +182,9 @@ async fn handle(
     if let protocol::Action::CaptureWindow { path } = &request.action {
         return Some(capture_window(&request.id, path, cx).await);
     }
+    if matches!(request.action, protocol::Action::InspectWindow) {
+        return Some(inspect_window(&request.id, cx));
+    }
     let Some(index) = protocol::first_removal(request.ops()) else {
         return Some(cx.update(|cx| project.update(cx, |p, cx| apply(p, request, cx))));
     };
@@ -273,6 +277,23 @@ async fn capture_window(
     {
         Ok(c) => protocol::capture_response(id, path, c.width, c.height),
         Err(e) => fail(e),
+    }
+}
+
+/// The named elements of the main window's last frame. Changes nothing.
+fn inspect_window(id: &serde_json::Value, cx: &mut AsyncApp) -> String {
+    let tree = cx.update(|cx| {
+        let handle = cx
+            .try_global::<crate::window_host::WindowRegistry>()
+            .and_then(|r| r.main().and_then(|main| r.handle(main)))
+            .ok_or("the main window is not open".to_owned())?;
+        handle
+            .update(cx, |_, window, _| inspect::elements(window))
+            .map_err(|e| e.to_string())
+    });
+    match tree {
+        Ok(elements) => protocol::inspect_response(id, &elements, &inspect::clipped(&elements)),
+        Err(message) => protocol::capture_failed(id, "no-window", &message),
     }
 }
 

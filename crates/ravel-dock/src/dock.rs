@@ -654,6 +654,9 @@ impl DockRoot {
                     .min_h_0()
                     .relative()
                     .overflow_hidden()
+                    // The panel's bounds for the live-edit UI inspection; a
+                    // debug build records it, a release build ignores it.
+                    .debug_selector(|| tabs[active].kind.panel_id().to_owned())
                     .child(content_view)
                     .children(highlight.map(|zone| render_drop_highlight(zone, cx))),
             )

@@ -672,9 +672,8 @@ pub struct NodeMetadata {
     /// Editor stacking order: nodes with a higher `z` paint (and hit-test)
     /// in front of lower ones. Values are assigned monotonically by the
     /// editor when a node is created or raised (grabbed for a drag); ties
-    /// fall back to graph iteration order. Additive field — `default` only,
-    /// never `skip_serializing_if` (see `bypassed`); covered by the `.ravprj`
-    /// version stamp.
+    /// fall back to graph iteration order. Additive field — `default` so older
+    /// project files load it as 0.
     #[serde(default)]
     pub z: u64,
 }

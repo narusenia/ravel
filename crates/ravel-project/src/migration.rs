@@ -348,7 +348,8 @@ fn migrate_v8_to_v9(_manifest: &mut Value) -> Result<(), String> {
 /// advances the version stamp and nothing else.
 ///
 /// **Why the stamp moves at all**, given that `docs/dev/persistence.md` says
-/// adding a `ParameterValue` variant needs no stamp: it is what the *absence* of a stamp would cost. Without one, an
+/// a `ParameterValue` variant needs a stamp only once it is written to a
+/// document: it is what the *absence* of a stamp would cost. Without one, an
 /// older build reads the manifest happily and then cannot parse `IntChannel`
 /// out of `document/main.ron`, and what it does with that failure is worse
 /// than the failure.

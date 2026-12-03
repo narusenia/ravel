@@ -35,8 +35,8 @@
 | SWEEP-1-03 | レガシーの `Document.graph` を撤去する | — | SWEEP-1-01 | 🟡 | — |
 | SWEEP-1-04 | ravel-ui の未使用 API を消す | — | 波 0 | 🟡 | — |
 | SWEEP-1-05 | パネルのノードレジストリを ProjectState の 1 つにする | — | 波 0 | 🟡 | — |
-| SWEEP-1-06 | Ravel 側で固定している古い依存を上げる（lock） | — | SWEEP-1-02 | 🟡 | — |
-| SWEEP-1-07 | cpal と rubato を上げる（lock） | — | SWEEP-1-06 | ⬜ | — |
+| SWEEP-1-06 | Ravel 側で固定している古い依存を上げる（lock） | — | SWEEP-1-02 | ✅ | #667 |
+| SWEEP-1-07 | cpal と rubato を上げる（lock） | — | SWEEP-1-06 | 🟡 | — |
 | SWEEP-1-08 | im から imbl へ（lock） | — | SWEEP-1-03, SWEEP-1-07 | ⬜ | — |
 | SWEEP-1-09 | gpui-kit-ravel の推移依存を gpui-ce-ravel に揃える（lock） | — | SWEEP-1-08 | ⬜ | — |
 | SWEEP-2-01 | トラックマットの GPU 版 | — | 波 1 | ⬜ | — |

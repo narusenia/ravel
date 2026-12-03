@@ -182,7 +182,7 @@ Ravelは、タイムラインベース編集とプロシージャルノードグ
 | ID | タイトル | 優先度 | ステータス |
 |----|----------|--------|------------|
 | REQ-PROJ-001 | .ravprj zipコンテナ プロジェクトファイル | Must | Draft |
-| REQ-PROJ-002 | ジャーナル + プロセス分離 + 自動保存設定 | Must | Draft |
+| REQ-PROJ-002 | プロセス分離 + 自動保存設定 | Must | Draft |
 | REQ-PROJ-003 | 自動マイグレーション + バックアップ + 確認 | Must | Draft |
 | REQ-PROJ-004 | 設定の層マージ + 設定 UI + プロジェクトオーバーライド | Should | Revised (v2) |
 | REQ-PROJ-005 | シングルユーザー + チームワークフロー考慮 | Should | Draft |

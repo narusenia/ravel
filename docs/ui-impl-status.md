@@ -347,9 +347,8 @@ Composition を表示・編集し、レイヤー編集は Document 単位 undo �
 | ID カウンタ前進 | ✅ | ロード時に NodeId/EdgeId/CompId/LayerId カウンタをドキュメント最大 ID 超へ（REQ-LAYER-009） |
 | ロード時のドリフト修復 | ✅ | 版印に紐づかない冪等な修復を 2 つ通す。**サブネットのピン**は内部 `net.in` / `net.out` から derive し直し（`sync_subnet_pins`）、**殻バインドの循環**は外して警告する（`Document::break_shell_bind_cycles`、scene-info-nodes 計画 単位 5）。 |
 | undo 履歴 | ✅ | ロード/New は DocumentStore ごと差し替え（undo ステップにしない） |
-| ジャーナル版管理 | ✅ | bincode ジャーナルにヘッダ（magic + version）。旧形式・版不一致は破棄（クラッシュジャーナルは揮発性の方針） |
 | 未保存変更ガード | ✅ | 保存完了リビジョンで dirty 判定。New/Open/Quit/メインウィンドウ Close は Save / Discard / Cancel を確認し、Save 成功後だけ続行（保存中の再編集・失敗時は維持） |
-| 自動保存・ジャーナルリプレイ復元 | 🔲 | REQ-PROJ-002、別計画 |
+| 自動保存・クラッシュ後の復元 | 🔲 | REQ-PROJ-002、別計画（ジャーナルは持たない: ADR-0002） |
 | コンポジション管理 | ✅ | 表示対象は `ActiveComposition` Global に一元化済み（レイヤー選択は `LayerSelection` Global、不変条件 `LayerSelection.comp == ActiveComposition`）。`Document.root_comp` は「開いたとき最初に active になるコンプ」で UI 切替では書き換えない。 |
 
 ---

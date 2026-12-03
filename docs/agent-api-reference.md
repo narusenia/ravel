@@ -49,7 +49,7 @@ Graph, evaluator, data model, runtimes. Depends on no other Ravel crate.
 | `scene` | cameras, lights, matrices | 3D scenes |
 | `text` | font resolution and layout | `REQ-MOGRAPH-004` |
 | `registry` | `NodeRegistry` `NodeTemplate` `register_builtins` | editor-facing node templates; `registry/builtin.rs` registers every built-in |
-| `undo` | `UndoStack` journal, recovery | undo/redo, mutation journal, crash recovery |
+| `undo` | `UndoStack` | undo/redo |
 | `media` | encode types | shared encode request types |
 | `runtime` | `EvalService` `FrameCache` render worker, playback clock | background evaluation, output-stage frame cache (`CACHE-5`), render queue, transport |
 | `logging` | tracing setup | |

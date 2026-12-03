@@ -121,7 +121,7 @@
 これが破れると、ユーザーには「保存は成功したのに二度と開かない」形で出る
 （`HIGH-26`。実質的なデータ損失で、保存した時点では気づけない）。
 
-`.ravprj` / `.ravtpl` / undo ジャーナルの RON にはこれを支える 2 つの数字がある。
+`.ravprj` / `.ravtpl` の RON にはこれを支える 2 つの数字がある。
 
 | 定数 | 置き場 | 役目 |
 |---|---|---|
@@ -132,8 +132,7 @@
 
 - **RON を読む経路は全部 `RON_RECURSION_LIMIT` を使う。** `ron::from_str` を
   素で呼ぶと RON 既定の 128 段になり、その経路だけが上限違いになる
-  （`ravel-project` は `ron_options()` 1 本、`ravel-core` の
-  `undo::journal::RonCodec` も同じ定数を引く）
+  （`ravel-project` は `ron_options()` 1 本）
 - **保存側は書く前に `Document::validate_subnet_depth` を通す**
   （`ProjectFile::to_archive_for_root`）。シリアライザ自身には再帰上限が無いので、
   検査しなければ「読めないファイル」を書けてしまう
@@ -166,16 +165,14 @@
 `MigrationError::TooNew` で開くのを拒否する。判断基準は「フィールドか否か」では
 なく「**黙って消えたときに気づけるか**」。
 
-`ParameterValue` に variant を足すのは別枠。**必ず末尾に足し**、
-`JOURNAL_FORMAT_VERSION`（`ravel_core::undo::journal`）を上げる。bincode は
-variant を位置で索引するので途中挿入は旧 journal を壊す。`.ravprj` の
+`ParameterValue` に variant を足すのは別枠。RON は variant を名前で書くので
+並び順に制約は無く、版印は要らない。`.ravprj` の
 `format_version` は、既存パラメータの表現を変えるとき（v6 のカーブ）と、
 **新しい variant が実際に文書へ書かれるとき**に上げる。
 
-`Node` 自体にフィールドを足すのも同じ扱いになる（bincode の位置索引が
-`Node` の並びも見るため）。**末尾に足し**、`JOURNAL_FORMAT_VERSION` を上げる。
+`Node` 自体にフィールドを足すときも判断基準は同じ。
 v11 の `Node.param_groups`（In ノードのパラメータ表示グループ、`PGRP-4`）が
-実例で、`.ravprj` も v12 へ上げてある — RON 側は未知フィールドを黙って捨てる
+実例で、`.ravprj` を v12 へ上げてある — RON 側は未知フィールドを黙って捨てる
 ので、旧ビルドは v12 の文書を読めてしまい、**グループ割り当てを落とした形で
 書き戻す**。`Layer.audio` は失えば音が消えて気づけたが、こちらは開いていない
 In ノードのセクション並びが変わるだけなので画面に出ない。同じ判断基準
@@ -199,7 +196,7 @@ In ノードのセクション並びが変わるだけなので画面に出な�
 出て、次の保存がそれを書き戻す。版印があれば `MigrationError::TooNew` になり、
 `load_with_backup` は `is_too_new()` でバックアップへ倒すのを拒否する。
 逆に、**まだどの保存値にも現れない** variant（v8 時点の `Ramp`）は
-journal 版だけで足りる。
+版印は要らない。
 
 **追加フィールドでバージョンを上げない**のは前例がある: `Layer.audio` は
 format v4 のまま `#[serde(default)]` の追加フィールドとして入り、

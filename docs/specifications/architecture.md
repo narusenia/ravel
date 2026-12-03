@@ -523,8 +523,7 @@ project.ravprj (zip)
 ├── presets/
 │   └── node_presets.ron     # ノード単位プリセット
 ├── settings.toml            # プロジェクト固有設定オーバーライド
-├── ui_state.json            # UI 状態（アクティブコンプ・BPM グリッド等、任意エントリ）
-└── .journal/                # 操作ジャーナル（正常終了時コンパクション）
+└── ui_state.json            # UI 状態（アクティブコンプ・BPM グリッド等、任意エントリ）
 ```
 
 派生キャッシュ（サムネイル・波形・フレーム）はコンテナ内に置かず、
@@ -547,7 +546,7 @@ project.ravprj (zip)
 > `Layer.audio` は v4 への加算的フィールドで、v5 や migration は追加しない。
 > `assets/refs.json` は v4 で廃止済みで、レガシーアーカイブに残っていても読み飛ばす。
 > v1–v2 の `graph/main.ron`（レガシー平坦グラフ）は読み込み時のマイグレーション専用。
-> `subgraphs/`・`presets/`・`.journal/` は将来拡張。グローバルなキャッシュ
+> `subgraphs/`・`presets/` は将来拡張。グローバルなキャッシュ
 > ディレクトリのうち実装済みは `thumbnails/` のみ
 > （`ravel-app/src/media/cache.rs`）。
 

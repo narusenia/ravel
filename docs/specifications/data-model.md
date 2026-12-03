@@ -96,11 +96,9 @@ enum ParameterValue {
 }
 ```
 
-`PathPoints` / `Curve` / `Ramp` / `IntChannel` / `StringSteps` は**必ず末尾に足す**。bincode は
-variant を位置で索引するので、途中に挿入すると既存 journal が読めなくなる。
-追加自体は `JOURNAL_FORMAT_VERSION` の更新で覆う — 末尾追加でも**旧ビルドが
-新しい variant を含む entry に出会う**側は壊れるので、版を上げて捨てさせる
-（`docs/dev/persistence.md` の規則が正）。
+RON は variant を名前で書くので、追加位置に制約は無い。ただし**旧ビルドが
+新しい variant を含む文書に出会う**側は読めなくなるので、`.ravprj` の版を
+上げて開くのを拒否させる場合がある（`docs/dev/persistence.md` の規則が正）。
 
 `IntChannel` は `.ravprj` の `format_version` も上げた（v10）。`StringSteps` も
 同じ理由で上げた（v11）。**上げなければ**
@@ -113,7 +111,7 @@ variant を位置で索引するので、途中に挿入すると既存 journal 
 
 - ネットワーク内の**任意のノードパラメータ**がチャネルを持てる（キーフレーム、
   ノード出力バインド、ブレンド。Expression / AudioReactive は placeholder）。
-- **Int はアニメーション可能**（`IntChannel`、journal v9 / `.ravprj` v10）:
+- **Int はアニメーション可能**（`IntChannel`、`.ravprj` v10）:
   中身は f32 チャンネルそのもので、読み出しで `round()` して `i32` にする。
   定数の `Int` はそのまま残り（`Float` と `Channel` と同じ「2 つの綴り」の関係）、
   キーフレームを打った瞬間に再型付けされる。
@@ -124,7 +122,7 @@ variant を位置で索引するので、途中に挿入すると既存 journal 
   パラメータが出たら、そのときは整数チャンネルが必要になる。
   Timeline には f32 の行と同じ 1 レーンの行が出て、カーブエディタでは
   **丸めた値の階段**として描かれる（制御点は f32 のまま掴める）。
-- **String もアニメーション可能**（`StringSteps`、journal v10 / `.ravprj` v11）:
+- **String もアニメーション可能**（`StringSteps`、`.ravprj` v11）:
   中身は `StepCurve<String>` で、キーは補間せず**そのフレーム以下で最大のキー**を
   返す（最初のキーより前は最初のキーの値、キーが無ければ既定値）。文字列に
   中間値が無いのでこれが唯一の補間で、`channels()` は `None` を返し続けるため
@@ -135,9 +133,9 @@ variant を位置で索引するので、途中に挿入すると既存 journal 
   戻す値はカーブの**既定値**（キーを打つ前の定数）である。
   **Bool は定数のみ**（`StepCurve<T>` が機構としては
   足りるが要求が出ていない）。PathPoints も定数のみ
-  （journal v6 で追加。`in_tan`/`out_tan` 点属性として Geometry に展開
+  （`in_tan`/`out_tan` 点属性として Geometry に展開
   され、曲線区間は rasterize が共有フラット化で消費する）。
-- `Curve` も定数のみ（journal v7 で追加）。`CurveParam` は `KeyframeCurve` と
+- `Curve` も定数のみ。`CurveParam` は `KeyframeCurve` と
   補間種別・接線規約・区間規約を共有し、入力軸だけが整数フレームでなく
   任意スカラー。定義域外は両端値にクランプ、制御点が空なら恒等
   （`evaluate(x) == x`）。制御点は**入力昇順・一意・有限**が不変条件で、

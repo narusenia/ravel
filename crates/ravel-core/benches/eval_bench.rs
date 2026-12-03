@@ -3,11 +3,12 @@
 
 //! Criterion benchmarks for graph evaluation.
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use ravel_core::eval::{EvalContext, Evaluator, NodeProcessor};
 use ravel_core::graph::{Graph, Node};
 use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
 use ravel_core::types::{FrameRate, NodeData, Scalar};
+use std::hint::black_box;
 use std::sync::Arc;
 
 const FPS: FrameRate = FrameRate { num: 30, den: 1 };

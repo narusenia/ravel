@@ -109,11 +109,12 @@ pub fn parse_request(line: &str) -> Result<Request, String> {
 }
 
 fn parse_capture(capture: &Value) -> Result<std::path::PathBuf, String> {
-    if capture
-        .get("target")
-        .and_then(Value::as_str)
-        .unwrap_or("window")
-        != "window"
+    if !matches!(capture.get("target"), None | Some(Value::String(_)))
+        || capture
+            .get("target")
+            .and_then(Value::as_str)
+            .unwrap_or("window")
+            != "window"
     {
         return Err(bad_request("`capture.target` must be \"window\""));
     }
@@ -248,18 +249,25 @@ mod tests {
 
     #[test]
     fn a_capture_request_needs_an_absolute_path_and_the_window_target() {
-        let req = parse_request(r#"{"id": 4, "capture": {"path": "/t/a.png"}}"#).unwrap();
+        // Absolute on every platform (`/t/a.png` is not on Windows).
+        let abs = std::env::temp_dir().join("a.png");
+        let line = json!({"id": 4, "capture": {"path": abs}}).to_string();
+        let req = parse_request(&line).unwrap();
         assert!(req.ops().is_empty());
         match req.action {
-            Action::CaptureWindow { path } => assert_eq!(path, std::path::Path::new("/t/a.png")),
+            Action::CaptureWindow { path } => assert_eq!(path, abs),
             other => panic!("{other:?}"),
         }
         for line in [
-            r#"{"capture": {"path": "rel.png"}}"#,
-            r#"{"capture": {}}"#,
-            r#"{"capture": {"target": "panel", "path": "/t/a.png"}}"#,
-            r#"{"capture": "/t/a.png"}"#,
-        ] {
+            json!({"capture": {"path": "rel.png"}}),
+            json!({"capture": {}}),
+            json!({"capture": {"target": "panel", "path": abs}}),
+            json!({"capture": {"target": false, "path": abs}}),
+            json!({"capture": abs}),
+        ]
+        .map(|v| v.to_string())
+        {
+            let line = line.as_str();
             let refused = parsed(&parse_request(line).unwrap_err());
             assert_eq!(refused["error"]["code"], "bad-request", "{line}");
         }

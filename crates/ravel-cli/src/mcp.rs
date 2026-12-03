@@ -1457,7 +1457,8 @@ mod tests {
         let reply = call(
             &attached,
             "capture_window",
-            json!({"path": "/nonexistent-ravel/a.png"}),
+            // Absolute on every platform, and outside the allowed tempdir.
+            json!({"path": std::env::temp_dir().join("nonexistent-ravel").join("a.png")}),
         );
         assert_eq!(reply["result"]["isError"], true);
         assert_eq!(

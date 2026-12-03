@@ -340,7 +340,15 @@ impl Server {
                     return Err(RpcError::params("unknown tool \"capture_window\""));
                 };
                 let path = capture_path_arg(args)?;
-                // Before the app is asked for anything.
+                // Before the app is asked for anything. A symlink is refused:
+                // the allow check follows it, but the app's rename replaces the
+                // link itself, wherever it lives.
+                let is_link = path
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.file_type().is_symlink());
+                if is_link {
+                    return Ok(Err(CliError::OutputNotAllowed { path }));
+                }
                 if let Err(error) = ensure_allowed(&path, &self.allow) {
                     return Ok(Err(error));
                 }
@@ -1428,6 +1436,23 @@ mod tests {
         for tool in tools.as_array().expect("array") {
             assert!(tool["inputSchema"]["type"] == "object", "{tool}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn capture_window_refuses_a_symlink_even_to_an_allowed_file() {
+        let dir = TempDir::new().expect("tempdir");
+        let allowed = dir.path().canonicalize().unwrap();
+        std::fs::write(allowed.join("seed.png"), b"x").unwrap();
+        let link = allowed.join("link.png");
+        std::os::unix::fs::symlink(allowed.join("seed.png"), &link).unwrap();
+        let attached =
+            gpu_less(std::slice::from_ref(&allowed)).with_attach(dir.path().join("none.sock"));
+        let reply = call(&attached, "capture_window", json!({"path": link}));
+        assert_eq!(
+            reply["result"]["structuredContent"]["id"],
+            "output-not-allowed"
+        );
     }
 
     #[test]

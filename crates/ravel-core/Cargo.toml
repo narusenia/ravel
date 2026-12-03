@@ -15,8 +15,8 @@ serde = { workspace = true }
 smol_str = { workspace = true }
 crossbeam-channel = { workspace = true }
 tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
-tracing-appender = { workspace = true }
+tracing-subscriber = { workspace = true, optional = true }
+tracing-appender = { workspace = true, optional = true }
 ron = { workspace = true }
 bytemuck = { workspace = true }
 earcut = { workspace = true }
@@ -24,6 +24,11 @@ ttf-parser = { workspace = true }
 rustybuzz = { workspace = true }
 unicode-bidi = { workspace = true }
 unicode-linebreak = { workspace = true }
+
+[features]
+# Subscriber setup (`logging::init_logging`). Off by default so library
+# crates do not pull `tracing-subscriber`; only the binaries enable it.
+logging = ["dep:tracing-subscriber", "dep:tracing-appender"]
 
 [dev-dependencies]
 serde_json = { workspace = true }
@@ -34,6 +39,10 @@ tempfile = { workspace = true }
 # way. Test-only: nothing in the crate logs through `log`.
 log = { workspace = true }
 tracing-log = "0.2"
+# Turns the `logging` feature on for this crate's own tests, so `cargo test
+# -p ravel-core` (which does not unify features with the binaries) still runs
+# the `logging` tests and the ones that build a subscriber.
+ravel-core = { path = ".", features = ["logging"] }
 
 [[bench]]
 name = "eval_bench"

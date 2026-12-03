@@ -52,7 +52,7 @@ Graph, evaluator, data model, runtimes. Depends on no other Ravel crate.
 | `undo` | `UndoStack` | undo/redo |
 | `media` | encode types | shared encode request types |
 | `runtime` | `EvalService` `FrameCache` render worker, playback clock | background evaluation, output-stage frame cache (`CACHE-5`), render queue, transport |
-| `logging` | tracing setup | |
+| `logging` | tracing setup (behind the off-by-default `logging` feature; `ravel-app` and `ravel-cli` enable it) | |
 
 ## ravel-nodes
 

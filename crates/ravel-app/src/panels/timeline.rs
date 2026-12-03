@@ -3805,13 +3805,21 @@ impl TimelineGpuiPanel {
             div()
                 .w(px(92.0))
                 .h(px(22.0))
-                .child(Input::new(input))
+                .debug_selector(|| "timeline/toolbar/timecode".to_owned())
+                .child(
+                    // `Input` takes no selector; this wrapper is exactly as
+                    // tall as the field, so its bounds are the field's.
+                    div()
+                        .debug_selector(|| "timeline/toolbar/timecode/input".to_owned())
+                        .child(Input::new(input)),
+                )
                 .into_any_element()
         } else {
             div()
                 .id("timeline-timecode")
                 .w(px(92.0))
                 .h(px(22.0))
+                .debug_selector(|| "timeline/toolbar/timecode".to_owned())
                 .flex()
                 .items_center()
                 .px_1()
@@ -3829,6 +3837,7 @@ impl TimelineGpuiPanel {
 
         div()
             .id("timeline-transport-toolbar")
+            .debug_selector(|| "timeline/toolbar".to_owned())
             .h(px(TRANSPORT_HEIGHT))
             .w_full()
             .flex_none()
@@ -10887,6 +10896,42 @@ mod tests {
                 );
             })
             .unwrap();
+    }
+
+    /// The live-edit UI inspection finds the timecode field clipped while it
+    /// is being edited: the 24pt `Input` sits in a 22pt frame and loses 2pt at
+    /// the bottom (`HIGH-47`). This pins the *detection*, on the real layout,
+    /// so the inspection stays usable as the regression check for that fix.
+    /// When the clip is fixed, flip the assertion to "nothing clipped".
+    ///
+    /// Breaks on: dropping a `debug_selector` from the toolbar or the
+    /// timecode field, or `inspect::clipped` no longer comparing a selector
+    /// with its nearest named ancestor.
+    #[gpui::test]
+    fn the_ui_inspection_finds_the_editing_timecode_clipped(cx: &mut TestAppContext) {
+        let (window, ..) = setup(cx);
+        window
+            .update(cx, |panel, window, cx| {
+                panel.begin_timecode_edit(window, cx)
+            })
+            .unwrap();
+        let _visual = gpui::VisualTestContext::from_window(window.into(), cx);
+        cx.run_until_parked();
+        let clipped = window
+            .update(cx, |_, window, _| {
+                crate::live_edit::inspect::clipped(&crate::live_edit::inspect::elements(window))
+            })
+            .unwrap();
+        let timecode = clipped
+            .iter()
+            .find(|c| c.selector == "timeline/toolbar/timecode/input")
+            .unwrap_or_else(|| panic!("the editing timecode is not reported: {clipped:?}"));
+        assert_eq!(timecode.ancestor, "timeline/toolbar/timecode");
+        assert!(
+            (timecode.overflow.bottom - 2.0).abs() < 0.5,
+            "{:?}",
+            timecode.overflow
+        );
     }
 
     /// Rule 6, "a visible control does something": the graph editor's Fit

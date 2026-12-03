@@ -235,10 +235,11 @@ impl Server {
             "tools/list" => {
                 let mut tools = tool_definitions();
                 if self.attach.is_some() {
-                    tools
-                        .as_array_mut()
-                        .expect("an array")
-                        .extend([live_edit_tool(), capture_window_tool()]);
+                    tools.as_array_mut().expect("an array").extend([
+                        live_edit_tool(),
+                        capture_window_tool(),
+                        inspect_ui_tree_tool(),
+                    ]);
                 }
                 Ok(json!({ "tools": tools }))
             }
@@ -353,6 +354,12 @@ impl Server {
                     return Ok(Err(error));
                 }
                 crate::live::live_capture(endpoint, &path)
+            }
+            "inspect_ui_tree" => {
+                let Some(endpoint) = &self.attach else {
+                    return Err(RpcError::params("unknown tool \"inspect_ui_tree\""));
+                };
+                crate::live::live_inspect(endpoint)
             }
             "list_node_types" => Ok(list_node_types(&self.registry)),
             "describe_node" => {
@@ -1175,6 +1182,15 @@ fn capture_window_tool() -> Value {
     })
 }
 
+/// The UI-tree tool `--attach` adds.
+fn inspect_ui_tree_tool() -> Value {
+    json!({
+        "name": "inspect_ui_tree",
+        "description": "List the named UI elements of the user's running Ravel app main window and the ones that reach past their parent (clipped). Changes nothing in the app. Needs `ravel-cli mcp --attach` and the app running with live editing enabled: otherwise app-not-running, or app-disconnected if the app quit before answering. Names nest with `/` (`timeline/toolbar/timecode`); panels are named by kind (`timeline`, `viewer`, `properties`, ...), so two panels of one kind share a name. Returns `elements` (`selector`, `bounds` {x, y, width, height} in window points, from the last frame drawn) and `clipped` (`selector`, nearest named `ancestor`, `overflow` {top, right, bottom, left} in points; differences of 0.5 or less are ignored). Only a debug build of the app records names: `debug_build` is false for a release build, whose lists are empty. Only a few elements are named so far, and an element that is not on screen (for example the timecode field until it is clicked) is absent.",
+        "inputSchema": { "type": "object", "properties": {} },
+    })
+}
+
 /// The tool `--attach` adds. Named and described apart from `edit` because it
 /// acts on a different document: the one open in the user's running app.
 fn live_edit_tool() -> Value {
@@ -1493,6 +1509,33 @@ mod tests {
         // Allowed path, no app: the door is the next failure.
         let path = allowed.join("a.png");
         let reply = call(&attached, "capture_window", json!({"path": path}));
+        assert_eq!(
+            reply["result"]["structuredContent"]["id"],
+            "app-not-running"
+        );
+    }
+
+    #[test]
+    fn inspect_ui_tree_exists_only_when_attached() {
+        let listed = |server: &Server| {
+            let reply = server
+                .handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
+                .expect("answered");
+            reply["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["name"] == "inspect_ui_tree")
+        };
+        assert!(!listed(&gpu_less(&[])));
+        // Unattached, calling it is a protocol error.
+        let reply = call(&gpu_less(&[]), "inspect_ui_tree", json!({}));
+        assert!(reply.get("error").is_some(), "{reply}");
+        let dir = TempDir::new().expect("tempdir");
+        let attached = gpu_less(&[]).with_attach(dir.path().join("none.sock"));
+        assert!(listed(&attached));
+        // No app behind the socket: the door is the failure.
+        let reply = call(&attached, "inspect_ui_tree", json!({}));
         assert_eq!(
             reply["result"]["structuredContent"]["id"],
             "app-not-running"

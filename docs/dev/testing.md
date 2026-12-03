@@ -150,6 +150,7 @@ OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-
    {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"inspect_document","arguments":{"live":true}}}
    {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"render_preview","arguments":{"live":true,"comp":"Check","frame":0,"output":"/tmp/ravel-check"}}}
    {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"capture_window","arguments":{"path":"/tmp/ravel-check/window.png"}}}
+   {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"inspect_ui_tree","arguments":{}}}
    ```
 
    ```bash
@@ -185,7 +186,25 @@ OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-
    ほかにあると取り違える。メニューを PID で指すほうが確実:
    `osascript -e "tell application \"System Events\" to tell (first process whose unix id is $P) to click menu item \"Undo\" of menu \"Edit\" of menu bar 1"`
 
-5. **後片付け。** 終了 → 口が消えたこと。設定を触っていないので戻す物はない。終了は
+5. **UI 要素のツリーとクリップを得る。** `inspect_ui_tree`（`--attach` のときだけ出るツール）が、
+   名前の付いた要素の矩形（`elements`）と、親からはみ出した要素（`clipped`）を 1 回で返す。
+   手順 3 の id 6 の行がそれ。ソケットへ直接 `echo '{"id":1,"inspect":{"target":"window"}}' | nc -U $S`
+   でもよい。名前は `/` で入れ子（`timeline/toolbar/timecode`）。`clipped` の `overflow` は
+   はみ出した辺ごとの pt。**debug ビルドだけ**で、release ビルドは `debug_build: false` と空の
+   リストを返す。付いている名前の一覧と足し方は [`live-edit.md`](live-edit.md)。
+   Timeline のタイムコード欄が編集状態（クリックで開く）のときだけ、
+   `timeline/toolbar/timecode/input` が下に 2pt はみ出す行が `clipped` に出る。手順 3 の id 6 は
+   編集前に送られるのでこの行は無い。欄をクリックしてから `inspect` をもう一度送って見る
+   （枠 22pt に高さ 24pt の入力。直したあとはこの行が消える）。同じ検出は
+   `panels::timeline` の `the_ui_inspection_finds_the_editing_timecode_clipped` が実レイアウトで
+   確かめている（クリックが要らない。直したらこのテストの期待を「何も出ない」へ反転する）
+   - 起動すると自分の保存済みレイアウトが戻り、パネルが別タブで隠れていると矩形が出ない。
+     既定のレイアウトで見るなら、**手順 2 の起動の代わりに**、作業用の空ディレクトリを `HOME` に
+     して起動する（`HOME=$PWD/ut-home ./target/debug/ravel --live-edit-socket $S & P=$!`。
+     利用者の設定にも触れない）。手順 2 のアプリが動いたままだと同じ口を開けないので、先に
+     `kill $P` で終えてから起動し直す
+
+6. **後片付け。** 終了 → 口が消えたこと。設定を触っていないので戻す物はない。終了は
    PID へ送る（Cmd+Q のキー入力は最前面へ届くので、利用者のアプリを閉じうる）
 
    ```bash

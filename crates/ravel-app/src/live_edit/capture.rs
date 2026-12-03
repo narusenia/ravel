@@ -128,8 +128,13 @@ fn partial_path(path: &Path) -> Result<PathBuf, CaptureError> {
             path.display()
         )));
     }
+    // Unique per capture, so the cleanup after a failure removes only a file
+    // this capture made, never one that happened to share the name.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
     let mut partial = name.to_owned();
-    partial.push(".capturing.png");
+    partial.push(format!(".{}-{nanos}.capturing.png", std::process::id()));
     Ok(parent.join(partial))
 }
 
@@ -168,9 +173,13 @@ mod tests {
         let target = dir.path().join("shot.png");
         let partial = partial_path(&target).ok().unwrap();
         assert_eq!(partial.parent(), Some(dir.path()));
-        assert_eq!(
-            partial.file_name().unwrap().to_string_lossy(),
-            "shot.png.capturing.png"
+        let name = partial.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with("shot.png."), "{name}");
+        assert!(name.ends_with(".capturing.png"), "{name}");
+        assert_ne!(
+            partial_path(&target).ok().unwrap(),
+            partial,
+            "unique per call"
         );
         // A directory is refused rather than captured beside, outside itself.
         assert!(partial_path(dir.path()).is_err());

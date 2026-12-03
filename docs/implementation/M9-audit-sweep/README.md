@@ -30,9 +30,9 @@
 | SWEEP-0-12 | UI 要素ツリーの検査 | — | SWEEP-0-11 | ✅ | #664 |
 | SWEEP-0-13 | 手書き API ダンプと実装状況表の圧縮 | — | SWEEP-0-05 | ✅ | #658 |
 | SWEEP-0-14 | issues 索引とルート README の書き直し | — | SWEEP-0-04 | ✅ | #655 |
-| SWEEP-1-01 | ジャーナルとスレッドプールを削除する（lock） | — | 波 0 | 🟡 | — |
-| SWEEP-1-02 | ロギング初期化を feature の裏へ | — | SWEEP-1-01 | ⬜ | — |
-| SWEEP-1-03 | レガシーの `Document.graph` を撤去する | — | SWEEP-1-01 | ⬜ | — |
+| SWEEP-1-01 | ジャーナルとスレッドプールを削除する（lock） | — | 波 0 | ✅ | #665 |
+| SWEEP-1-02 | ロギング初期化を feature の裏へ | — | SWEEP-1-01 | 🟡 | — |
+| SWEEP-1-03 | レガシーの `Document.graph` を撤去する | — | SWEEP-1-01 | 🟡 | — |
 | SWEEP-1-04 | ravel-ui の未使用 API を消す | — | 波 0 | 🟡 | — |
 | SWEEP-1-05 | パネルのノードレジストリを ProjectState の 1 つにする | — | 波 0 | 🟡 | — |
 | SWEEP-1-06 | Ravel 側で固定している古い依存を上げる（lock） | — | SWEEP-1-02 | ⬜ | — |

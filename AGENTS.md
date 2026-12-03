@@ -21,7 +21,7 @@ in `.agents/rules/` (see **Path-specific rules**), not here.
 
 - `crates/ravel-core`: immutable graph, evaluator, data types, animation,
   Composition/Layer model, geometry (attributes, container, fields), undo,
-  recovery, and runtimes
+  and runtimes
 - `crates/ravel-nodes`: built-in CPU/GPU node processors and WGSL shaders,
   directly under `src/` with a module directory only where one node family
   needs several files (`shape/`, `rasterize/`, `scatter/`, `field/`,
@@ -88,6 +88,7 @@ Important references:
   `scripts/docs.sh id <ID>`)
 - `docs/implementation/backlog.md` (items with no plan yet)
 - `docs/adr/0001-docs-structure.md` (why the docs are laid out this way)
+- `docs/adr/0002-remove-crash-journal.md` (why there is no operation journal)
 - `docs/implementation/M0-foundation/layer-network-model.md` (per-layer node network
   model, implemented; requirements in `docs/requirements/REQ-LAYER.md`)
 

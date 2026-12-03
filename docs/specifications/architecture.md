@@ -306,15 +306,15 @@ impl AnimationChannel {
 └──────┬───────┘
        │ crossbeam-channel (ロックフリー)
 ┌──────┴───────┐
-│  Eval Pool   │ ← ノードグラフ評価、エフェクト処理
-│  (rayon)     │   CPU並列はrayonのwork-stealing
+│ Eval Service │ ← ノードグラフ評価（ravel-eval-service スレッド 1 本）
+│  Worker      │   レンダーは別の ravel-render-worker スレッド
 └──────┬───────┘
        │ GPUコマンドバッファ投入
 ┌──────┴───────┐
 │  GPU Thread  │ ← wgpuコマンド投入、シェーダディスパッチ
 └──────────────┘
 ┌──────────────┐
-│ Decode Pool  │ ← FFmpegデコード、HWデコーダ制御
+│ Media Decode │ ← FFmpegデコード、HWデコーダ制御（ravel-media。プールは無い）
 └──────────────┘
 ┌──────────────┐
 │ Audio Prep   │ ← ミキシング、エフェクト処理
@@ -323,9 +323,6 @@ impl AnimationChannel {
 ┌──────────────┐
 │ Audio CPAL   │ ← リアルタイム優先度、CPAL callback
 │  Callback    │   ※ 絶対にブロックしない（try_recvのみ）
-└──────────────┘
-┌──────────────┐
-│ Tokio Runtime│ ← ファイルI/O、ネットワーク、プラグインホスト
 └──────────────┘
 ┌──────────────┐
 │ OFX Process  │ ← 子プロセス（プラグイン隔離実行）
@@ -523,8 +520,7 @@ project.ravprj (zip)
 ├── presets/
 │   └── node_presets.ron     # ノード単位プリセット
 ├── settings.toml            # プロジェクト固有設定オーバーライド
-├── ui_state.json            # UI 状態（アクティブコンプ・BPM グリッド等、任意エントリ）
-└── .journal/                # 操作ジャーナル（正常終了時コンパクション）
+└── ui_state.json            # UI 状態（アクティブコンプ・BPM グリッド等、任意エントリ）
 ```
 
 派生キャッシュ（サムネイル・波形・フレーム）はコンテナ内に置かず、
@@ -547,7 +543,7 @@ project.ravprj (zip)
 > `Layer.audio` は v4 への加算的フィールドで、v5 や migration は追加しない。
 > `assets/refs.json` は v4 で廃止済みで、レガシーアーカイブに残っていても読み飛ばす。
 > v1–v2 の `graph/main.ron`（レガシー平坦グラフ）は読み込み時のマイグレーション専用。
-> `subgraphs/`・`presets/`・`.journal/` は将来拡張。グローバルなキャッシュ
+> `subgraphs/`・`presets/` は将来拡張。グローバルなキャッシュ
 > ディレクトリのうち実装済みは `thumbnails/` のみ
 > （`ravel-app/src/media/cache.rs`）。
 

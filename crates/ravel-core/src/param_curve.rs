@@ -122,8 +122,8 @@ pub struct CurveParam {
 impl<'de> serde::Deserialize<'de> for CurveParam {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         // Mirrors the derived `Serialize` wire form exactly (one `points`
-        // field under the same struct name), so RON, bincode and any other
-        // format keep round-tripping.
+        // field under the same struct name), so RON and any other format
+        // keep round-tripping.
         #[derive(serde::Deserialize)]
         #[serde(rename = "CurveParam")]
         struct Stored {

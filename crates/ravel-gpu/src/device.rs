@@ -340,7 +340,7 @@ impl GpuContext {
     /// Blocking convenience wrapper around [`GpuContext::new`].
     ///
     /// Useful from synchronous startup paths; the eval engine never runs on
-    /// the tokio runtime, so we block with `pollster` rather than depending on
+    /// an async runtime, so we block with `pollster` rather than depending on
     /// an async executor.
     pub fn new_blocking() -> GpuResult<Self> {
         pollster::block_on(Self::new())

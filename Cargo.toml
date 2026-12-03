@@ -162,11 +162,9 @@ image = { version = "0.25", default-features = false, features = ["png", "exr"] 
 exr = { version = "1.74", default-features = false }
 png = "0.18"
 smallvec = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "fs", "io-util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
 tracing-appender = "0.2"
-bincode = "1"
 tempfile = "3"
 criterion = { version = "0.5", features = ["html_reports"] }
 ffmpeg-the-third = "6"

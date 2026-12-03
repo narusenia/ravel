@@ -1307,10 +1307,7 @@ fn hash_comp_fields(comp: &Composition, hasher: &mut impl Hasher) {
     comp.resolution.hash(hasher);
     comp.frame_rate.hash(hasher);
     comp.duration_frames.hash(hasher);
-    match bincode::serialize(&comp.background_color) {
-        Ok(bytes) => bytes.hash(hasher),
-        Err(_) => unique().hash(hasher),
-    }
+    hash_serialized(&comp.background_color, hasher);
 }
 
 /// A layer's shell — timing, transform, opacity, blend, parenting, remap — and
@@ -1318,8 +1315,23 @@ fn hash_comp_fields(comp: &Composition, hasher: &mut impl Hasher) {
 fn hash_layer_shell(layer: &Layer, hasher: &mut impl Hasher) {
     let mut shell = layer.clone();
     shell.network = Graph::new();
-    match bincode::serialize(&shell) {
-        Ok(bytes) => bytes.hash(hasher),
+    hash_serialized(&shell, hasher);
+}
+
+/// Hash `value` through its RON form, which writes every float as its shortest
+/// round-trip text, so equal values hash equal and values that differ do not.
+/// The recursion limit is off: a deeply nested `ChannelSource::Blend` must hash
+/// the same on every call, not fall into the never-equal branch below.
+/// shortcut: every NaN writes as `NaN`, so NaN payloads share a key; hash raw
+/// float bits through a serde `Serializer` if a processor ever reads them.
+/// A failure is unreachable for plain data; if it happens, a value that equals
+/// nothing is the safe answer (the track is dropped, not reused).
+fn hash_serialized<T: serde::Serialize>(value: &T, hasher: &mut impl Hasher) {
+    match ron::Options::default()
+        .without_recursion_limit()
+        .to_string(value)
+    {
+        Ok(text) => text.hash(hasher),
         Err(_) => unique().hash(hasher),
     }
 }
@@ -1351,19 +1363,8 @@ fn hash_node_header(node: &Node, hasher: &mut impl Hasher) {
     node.outputs.len().hash(hasher);
     // `Parameter` is not `Hash` (it holds floats). Its serde form is a
     // structural walk of the whole value — keyframes, tangents, expression
-    // sources, curves and ramps — with every float as its raw bits, and the
-    // journal already relies on it being stable and positional.
-    match bincode::serialize(&node.parameters) {
-        Ok(bytes) => bytes.hash(hasher),
-        // Unreachable for plain data; if it ever happens, a value that equals
-        // nothing is the safe answer (the track is dropped, not reused).
-        Err(_) => {
-            static UNIQUE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-            UNIQUE
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-                .hash(hasher);
-        }
-    }
+    // sources, curves and ramps.
+    hash_serialized(&node.parameters, hasher);
 }
 
 /// A whole graph's content, in id order so it does not depend on the maps'
@@ -2713,5 +2714,76 @@ mod tests {
         );
         assert!(stored < 40, "the track kept {stored} entries");
         assert_eq!(ev.sim_cached_frames(&[], node), Some(0..2000));
+    }
+
+    fn digest(fill: impl FnOnce(&mut std::collections::hash_map::DefaultHasher)) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        fill(&mut hasher);
+        hasher.finish()
+    }
+
+    #[test]
+    fn comp_fields_hash_tracks_each_field() {
+        let comp = Composition::new(comp_id(), "C", (16, 16), FPS, 300);
+        let same = digest(|h| hash_comp_fields(&comp, h));
+        assert_eq!(same, digest(|h| hash_comp_fields(&comp.clone(), h)));
+        let mut tinted = comp.clone();
+        tinted.background_color = crate::types::Color::new(0.25, 0.5, 0.75, 1.0);
+        assert_ne!(same, digest(|h| hash_comp_fields(&tinted, h)));
+        let mut longer = comp.clone();
+        longer.duration_frames = 301;
+        assert_ne!(same, digest(|h| hash_comp_fields(&longer, h)));
+    }
+
+    #[test]
+    fn layer_shell_hash_tracks_shell_not_network() {
+        let (network, _) = lone();
+        let layer = Layer::new(layer_id(), "L", network).with_time(0, 0, 300);
+        let same = digest(|h| hash_layer_shell(&layer, h));
+        assert_eq!(same, digest(|h| hash_layer_shell(&layer.clone(), h)));
+        assert_ne!(
+            same,
+            digest(|h| hash_layer_shell(&layer.clone().with_time(5, 0, 300), h))
+        );
+        let mut renamed = layer.clone();
+        renamed.name = "M".into();
+        assert_ne!(same, digest(|h| hash_layer_shell(&renamed, h)));
+        let mut other_network = layer.clone();
+        other_network.network = Graph::new();
+        assert_eq!(same, digest(|h| hash_layer_shell(&other_network, h)));
+    }
+
+    #[test]
+    fn node_header_hash_tracks_parameters() {
+        let node = sim_node(2);
+        let same = digest(|h| hash_node_header(&node, h));
+        assert_eq!(same, digest(|h| hash_node_header(&sim_node(2), h)));
+        let edited = sim_node(2).with_param("seed", ParameterValue::Int(8));
+        assert_ne!(same, digest(|h| hash_node_header(&edited, h)));
+        let nudged = sim_node(2).with_param("start", ParameterValue::Float(1.0e-7));
+        assert_ne!(same, digest(|h| hash_node_header(&nudged, h)));
+    }
+
+    #[test]
+    fn node_header_hash_is_stable_for_a_deeply_nested_channel() {
+        use crate::animation::channel::{AnimationChannel, ChannelSource};
+        let deep = |leaf: f32| {
+            let mut source = ChannelSource::Constant(leaf);
+            for _ in 0..200 {
+                source = ChannelSource::Blend(
+                    Box::new(source),
+                    Box::new(ChannelSource::Constant(0.0)),
+                    crate::animation::BlendMode::Add,
+                    1.0,
+                );
+            }
+            sim_node(2).with_param(
+                "depth",
+                ParameterValue::Channel(AnimationChannel::new(source)),
+            )
+        };
+        let same = digest(|h| hash_node_header(&deep(1.0), h));
+        assert_eq!(same, digest(|h| hash_node_header(&deep(1.0), h)));
+        assert_ne!(same, digest(|h| hash_node_header(&deep(2.0), h)));
     }
 }

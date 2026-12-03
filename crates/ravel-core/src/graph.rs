@@ -105,17 +105,13 @@ pub struct InputPort {
     /// the parameter it drives. The evaluator strips its input before
     /// `process` and overlays the converted value onto the resolved
     /// parameters (attribute > pin > parameter, REQ-LAYER-008).
-    /// Additive field — `default` only, never `skip_serializing_if` (the
-    /// bincode journal depends on a stable field layout; the layout change
-    /// itself is covered by the journal format version bump).
+    /// Additive field — `default` so older files load without it.
     #[serde(default)]
     pub is_param: bool,
     /// A slot in the node's variadic input group. Variadic slots form one
     /// contiguous trailing region; the final slot is kept disconnected so
     /// editors can grow the group without shifting existing edge indices.
-    /// Additive field — `default` only, never `skip_serializing_if` (the
-    /// bincode journal depends on a stable field layout; the layout change
-    /// itself is covered by the journal format version bump).
+    /// Additive field — `default` so older files load without it.
     #[serde(default)]
     pub is_variadic: bool,
 }
@@ -221,32 +217,22 @@ pub enum ParameterValue {
     Channel3([crate::animation::channel::AnimationChannel; 3]),
     /// Animatable 4-component value (e.g. RGBA).
     Channel4([crate::animation::channel::AnimationChannel; 4]),
-    /// Control points of a hand-drawn path (`shape.custom_path`). Appended
-    /// last: bincode's positional variant indexes stay stable for older
-    /// values, and the layout change itself is covered by the journal format
-    /// version bump (v6).
+    /// Control points of a hand-drawn path (`shape.custom_path`). Variants
+    /// serialise by name, so adding one does not disturb older values.
     PathPoints(Vec<PathPoint>),
     /// A scalar transfer curve (`field.curve_remap`'s control points, and the
-    /// value- and raster-domain curves that follow). Appended last for the
-    /// same reason as `PathPoints`: bincode's positional variant indexes stay
-    /// stable for older values, and the layout change is covered by the
-    /// journal format version bump (v7).
+    /// value- and raster-domain curves that follow).
     Curve(crate::param_curve::CurveParam),
     /// A colour ramp (`field.ramp`'s stops, and the value-domain ramp that
-    /// follows). Appended last for the same reason as `PathPoints` and
-    /// `Curve`: bincode indexes variants by position, so only the tail is a
-    /// safe place to grow. No stored value carries it yet, so nothing has to
-    /// be migrated.
+    /// follows). No stored value carries it yet, so nothing has to be
+    /// migrated.
     Ramp(crate::param_ramp::RampParam),
     /// An animatable integer (`shape.polygon`'s `sides`, a repeat count, an
     /// enum selection). The payload is an ordinary f32
     /// [`AnimationChannel`] — the same keyframes, expressions and bindings
     /// every other animatable parameter has — and the value is rounded to
     /// `i32` when it is read, which is what a scalar wire driving an `Int`
-    /// parameter already did. Appended last for the same reason as
-    /// `PathPoints`, `Curve` and `Ramp`: bincode indexes variants by
-    /// position, so only the tail is a safe place to grow, and the layout
-    /// change is covered by the journal format version bump (v9).
+    /// parameter already did.
     ///
     /// **The channel is `f32`, so integers past 2^24 are not exact**: a
     /// keyframe on `16_777_217` reads back as `16_777_216`. That is the price
@@ -263,11 +249,7 @@ pub enum ParameterValue {
     /// [`AnimationChannel`]: its keys are held, never blended, and
     /// [`channels`](Self::channels) keeps answering `None` so the curve editor
     /// never sees one. A plain `String` is the constant spelling of it, the
-    /// same relation `Int` has to `IntChannel`. Appended last for the same
-    /// reason as `PathPoints`, `Curve`, `Ramp` and `IntChannel`: bincode
-    /// indexes variants by position, so only the tail is a safe place to
-    /// grow, and the layout change is covered by the journal format version
-    /// bump (v10).
+    /// same relation `Int` has to `IntChannel`.
     StringSteps(crate::animation::step::StepCurve<String>),
 }
 
@@ -683,18 +665,15 @@ pub struct NodeMetadata {
     pub synthetic: bool,
     /// Bypassed nodes pass their first type-matching input value through to
     /// each output port unchanged (no `process` call); see the bypass notes
-    /// in `eval.rs`. Additive field — `default` only, never
-    /// `skip_serializing_if` (the bincode journal depends on a stable field
-    /// layout; the layout change itself is covered by the journal format
-    /// version bump).
+    /// in `eval.rs`. Additive field — `default` so older files
+    /// load without it.
     #[serde(default)]
     pub bypassed: bool,
     /// Editor stacking order: nodes with a higher `z` paint (and hit-test)
     /// in front of lower ones. Values are assigned monotonically by the
     /// editor when a node is created or raised (grabbed for a drag); ties
-    /// fall back to graph iteration order. Additive field — `default` only,
-    /// never `skip_serializing_if` (see `bypassed`); covered by the journal
-    /// format version bump to v4.
+    /// fall back to graph iteration order. Additive field — `default` so older
+    /// project files load it as 0.
     #[serde(default)]
     pub z: u64,
 }
@@ -728,8 +707,7 @@ pub struct Node {
     /// `Arc`-shared so cloning the node (immutable graph edits) stays cheap;
     /// editing the inner graph replaces the whole node via
     /// [`Graph::replace_node`]. `None` for every non-subnet node.
-    // `skip_serializing_if` would desync bincode's field layout (the undo
-    // journal); the None is always written.
+    // The `None` is always written, so the field is present in every node.
     #[serde(default, with = "subnet_serde")]
     pub subnet: Option<Arc<Graph>>,
     /// Display group of each parameter, for the parameters whose grouping
@@ -748,8 +726,7 @@ pub struct Node {
     /// An empty group name (or a missing entry) means "no group" — the
     /// parameter shows up in the leading ungrouped section. Additive field —
     /// `default` only, never `skip_serializing_if` (see
-    /// [`NodeMetadata::bypassed`]); covered by the journal format version
-    /// bump to v11 and the `.ravprj` bump to v12.
+    /// [`NodeMetadata::bypassed`]); covered by the `.ravprj` bump to v12.
     #[serde(default)]
     pub param_groups: BTreeMap<String, String>,
 }

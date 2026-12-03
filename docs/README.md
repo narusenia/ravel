@@ -94,6 +94,7 @@ mise run docs:check            # リンク切れ / 索引漏れ / issue 件数�
 | ファイル | 内容 |
 |---|---|
 | [0001-docs-structure.md](adr/0001-docs-structure.md) | `docs/implementation/` をマイルストーン単位で整理する |
+| [0002-remove-crash-journal.md](adr/0002-remove-crash-journal.md) | クラッシュ復旧ジャーナルと未使用スレッドプールを削除する |
 
 ## 課題
 

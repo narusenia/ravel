@@ -111,8 +111,8 @@ pub struct RampParam {
 impl<'de> serde::Deserialize<'de> for RampParam {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         // Mirrors the derived `Serialize` wire form exactly (the same two
-        // fields under the same struct name), so RON, bincode and any other
-        // format keep round-tripping.
+        // fields under the same struct name), so RON and any other format
+        // keep round-tripping.
         #[derive(serde::Deserialize)]
         #[serde(rename = "RampParam")]
         struct Stored {

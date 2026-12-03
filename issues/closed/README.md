@@ -13,7 +13,7 @@
 | 深刻度 | 件数 | 形式 |
 |---|---|---|
 | critical | 4 | 1件1ファイル |
-| high | 36 | 1件1ファイル |
+| high | 37 | 1件1ファイル |
 | medium | 85 | 領域別7ファイル（`medium-*.md`） |
 | low | 15 | [low.md](low.md) 1ファイル |
 
@@ -26,7 +26,7 @@
 | [CRIT-03](CRIT-03-project-write-not-atomic.md) | 保存が非アトミック、`.bak` フォールバックなし | フェーズ A2 |
 | [CRIT-04](CRIT-04-uncommitted-gesture-baked-by-foreign-commit.md) | 未コミットジェスチャーが他パネルのコミットで焼き付き | フェーズ A2 |
 
-## high（36件）
+## high（37件）
 
 | ID | 内容 | 解決 |
 |---|---|---|
@@ -66,6 +66,7 @@
 | [HIGH-35](HIGH-35-identifier-parameters-can-be-driven-by-a-wire.md) | 参照 ID のパラメータをフレームごとに動かせ、ID の予約が外れる | `WARN-1`（読み口を `ParameterValue::identifier` へ集約） |
 | [HIGH-36](HIGH-36-dev-profile-optimizes-86-percent-of-workspace.md) | `dev` プロファイルがワークスペースの 85.8% を最適化ビルドし、コミットごとに全件 clippy | `SWEEP-0-05`（#653） |
 | [HIGH-40](HIGH-40-docs-sprawl-and-manual-sync-tax.md) | ドキュメントの完了履歴肥大と手動同期の負担 | `SWEEP-0-01`〜`03` / `0-13` / `0-14`（#650〜#652, #655, #658） |
+| [HIGH-48](HIGH-48-ui-screenshot-and-element-inspection-tooling.md) | アプリ UI のスクリーンショットと要素検査の経路が無い | `SWEEP-0-10`〜`12`（#656, #663, #664） |
 
 ## medium（85件）
 

@@ -7,7 +7,7 @@
 | 深刻度 | 未解決 | 場所 |
 | --- | --- | --- |
 | critical | 0 | — |
-| high | 12 | [high/](high/) — 1件1ファイル |
+| high | 11 | [high/](high/) — 1件1ファイル |
 | medium | 34 | [medium/](medium/) — 領域別6ファイル |
 | low | 52 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
@@ -37,8 +37,6 @@
 
 - **[HIGH-41](high/HIGH-41-unmaintained-and-fragmented-dependencies.md)**
   保守終了の `im 15`・凍結された `bincode 1`・古い依存・2 つの個人フォークのズレにより `Cargo.lock` で 100 クレートが重複ビルド
-- **[HIGH-48](high/HIGH-48-ui-screenshot-and-element-inspection-tooling.md)**
-  アプリ UI のスクリーンショット取得と要素検査の組み込み経路が無く、視覚検証が macOS 手作業儀式（`settings.toml` 書き換え + `osascript` + `screencapture`）に依存
 - 関連 medium: [medium/build-ci-deps.md](medium/build-ci-deps.md)（`MED-BLD-03`, `MED-BLD-05`）
 
 ### アーキテクチャ・データモデル・状態管理

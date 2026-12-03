@@ -662,13 +662,3 @@ Timeline と異なり、`OutlinerGpuiPanel::render` は毎回 `self.rows` を丸
 `crates/ravel-app/src/panels/{timeline.rs:5046, outliner.rs:886, media_bin.rs:605, properties.rs}`
 同じ 24px 行高なのに Timeline のレイヤー名だけ `.text_sm()`（14px）、Outliner / MediaBin は `.text_xs()`（12px）。また各パネルが `cx.tokens().text.font_size_compact` ではなく `.text_xs()` を直書きしている。
 → 24px 行のフォントサイズを `font_size_compact` トークンへ統一する。
-
-**LOW-BLD-01 | deps | `tracing` 標準化後も `ravel-gpu`（11 箇所）と `ravel-nodes`（2 箇所）が `log` クレートを直接呼んでいる**
-`crates/ravel-gpu/src/{device,buffer_pool,staging,texture_pool,transfer}.rs`, `crates/ravel-nodes/src/rasterize/mod.rs:1264, 1703`
-ワークスペース標準は `tracing` だが、計 13 箇所だけ `log::*` が残っているため直接依存が残っている。
-→ 13 箇所を `tracing::*` へ置換し、`ravel-gpu` / `ravel-nodes` から `log` 直接依存を外す。
-
-**LOW-BLD-02 | deps | `ravel-app` が macOS でも無条件に `wgpu` へ直接依存している**
-`crates/ravel-app/Cargo.toml:60`, `crates/ravel-app/src/workspace.rs:1327`
-macOS では GPUI が Metal ネイティブのため wgpu ホストデバイスを採用しないにもかかわらず、`ravel-app` の `wgpu` 依存が `cfg(not(target_os = "macos"))` でゲートされていない。
-→ 非 macOS ターゲット依存へ移す（または実際に不要か精査して整理する）。

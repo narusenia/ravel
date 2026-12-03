@@ -13,9 +13,9 @@
 | 深刻度 | 件数 | 形式 |
 |---|---|---|
 | critical | 4 | 1件1ファイル |
-| high | 34 | 1件1ファイル |
-| medium | 77 | 領域別5ファイル（`medium-*.md`） |
-| low | 13 | [low.md](low.md) 1ファイル |
+| high | 36 | 1件1ファイル |
+| medium | 85 | 領域別7ファイル（`medium-*.md`） |
+| low | 15 | [low.md](low.md) 1ファイル |
 
 ## critical（4件 — 起票分すべて解決）
 
@@ -26,7 +26,7 @@
 | [CRIT-03](CRIT-03-project-write-not-atomic.md) | 保存が非アトミック、`.bak` フォールバックなし | フェーズ A2 |
 | [CRIT-04](CRIT-04-uncommitted-gesture-baked-by-foreign-commit.md) | 未コミットジェスチャーが他パネルのコミットで焼き付き | フェーズ A2 |
 
-## high（34件）
+## high（36件）
 
 | ID | 内容 | 解決 |
 |---|---|---|
@@ -64,8 +64,10 @@
 | [HIGH-26](HIGH-26-ravprj-saves-deeper-than-it-loads.md) | 保存できた `.ravprj` が二度と開けない（保存側と読み込み側で上限が違う） | 上限の一本化（`MAX_SUBNET_DEPTH` 16 + `RON_RECURSION_LIMIT`） |
 | [HIGH-34](HIGH-34-offline-media-renders-silently-transparent.md) | オフラインの素材がレンダー結果を黙って透明にする（機械可読な警告が無い） | `WARN-2`（`media-offline` / `media-unreadable`） |
 | [HIGH-35](HIGH-35-identifier-parameters-can-be-driven-by-a-wire.md) | 参照 ID のパラメータをフレームごとに動かせ、ID の予約が外れる | `WARN-1`（読み口を `ParameterValue::identifier` へ集約） |
+| [HIGH-36](HIGH-36-dev-profile-optimizes-86-percent-of-workspace.md) | `dev` プロファイルがワークスペースの 85.8% を最適化ビルドし、コミットごとに全件 clippy | `SWEEP-0-05`（#653） |
+| [HIGH-40](HIGH-40-docs-sprawl-and-manual-sync-tax.md) | ドキュメントの完了履歴肥大と手動同期の負担 | `SWEEP-0-01`〜`03` / `0-13` / `0-14`（#650〜#652, #655, #658） |
 
-## medium（77件）
+## medium（85件）
 
 - [medium-app-shell.md](medium-app-shell.md) — `MED-APP-01` `02` `03` `04` `05` `06` `07` `08` `12` `15` `16` `17` `18` `19` `20` `21` `22` `23` `24` `25` `26` `27` `28` `29` `30` `31` `32` `33` `34` `35` `36` `37` `38` `39` `44` `45` `46` `47`（`MED-APP-44` は起票時 `MED-APP-30` で、`30` と衝突していたので振り直した）
 - [medium-core-evaluator.md](medium-core-evaluator.md) — `MED-CORE-01` `02` `03` `04` `05` `06` `07` `09` `10` `11` `12` `13`
@@ -76,7 +78,9 @@
   （起票分すべて解決。[`../medium/ui-rendering.md`](../medium/ui-rendering.md) は
   「問題なしと確認した箇所」だけが残る）
 - [medium-media-audio.md](medium-media-audio.md) — `MED-MED-03` `04` `05` `06` `07` `08` `09` `10` / `MED-AUD-01` `02` `03`
+- [medium-build-ci-deps.md](medium-build-ci-deps.md) — `MED-BLD-01` `02` `04` `06`
+- [medium-docs-repo.md](medium-docs-repo.md) — `MED-DOC-01` `02` `03` `04`（起票分すべて解決）
 
-## low（13件）
+## low（15件）
 
-[low.md](low.md) — `LOW-GPU-01` / `LOW-AUD-01` / `LOW-CORE-05` `06` / `LOW-APP-01` `02` `07` `08` `11` `14` `15` `17` `24`
+[low.md](low.md) — `LOW-GPU-01` / `LOW-AUD-01` / `LOW-CORE-05` `06` / `LOW-APP-01` `02` `07` `08` `11` `14` `15` `17` `24` / `LOW-BLD-01` `02`

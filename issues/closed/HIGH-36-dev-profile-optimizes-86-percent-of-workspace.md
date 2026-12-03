@@ -1,5 +1,7 @@
 # [HIGH-36] `profile.dev` がワークスペースの 85.8% を最適化ビルドし、`lefthook` の毎回全件 clippy と合わせて開発サイクルを圧迫している
 
+**解決済み**: `SWEEP-0-05`（#653）。ワークスペースのクレートを `dev` の既定（opt-level 0）に戻し、重いクレートの最適化は `mise run dev` が使う `dev-interactive` プロファイルへ分けた。全件 clippy は pre-commit から pre-push へ移した。
+
 | 項目 | 内容 |
 | --- | --- |
 | 深刻度 | high |

@@ -1,5 +1,7 @@
 # [HIGH-40] ドキュメントの肥大化・8 層乱立・手作業同期ルールが PR ごとの開発速度を大きく削っている
 
+**解決済み**: `SWEEP-0-01`〜`03`（#650〜#652）、`SWEEP-0-13`（#658）、`SWEEP-0-14`（#655）。状態の置き場を各マイルストーンの `M*/README.md` の表 1 か所にし（ADR-0001）、「行を消さない」ルールを撤廃した。`roadmap.md` / `backlog.md` / `issues/README.md` から完了履歴を外し、`done/` と `archive/` は `M*/` へ畳んだ。`agent-api-reference.md` はシグネチャの無い入口索引に、`ui-impl-status.md` は機能マトリクスに縮めた。
+
 | 項目 | 内容 |
 | --- | --- |
 | 深刻度 | high |
@@ -45,4 +47,4 @@
 1. **完了履歴を現行索引から切り離す**: `backlog.md`・`roadmap.md`・`issues/README.md` は**未完了項目のみ**を保持し、完了履歴は git log（または必要なら別アーカイブ 1 箇所）へ逃がす。「行を消さない」ルールを撤廃する。
 2. **手書き API ダンプを廃止する**: `docs/agent-api-reference.md`（333 KB）はコードと必ず乖離するため、クレート別の短い入口マップ（数百行以内）に圧縮するか `cargo doc` / ツール生成へ置き換える。
 3. **ドキュメント層を整理・統合する**: 役割が重複している `ui-impl-status.md` と `specifications/ui/*.md`、`plan.md` と `roadmap.md` / `implementation/README.md` を統合・削減し、`doc-checklist.md` の必須更新先を最小限に絞る。
-4. 具体的な陳腐化箇所の個別タスクは [medium/docs-repo.md](../medium/docs-repo.md)（`MED-DOC-01`〜`MED-DOC-04`）で追跡する。
+4. 具体的な陳腐化箇所の個別タスクは [medium-docs-repo.md](medium-docs-repo.md)（`MED-DOC-01`〜`MED-DOC-04`）で追跡する。

@@ -1,8 +1,14 @@
-# medium — ドキュメント・リポジトリ構成
+# closed / medium — ドキュメント・リポジトリ構成
+
+解決済みの medium 項目。個票は起票時のまま残し、各項目の **解決済み** 行が結果を記録している。
+
+起票分すべて解決。未解決分の索引は [`../README.md`](../README.md)。
 
 ---
 
 ## MED-DOC-01 | docs | `docs/implementation/` に現役・ほぼ完了・陳腐化・非計画文書が混在し、完了履歴が 8 割超を占めている
+
+> **解決済み**: `SWEEP-0-01`〜`03`（#650〜#652）。計画を `M*/` へ移し、状態を各 M の README 表に寄せた。`plan.md` と `docs/implementation/README.md` は削除し、`roadmap.md` と `backlog.md` から完了履歴を外した。
 
 **該当**: `docs/implementation/README.md`, `docs/implementation/backlog.md` (1,502 行), `docs/implementation/roadmap.md` (1,206 行), `docs/implementation/plan.md` (241 行)
 
@@ -14,6 +20,8 @@
 
 ## MED-DOC-02 | docs | `agent-api-reference.md`（333 KB）と `ui-impl-status.md`（125 KB）が手書きモノリス化し、コードと乖離している
 
+> **解決済み**: `SWEEP-0-13`（#658）。`agent-api-reference.md` を 12 クレートの入口索引（シグネチャ無し）に縮め、`ui-impl-status.md` を 1 行 400 バイト以内の機能マトリクスにしてノード数の誤記と `Color` 行の矛盾を直した。
+
 **該当**: `docs/agent-api-reference.md` (4,600 行 / 333 KB), `docs/ui-impl-status.md` (456 行 / 125 KB)
 
 - `docs/agent-api-reference.md` は「コンパクトな地図」の意図に反して 4,600 行の手書き API ダンプになっており、しかも 12 クレート中 4 クレート（`ravel-gpu`, `ravel-media`, `ravel-audio`, `ravel-i18n`）の節が欠落している。
@@ -23,6 +31,8 @@
 
 ## MED-DOC-03 | docs | `issues/README.md` とルート `README.md` / `README_ja.md` の記載が大きく陳腐化している
 
+> **解決済み**: `SWEEP-0-14`（#655）。`issues/README.md` を未解決のクラスタと件数だけにし、ルート `README.md` / `README_ja.md` を現行構成（レイヤーネットワーク、GPUI-CE、`ravel` / `ravel-cli`）に書き直した。
+
 **該当**: `issues/README.md:3, 21, 55-287`, `README.md`, `README_ja.md`
 
 - `issues/README.md` は「8 クレート、約 9.1 万行」（実態: 12 クレート、36.8 万行）のまま。さらに「未解決分だけを扱う」と明記しつつ、293 行中約 230 行が解決済み issue の解説になっている。
@@ -31,6 +41,8 @@
 **修正方針**: `issues/README.md` から解決済みの長文解説を `closed/README.md` へ逃がして未解決クラスタ中心へ整理し、ルート `README.md` / `README_ja.md` を現行の `REQ-LAYER` + `GPUI-CE` + 2 バイナリ（`ravel` / `ravel-cli`）構成へ書き直す。
 
 ## MED-DOC-04 | repo | `.claude/skills/` のリンク欠落と、未追跡の引き継ぎファイル・`.DS_Store` の残存
+
+> **解決済み**: `SWEEP-0-04`（#652）。`.claude/skills/ravel-docs` のリンクを足し、ルートの引き継ぎファイルと `.DS_Store` を片付けた（引き継ぎは `docs/handoff/` に置く）。
 
 **該当**: `.claude/skills/`, `.session-progress.md`, `handoff_2026-10-07.md`, `handoff_2026-10-27.md`, `crates/.DS_Store`
 

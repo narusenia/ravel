@@ -7,9 +7,9 @@
 | 深刻度 | 未解決 | 場所 |
 | --- | --- | --- |
 | critical | 0 | — |
-| high | 14 | [high/](high/) — 1件1ファイル |
-| medium | 42 | [medium/](medium/) — 領域別7ファイル |
-| low | 54 | [low/backlog.md](low/backlog.md) — 1ファイル |
+| high | 12 | [high/](high/) — 1件1ファイル |
+| medium | 34 | [medium/](medium/) — 領域別6ファイル |
+| low | 52 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の
 `**解決済み**` 行に結果を記録する。一覧は [closed/README.md](closed/README.md)。
@@ -35,15 +35,11 @@
 
 ### 開発速度・ビルド・依存・ドキュメント
 
-- **[HIGH-36](high/HIGH-36-dev-profile-optimizes-86-percent-of-workspace.md)**
-  `profile.dev` がワークスペースの 85.8% を最適化ビルドし、`lefthook` が `*.rs` コミットごとに全件 `clippy --all-targets` を走らせる
-- **[HIGH-40](high/HIGH-40-docs-sprawl-and-manual-sync-tax.md)**
-  ドキュメント 6.8 万行 / 4.29 MB（40% 超が完了履歴）、8 層乱立、PR ごと 4〜6 文書の手動同期義務、手書き API ダンプ等の陳腐化
 - **[HIGH-41](high/HIGH-41-unmaintained-and-fragmented-dependencies.md)**
   保守終了の `im 15`・凍結された `bincode 1`・古い依存・2 つの個人フォークのズレにより `Cargo.lock` で 100 クレートが重複ビルド
 - **[HIGH-48](high/HIGH-48-ui-screenshot-and-element-inspection-tooling.md)**
   アプリ UI のスクリーンショット取得と要素検査の組み込み経路が無く、視覚検証が macOS 手作業儀式（`settings.toml` 書き換え + `osascript` + `screencapture`）に依存
-- 関連 medium: [medium/build-ci-deps.md](medium/build-ci-deps.md)（`MED-BLD-01`〜`06`）、[medium/docs-repo.md](medium/docs-repo.md)（`MED-DOC-01`〜`04`）
+- 関連 medium: [medium/build-ci-deps.md](medium/build-ci-deps.md)（`MED-BLD-03`, `MED-BLD-05`）
 
 ### アーキテクチャ・データモデル・状態管理
 

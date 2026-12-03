@@ -15,7 +15,7 @@
 - 評価: `resolve_params` が `ResolvedValue::PathPoints` として素通しする。
 - 描画: geometry 上の `in_tan`/`out_tan` 点属性を rasterize が共有
   フラット化（comp 空間 0.25px 固定 tolerance、CPU/GPU 同一折れ線）。
-- undo / 永続化: Document スナップショット、RON、journal v6（bincode）。
+- undo / 永続化: Document スナップショット、RON。
 - 編集: ペンツールのセッション確定・点/ハンドル編集は 1 操作 = 1 undo。
 
 ## 目標と非目標
@@ -40,8 +40,8 @@ struct PathKeyframe {
 - 代替案（`PathPoints` のままキー列を Graph 外に持つ）は Document 由来の
   undo・永続化・評価キャッシュの既存経路に乗らないため却下。パラメータ
   値として持つのがチャネル規約（REQ-LAYER-004）とも一致する。
-- variant 追加は bincode journal のレイアウト変更 — **実装時に
-  `JOURNAL_FORMAT_VERSION` bump（v7 想定）**。
+- variant 追加は文書へ書かれる時点で `.ravprj` の `format_version` を上げる
+  （`docs/dev/persistence.md`。この版印を引く操作ジャーナルは ADR-0002 で廃止）。
 - 既存の `PathPoints` 値は定数として存続させ、自動変換しない。初めての
   キー作成操作で `PathChannel` 化する（チャネルの Constant → Keyframes
   遷移と同じ規約）。

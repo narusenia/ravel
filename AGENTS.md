@@ -21,7 +21,7 @@ in `.agents/rules/` (see **Path-specific rules**), not here.
 
 - `crates/ravel-core`: immutable graph, evaluator, data types, animation,
   Composition/Layer model, geometry (attributes, container, fields), undo,
-  recovery, and runtimes
+  and runtimes
 - `crates/ravel-nodes`: built-in CPU/GPU node processors and WGSL shaders,
   directly under `src/` with a module directory only where one node family
   needs several files (`shape/`, `rasterize/`, `scatter/`, `field/`,

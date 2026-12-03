@@ -306,15 +306,15 @@ impl AnimationChannel {
 └──────┬───────┘
        │ crossbeam-channel (ロックフリー)
 ┌──────┴───────┐
-│  Eval Pool   │ ← ノードグラフ評価、エフェクト処理
-│  (rayon)     │   CPU並列はrayonのwork-stealing
+│ Eval Service │ ← ノードグラフ評価（ravel-eval-service スレッド 1 本）
+│  Worker      │   レンダーは別の ravel-render-worker スレッド
 └──────┬───────┘
        │ GPUコマンドバッファ投入
 ┌──────┴───────┐
 │  GPU Thread  │ ← wgpuコマンド投入、シェーダディスパッチ
 └──────────────┘
 ┌──────────────┐
-│ Decode Pool  │ ← FFmpegデコード、HWデコーダ制御
+│ Media Decode │ ← FFmpegデコード、HWデコーダ制御（ravel-media。プールは無い）
 └──────────────┘
 ┌──────────────┐
 │ Audio Prep   │ ← ミキシング、エフェクト処理
@@ -323,9 +323,6 @@ impl AnimationChannel {
 ┌──────────────┐
 │ Audio CPAL   │ ← リアルタイム優先度、CPAL callback
 │  Callback    │   ※ 絶対にブロックしない（try_recvのみ）
-└──────────────┘
-┌──────────────┐
-│ Tokio Runtime│ ← ファイルI/O、ネットワーク、プラグインホスト
 └──────────────┘
 ┌──────────────┐
 │ OFX Process  │ ← 子プロセス（プラグイン隔離実行）

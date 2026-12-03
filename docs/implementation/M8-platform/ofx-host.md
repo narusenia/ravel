@@ -402,7 +402,7 @@ Ravel の run loop を壊しようがない。ここは分離が効く数少な�
 
 **穴は `PushButton` / `Bytes` / `Group`・`Page`。** いずれも `OFX-5` で
 扱いを決める。`Bytes` は `ParameterValue` に variant を足すことになるが、
-**永続化フォーマットの変更**（bincode の positional index、journal の版）に
+**永続化フォーマットの変更**（`.ravprj` の版印）に
 なるので `docs/dev/persistence.md` の手順に従う。
 
 > **重要**: 対応できない型を**黙って落とさない**。落とすと、プラグインの

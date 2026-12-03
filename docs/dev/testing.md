@@ -149,6 +149,7 @@ OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-
    {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"live_edit","arguments":{"ops":[{"op":"add_composition","settings":{"name":"Check","resolution":[640,360],"frame_rate":{"num":24,"den":1},"duration_frames":48,"background_color":{"r":0.2,"g":0.4,"b":0.8,"a":1}},"as":"c"},{"op":"add_layer","comp":"c","template":"solid"}]}}}
    {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"inspect_document","arguments":{"live":true}}}
    {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"render_preview","arguments":{"live":true,"comp":"Check","frame":0,"output":"/tmp/ravel-check"}}}
+   {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"capture_window","arguments":{"path":"/tmp/ravel-check/window.png"}}}
    ```
 
    ```bash
@@ -167,11 +168,8 @@ OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-
 
 4. **画面を撮る。** `capture_window`（`--attach` のときだけ出るツール）が主ウィンドウを PNG にする。
    前面化は要らず、上に別ウィンドウが重なっても Ravel だけが写り、ほかのアプリの中身は
-   写らない。`path` は絶対パスで `--allow-dir` の中
-
-   ```json
-   {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"capture_window","arguments":{"path":"/tmp/ravel-check/window.png"}}}
-   ```
+   写らない。手順 3 の `requests.jsonl` の id 5 の行がそれで、同じコマンドで送られる。
+   `path` は絶対パスで `--allow-dir` の中（シンボリックリンクは拒否）
 
    応答は `path` と `width` / `height`（Retina ではポイントの 2 倍のピクセル）。PNG を画像として
    開いて見る。macOS 専用（ほかは `unsupported-platform`）。初回は macOS の

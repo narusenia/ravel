@@ -20,6 +20,9 @@
 
 **該当**: `crates/ravel-core/Cargo.toml:15, 17, 19-21`, `crates/ravel-gpu/Cargo.toml:12, 57-58`, `crates/ravel-cli/Cargo.toml:25`, `crates/ravel-media/Cargo.toml:22`, `crates/ravel-app/Cargo.toml:49`, `crates/ravel-nodes/Cargo.toml:24`
 
+> **一部解決**: `SWEEP-1-01`（PR #665）で `ravel-core` の `tokio` / `bincode` / `rayon` を外した。
+> 残りはロギング依存（`SWEEP-1-02`）。
+
 - **完全未使用のランタイム依存**: `ravel-core` の `tokio`（`rt-multi-thread`, `sync`, `time`, `fs`, `io-util`）は呼び出し元ゼロの `IoRuntime` のみが使用しており、`tokio` + `mio` + `socket2` を全 10 下流クレートへ押し付けている。`ravel-core` の `rayon` / `bincode` も未使用サブシステム経由が大半。
 - **未使用の `[dependencies]`**: `ravel-app/Cargo.toml:49` の `rayon`（0 参照）、`ravel-nodes/Cargo.toml:24` の `pollster`（0 参照）。
 - **テスト/example 専用なのに `[dependencies]` 入り**: `ravel-gpu/Cargo.toml:12` と `ravel-media/Cargo.toml:22` の `anyhow`。

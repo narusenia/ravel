@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | critical | 0 | — |
 | high | 11 | [high/](high/) — 1件1ファイル |
-| medium | 34 | [medium/](medium/) — 領域別6ファイル |
+| medium | 32 | [medium/](medium/) — 領域別6ファイル |
 | low | 52 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の

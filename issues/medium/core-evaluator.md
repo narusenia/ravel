@@ -9,38 +9,6 @@
 
 ---
 
-## MED-CORE-08 | debt | クラッシュ復旧ジャーナルとスレッディングランタイムが完全に未使用、かつ設計が実際の undo 単位を覆えない
-
-**該当**: `crates/ravel-core/src/undo/journal.rs`, `undo/mutation.rs`, `undo/recovery.rs`,
-`runtime/eval_pool.rs`, `runtime/decode_pool.rs`, `runtime/channels.rs`, `runtime/io_runtime.rs`
-
-grep で確認: `ravel-core` の外から `JournalWriter` / `recover` / `GraphMutation` / `EvalPool` /
-`DecodePool` / `eval_channel` / `decode_channel` / `reply_channel` / `io_runtime` を参照する
-コードは無い。アプリが使うのは `UndoStack`（`ravel-ui/src/document.rs:90`、200件上限）と
-単一スレッドの `EvalService` のみ。
-
-「後で配線する」のを難しくしている構造的問題が2つ。
-
-1. `GraphMutation` はフラットグラフ操作（Add/RemoveNode、エッジ、メタデータ）のみを covers するが、
-   実際の undo / 永続化単位は `Document`（コンポジション、レイヤー、レイヤーネットワーク）
-   → ジャーナルは現実の編集の大半を記録できない
-2. `append` はミューテーションごとに `flush` + `sync_data`（`journal.rs:258-261`）
-   → 編集経路に置くと対話操作ごとにミリ秒級の fsync が加わる
-
-一方この未使用コードは実コストを払わせている。フォーマットバージョンは既に5回上がり（v2〜v6）、
-bincode のフィールドレイアウト制約が `graph.rs` 全体の `InputPort` / `NodeMetadata` /
-`ParameterValue` の設計コメントを縛っている。
-
-**修正方針**: 二択を決める。(a) ジャーナルを `DocumentMutation` 粒度に昇格させ、
-fsync をバッチ / 非同期にして実際に配線する。(b) 計画ができるまで journal / mutation / recovery と
-未使用ランタイムプールを削除する。現状 bincode レイアウト制約はスキーマ変更ごとに税を課すだけで
-何も買っていない。
-
-**関連**: [medium/app-shell.md](app-shell.md) の MED-APP-11（アプリ側から見た同じ問題）、
-[CRIT-03](../closed/CRIT-03-project-write-not-atomic.md)（唯一の防御線が非アトミック保存）
-
----
-
 ## MED-CORE-09 | debt | テンプレートとプロセッサの対応を機械的に確かめるテストが無いので、登録忘れは「置けるが評価されない」ノードになる
 
 **該当**: `crates/ravel-nodes/src/lib.rs`（`processor_for_node` の巨大な

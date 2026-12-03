@@ -47,23 +47,6 @@ proxy は `VRES-*`、OCIO は `CM-6` に紐づくので、それぞれの計画�
 
 ---
 
-## MED-APP-11 | debt | クラッシュ復旧ジャーナルが core に存在するが完全に未配線
-
-**該当**: `crates/ravel-core/src/undo/{journal,recovery}.rs`（`crates/ravel-app` に呼び出し元なし）
-
-ジャーナルの writer / reader と `recover()` のリプレイ機構は実装・テスト済みだが、
-アプリは編集時にジャーナルを書かず、起動時に復旧も試みない。
-オートセーブ無し（MED-APP-10）+ 保存失敗が不可視
-（[CRIT-02](../closed/CRIT-02-save-failure-invisible-and-swallows-quit.md)）と組み合わせると、
-クラッシュ時に最後の手動保存以降の作業がすべて失われる。
-
-**修正方針**: `DocumentStore` のコミットにジャーナル書き込みを配線し、起動時に復旧プロンプトを出す。
-より安価な暫定策としてオートセーブを先に入れる。
-
-**関連**: [medium/core-evaluator.md](core-evaluator.md) の MED-CORE-08（core 側から見た同じ問題と設計上の障害）
-
----
-
 ## MED-APP-13 | debt | Timeline の行レイアウト走査が4箇所に手動で複製され、チャンネル数のソースが2種類ある
 
 **該当**: `crates/ravel-app/src/panels/timeline.rs:1744`, `:2501`, `:2535`, `:2585-2723`

@@ -1320,10 +1320,17 @@ fn hash_layer_shell(layer: &Layer, hasher: &mut impl Hasher) {
 
 /// Hash `value` through its RON form, which writes every float as its shortest
 /// round-trip text, so equal values hash equal and values that differ do not.
+/// The recursion limit is off: a deeply nested `ChannelSource::Blend` must hash
+/// the same on every call, not fall into the never-equal branch below.
+/// shortcut: every NaN writes as `NaN`, so NaN payloads share a key; hash raw
+/// float bits through a serde `Serializer` if a processor ever reads them.
 /// A failure is unreachable for plain data; if it happens, a value that equals
 /// nothing is the safe answer (the track is dropped, not reused).
 fn hash_serialized<T: serde::Serialize>(value: &T, hasher: &mut impl Hasher) {
-    match ron::ser::to_string(value) {
+    match ron::Options::default()
+        .without_recursion_limit()
+        .to_string(value)
+    {
         Ok(text) => text.hash(hasher),
         Err(_) => unique().hash(hasher),
     }
@@ -2755,5 +2762,28 @@ mod tests {
         assert_ne!(same, digest(|h| hash_node_header(&edited, h)));
         let nudged = sim_node(2).with_param("start", ParameterValue::Float(1.0e-7));
         assert_ne!(same, digest(|h| hash_node_header(&nudged, h)));
+    }
+
+    #[test]
+    fn node_header_hash_is_stable_for_a_deeply_nested_channel() {
+        use crate::animation::channel::{AnimationChannel, ChannelSource};
+        let deep = |leaf: f32| {
+            let mut source = ChannelSource::Constant(leaf);
+            for _ in 0..200 {
+                source = ChannelSource::Blend(
+                    Box::new(source),
+                    Box::new(ChannelSource::Constant(0.0)),
+                    crate::animation::BlendMode::Add,
+                    1.0,
+                );
+            }
+            sim_node(2).with_param(
+                "depth",
+                ParameterValue::Channel(AnimationChannel::new(source)),
+            )
+        };
+        let same = digest(|h| hash_node_header(&deep(1.0), h));
+        assert_eq!(same, digest(|h| hash_node_header(&deep(1.0), h)));
+        assert_ne!(same, digest(|h| hash_node_header(&deep(2.0), h)));
     }
 }

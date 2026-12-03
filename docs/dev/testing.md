@@ -165,14 +165,19 @@ OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-
    - ソケットへ直接 `nc -U $S` で `{"id":1,"ops":[…]}` / `{"id":2,"read":"document"}` を送っても
      よい（MCP を挟まない分、プロトコルの確認向き）
 
-4. **画面を撮る。** アプリを前面に出し、**見たい範囲だけ**撮る。全画面で撮ると
-   ほかのアプリ（チャットやメール）の中身まで写る
+4. **画面を撮る。** `capture_window`（`--attach` のときだけ出るツール）が主ウィンドウを PNG にする。
+   前面化は要らず、上に別ウィンドウが重なっても Ravel だけが写り、ほかのアプリの中身は
+   写らない。`path` は絶対パスで `--allow-dir` の中
 
-   ```bash
-   osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $P) to true"
-   osascript -e "tell application \"System Events\" to tell (first process whose unix id is $P) to get {position, size} of window 1"
-   screencapture -x -o -R<x>,<y>,<w>,<h> /tmp/ravel-check/viewer.png   # 上で得たウィンドウ内の範囲（ポイント単位）
+   ```json
+   {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"capture_window","arguments":{"path":"/tmp/ravel-check/window.png"}}}
    ```
+
+   応答は `path` と `width` / `height`（Retina ではポイントの 2 倍のピクセル）。PNG を画像として
+   開いて見る。macOS 専用（ほかは `unsupported-platform`）。初回は macOS の
+   「画面収録」の許可がアプリの起動元（ターミナル等）に要り、無いと `capture-failed`。
+   パネル単位の切り出しは無い（ウィンドウ全体を撮って見る）。実機での確認結果:
+   Finder のウィンドウを Ravel の上に重ねて撮り、Ravel だけが写った
 
    `render_preview` の PNG と Viewer の絵が同じフレームで一致すれば、アプリに入った文書と
    エージェントが読んだ文書が同じだと言える

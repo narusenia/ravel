@@ -17,6 +17,16 @@
 //! -> {"id": 2, "read": "document"}
 //! <- {"id": 2, "ok": {"project_path": "/p/a.ravprj" | null, "document": "<RON text>"}}
 //! ```
+//!
+//! A capture saves a screenshot of the app's main window as a PNG; it too
+//! changes nothing. `target` is `"window"` (the only one so far; a request
+//! kind to extend, not a flag):
+//!
+//! ```text
+//! -> {"id": 3, "capture": {"target": "window", "path": "/abs/shot.png"}}
+//! <- {"id": 3, "ok": {"path": "/abs/shot.png", "width": 2880, "height": 1800}}
+//! <- {"id": 3, "error": {"code": "unsupported-platform", ...}}
+//! ```
 
 use ravel_core::edit::{Applied, BatchError, Created, EditOp};
 use serde_json::{Value, json};
@@ -31,6 +41,10 @@ pub enum Action {
     Edit(Vec<EditOp>),
     /// A copy of the open document; changes nothing.
     ReadDocument,
+    /// A PNG of the main window written to `path` (absolute); changes nothing.
+    CaptureWindow {
+        path: std::path::PathBuf,
+    },
 }
 
 /// A well-formed request.
@@ -46,7 +60,7 @@ impl Request {
     pub fn ops(&self) -> &[EditOp] {
         match &self.action {
             Action::Edit(ops) => ops,
-            Action::ReadDocument => &[],
+            Action::ReadDocument | Action::CaptureWindow { .. } => &[],
         }
     }
 }
@@ -78,6 +92,12 @@ pub fn parse_request(line: &str) -> Result<Request, String> {
             _ => Err(bad("`read` must be \"document\"".into())),
         };
     }
+    if let Some(capture) = object.remove("capture") {
+        return parse_capture(&capture).map(|path| Request {
+            id,
+            action: Action::CaptureWindow { path },
+        });
+    }
     let ops = object
         .remove("ops")
         .ok_or_else(|| bad("missing field `ops`".into()))?;
@@ -86,6 +106,38 @@ pub fn parse_request(line: &str) -> Result<Request, String> {
         id,
         action: Action::Edit(ops),
     })
+}
+
+fn parse_capture(capture: &Value) -> Result<std::path::PathBuf, String> {
+    if !matches!(capture.get("target"), None | Some(Value::String(_)))
+        || capture
+            .get("target")
+            .and_then(Value::as_str)
+            .unwrap_or("window")
+            != "window"
+    {
+        return Err(bad_request("`capture.target` must be \"window\""));
+    }
+    let path = capture
+        .get("path")
+        .and_then(Value::as_str)
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| bad_request("`capture.path` must be a string"))?;
+    if !path.is_absolute() {
+        return Err(bad_request("`capture.path` must be an absolute path"));
+    }
+    Ok(path)
+}
+
+/// The response to a capture.
+pub fn capture_response(id: &Value, path: &std::path::Path, width: u32, height: u32) -> String {
+    json!({"id": id, "ok": {"path": path.to_string_lossy(), "width": width, "height": height}})
+        .to_string()
+}
+
+/// The response when a capture could not be made.
+pub fn capture_failed(id: &Value, code: &str, message: &str) -> String {
+    error_line(id, code, None, message)
 }
 
 /// The response to a read: the document as RON text (the persistence format,
@@ -193,6 +245,42 @@ mod tests {
         // Anything else under `read` is refused rather than read as an edit.
         let refused = parsed(&parse_request(r#"{"id": 3, "read": "all"}"#).unwrap_err());
         assert_eq!(refused["error"]["code"], "bad-request");
+    }
+
+    #[test]
+    fn a_capture_request_needs_an_absolute_path_and_the_window_target() {
+        // Absolute on every platform (`/t/a.png` is not on Windows).
+        let abs = std::env::temp_dir().join("a.png");
+        let line = json!({"id": 4, "capture": {"path": abs}}).to_string();
+        let req = parse_request(&line).unwrap();
+        assert!(req.ops().is_empty());
+        match req.action {
+            Action::CaptureWindow { path } => assert_eq!(path, abs),
+            other => panic!("{other:?}"),
+        }
+        for line in [
+            json!({"capture": {"path": "rel.png"}}),
+            json!({"capture": {}}),
+            json!({"capture": {"target": "panel", "path": abs}}),
+            json!({"capture": {"target": false, "path": abs}}),
+            json!({"capture": abs}),
+        ]
+        .map(|v| v.to_string())
+        {
+            let line = line.as_str();
+            let refused = parsed(&parse_request(line).unwrap_err());
+            assert_eq!(refused["error"]["code"], "bad-request", "{line}");
+        }
+        let ok = parsed(&capture_response(
+            &json!(4),
+            std::path::Path::new("/t/a.png"),
+            2,
+            3,
+        ));
+        assert_eq!(
+            (ok["ok"]["width"].as_u64(), ok["ok"]["height"].as_u64()),
+            (Some(2), Some(3))
+        );
     }
 
     #[test]

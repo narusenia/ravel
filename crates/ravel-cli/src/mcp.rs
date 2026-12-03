@@ -238,7 +238,7 @@ impl Server {
                     tools
                         .as_array_mut()
                         .expect("an array")
-                        .push(live_edit_tool());
+                        .extend([live_edit_tool(), capture_window_tool()]);
                 }
                 Ok(json!({ "tools": tools }))
             }
@@ -334,6 +334,25 @@ impl Server {
                 };
                 let ops = ops_arg(args)?;
                 crate::live::live_edit(endpoint, &ops)
+            }
+            "capture_window" => {
+                let Some(endpoint) = &self.attach else {
+                    return Err(RpcError::params("unknown tool \"capture_window\""));
+                };
+                let path = capture_path_arg(args)?;
+                // Before the app is asked for anything. A symlink is refused:
+                // the allow check follows it, but the app's rename replaces the
+                // link itself, wherever it lives.
+                let is_link = path
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.file_type().is_symlink());
+                if is_link {
+                    return Ok(Err(CliError::OutputNotAllowed { path }));
+                }
+                if let Err(error) = ensure_allowed(&path, &self.allow) {
+                    return Ok(Err(error));
+                }
+                crate::live::live_capture(endpoint, &path)
             }
             "list_node_types" => Ok(list_node_types(&self.registry)),
             "describe_node" => {
@@ -1134,6 +1153,28 @@ fn tool_definitions() -> Value {
     ])
 }
 
+/// The `path` of `capture_window`: absolute, because the app writes the file
+/// and its working directory is not this process's.
+fn capture_path_arg(args: &Value) -> Result<PathBuf, RpcError> {
+    let path = expand_tilde(required_str(args, "path")?);
+    if path.is_absolute() {
+        Ok(path)
+    } else {
+        Err(RpcError::params("\"path\" must be an absolute path"))
+    }
+}
+
+/// The screenshot tool `--attach` adds.
+fn capture_window_tool() -> Value {
+    json!({
+        "name": "capture_window",
+        "description": "Save a PNG screenshot of the user's running Ravel app main window (all of it, nothing else on screen: windows lying over it do not appear, and the app need not be in front). Changes nothing in the app. Needs `ravel-cli mcp --attach` and the app running with live editing enabled: otherwise app-not-running, or app-disconnected if the app quit before answering. macOS only: elsewhere the error is unsupported-platform. macOS asks for Screen Recording permission for the app's launcher the first time; without it the error is capture-failed. `path` must be absolute and inside an --allow-dir. Returns `path`, `width` and `height` in pixels (a Retina window is twice its point size). Open the PNG with an image viewer tool to look at it.",
+        "inputSchema": { "type": "object", "properties": {
+            "path": { "type": "string", "description": "Absolute .png path under an --allow-dir; an existing file is overwritten." },
+        }, "required": ["path"] },
+    })
+}
+
 /// The tool `--attach` adds. Named and described apart from `edit` because it
 /// acts on a different document: the one open in the user's running app.
 fn live_edit_tool() -> Value {
@@ -1395,6 +1436,67 @@ mod tests {
         for tool in tools.as_array().expect("array") {
             assert!(tool["inputSchema"]["type"] == "object", "{tool}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn capture_window_refuses_a_symlink_even_to_an_allowed_file() {
+        let dir = TempDir::new().expect("tempdir");
+        let allowed = dir.path().canonicalize().unwrap();
+        std::fs::write(allowed.join("seed.png"), b"x").unwrap();
+        let link = allowed.join("link.png");
+        std::os::unix::fs::symlink(allowed.join("seed.png"), &link).unwrap();
+        let attached =
+            gpu_less(std::slice::from_ref(&allowed)).with_attach(dir.path().join("none.sock"));
+        let reply = call(&attached, "capture_window", json!({"path": link}));
+        assert_eq!(
+            reply["result"]["structuredContent"]["id"],
+            "output-not-allowed"
+        );
+    }
+
+    #[test]
+    fn capture_window_exists_only_when_attached_and_checks_its_path() {
+        let listed = |server: &Server| {
+            let reply = server
+                .handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
+                .expect("answered");
+            reply["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["name"] == "capture_window")
+        };
+        assert!(!listed(&gpu_less(&[])));
+        let dir = TempDir::new().expect("tempdir");
+        let allowed = dir.path().canonicalize().unwrap();
+        let attached =
+            gpu_less(std::slice::from_ref(&allowed)).with_attach(dir.path().join("none.sock"));
+        assert!(listed(&attached));
+        // A relative path and a missing one are protocol errors.
+        for args in [json!({"path": "shot.png"}), json!({})] {
+            let reply = call(&attached, "capture_window", args);
+            assert!(reply.get("error").is_some(), "{reply}");
+        }
+        // Outside the allow list: refused before any connection.
+        let reply = call(
+            &attached,
+            "capture_window",
+            // Absolute on every platform, and outside the allowed tempdir.
+            json!({"path": std::env::temp_dir().join("nonexistent-ravel").join("a.png")}),
+        );
+        assert_eq!(reply["result"]["isError"], true);
+        assert_eq!(
+            reply["result"]["structuredContent"]["id"],
+            "output-not-allowed"
+        );
+        // Allowed path, no app: the door is the next failure.
+        let path = allowed.join("a.png");
+        let reply = call(&attached, "capture_window", json!({"path": path}));
+        assert_eq!(
+            reply["result"]["structuredContent"]["id"],
+            "app-not-running"
+        );
     }
 
     #[test]

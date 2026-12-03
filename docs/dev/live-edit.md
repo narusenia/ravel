@@ -79,6 +79,27 @@ live_edit_enabled = true
 - 応答は文書全体なので 4 MiB を超えうる。上限は読み取り側（CLI の `live::live_read`）が
   64 MiB で持つ。要求の側は 4 MiB のまま（[`mcp-cli.md`](mcp-cli.md)）
 
+## 画面の撮影（`capture`）
+
+文書を変えない要求で、確認も undo の段も無い。主ウィンドウ（`WindowRegistry::main`）だけを PNG にする。
+
+```text
+-> {"id": 3, "capture": {"target": "window", "path": "/abs/shot.png"}}
+<- {"id": 3, "ok": {"path": "/abs/shot.png", "width": 3600, "height": 2098}}
+```
+
+- `target` は今は `"window"` のみ（省略可）。要求の種類を増やす入口で、UI 要素ツリーなど
+  別の検査も同じ `capture` / `read` の並びに足す。`path` は絶対パス（書くのはアプリで、
+  作業ディレクトリが CLI と違うため）。違反は `bad-request`
+- macOS: ウィンドウの `NSView` から CGWindowID を取り、`screencapture -x -o -l <id>` で
+  そのウィンドウだけを書く（`live_edit::capture`）。前面化は要らず、上に別ウィンドウが
+  重なっても写らない。画像は Retina のピクセル単位（ポイントの 2 倍）
+- 取得は主スレッド、`screencapture` の待ちと PNG ヘッダの読みはバックグラウンド
+- エラー: `unsupported-platform`（macOS 以外）、`no-window`（主ウィンドウが無い）、
+  `capture-failed`（画面収録の権限が無い、ウィンドウが画面に無い、など）
+- パネル単位の切り出しは未対応: `debug_selector` の矩形は gpui の `Window` から
+  テスト以外では取れない（gpui フォークの変更が要る）
+
 ## 削除は確認ダイアログで承認されるまで保留される
 
 `RemoveComposition` / `RemoveLayer` / `RemoveNode` を 1 つでも含む要求は、拒否も

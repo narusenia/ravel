@@ -176,7 +176,8 @@ TCP では待ち受けない。Ravel は API キーもネットワークも持�
 
 ## 動作中のアプリを編集する（`--attach`）
 
-計画の `AI-5`。`--attach` を付けたときだけ、`tools/list` に `live_edit` が出る。
+計画の `AI-5`。`--attach` を付けたときだけ、`tools/list` に `live_edit` と
+`capture_window`（主ウィンドウの PNG。[`testing.md`](testing.md) の手順 4）が出る。
 付けなければ存在しない（呼んでも `-32602`）。ほかのツールは付けても付けなくても同じ
 （`live: true` だけは `--attach` が要る。下の「アプリの文書を読む」）。
 

@@ -34,6 +34,7 @@ use gpui::{App, AppContext as _, AsyncApp, Context, Entity, EventEmitter, Task, 
 use crate::app_settings::{AppSettings, SettingsScope};
 use crate::project_state::ProjectState;
 
+pub mod capture;
 pub mod confirm;
 pub mod protocol;
 #[cfg(unix)]
@@ -177,6 +178,9 @@ async fn handle(
     if matches!(request.action, protocol::Action::ReadDocument) {
         return Some(read_document(project, &request.id, cx).await);
     }
+    if let protocol::Action::CaptureWindow { path } = &request.action {
+        return Some(capture_window(&request.id, path, cx).await);
+    }
     let Some(index) = protocol::first_removal(request.ops()) else {
         return Some(cx.update(|cx| project.update(cx, |p, cx| apply(p, request, cx))));
     };
@@ -231,6 +235,45 @@ async fn read_document(
             }
         })
         .await
+}
+
+/// A capture of the main window. The window id is read on the main thread
+/// (AppKit); the `screencapture` wait and the PNG header read are not. Changes
+/// nothing, asks nothing and adds no undo step.
+async fn capture_window(
+    id: &serde_json::Value,
+    path: &std::path::Path,
+    cx: &mut AsyncApp,
+) -> String {
+    let fail = |e: capture::CaptureError| protocol::capture_failed(id, e.code, &e.message);
+    let number = cx.update(|cx| {
+        let handle = cx
+            .try_global::<crate::window_host::WindowRegistry>()
+            .and_then(|r| r.main().and_then(|main| r.handle(main)))
+            .ok_or_else(|| capture::CaptureError {
+                code: "no-window",
+                message: "the main window is not open".into(),
+            })?;
+        handle
+            .update(cx, |_, window, _| capture::window_number(window))
+            .map_err(|e| capture::CaptureError {
+                code: "no-window",
+                message: e.to_string(),
+            })?
+    });
+    let number = match number {
+        Ok(number) => number,
+        Err(e) => return fail(e),
+    };
+    let target = path.to_path_buf();
+    match cx
+        .background_executor()
+        .spawn(async move { capture::save(number, &target) })
+        .await
+    {
+        Ok(c) => protocol::capture_response(id, path, c.width, c.height),
+        Err(e) => fail(e),
+    }
 }
 
 #[cfg(unix)]

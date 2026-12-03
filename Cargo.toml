@@ -173,7 +173,7 @@ ffmpeg-the-third = "6"
 # the render CLI (`docs/implementation/M3-responsiveness/render-export.md`, unit 3); none of
 # them is linked into the GUI binary.
 clap = { version = "4", features = ["derive"] }
-indicatif = "0.17"
+indicatif = "0.18"
 ctrlc = "3"
 # The prompts of `ravel-cli interactive` (unit 7). Without default features:
 # `editor` and `password` would pull `tempfile` and `zeroize` for prompts this

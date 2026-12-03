@@ -194,7 +194,12 @@ OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-
    リストを返す。付いている名前の一覧と足し方は [`live-edit.md`](live-edit.md)。
    Timeline のタイムコード欄が編集状態（クリックで開く）のときだけ、
    `timeline/toolbar/timecode/input` が下に 2pt はみ出す行が `clipped` に出る
-   （枠 22pt に高さ 24pt の入力。直したあとはこの行が消える）
+   （枠 22pt に高さ 24pt の入力。直したあとはこの行が消える）。同じ検出は
+   `panels::timeline` の `the_ui_inspection_finds_the_editing_timecode_clipped` が実レイアウトで
+   確かめている（クリックが要らない。直したらこのテストの期待を「何も出ない」へ反転する）
+   - 起動すると自分の保存済みレイアウトが戻り、パネルが別タブで隠れていると矩形が出ない。
+     既定のレイアウトで見るなら、作業用の空ディレクトリを `HOME` にして起動する
+     （`HOME=$PWD/ut-home ./target/debug/ravel --live-edit-socket $S`。利用者の設定にも触れない）
 
 6. **後片付け。** 終了 → 口が消えたこと。設定を触っていないので戻す物はない。終了は
    PID へ送る（Cmd+Q のキー入力は最前面へ届くので、利用者のアプリを閉じうる）

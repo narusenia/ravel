@@ -1106,7 +1106,7 @@ pub enum DocumentValidationError {
 pub const MAX_SUBNET_DEPTH: usize = 16;
 
 /// Recursion budget for every RON reader in the project (`.ravprj`,
-/// `.ravtpl`, the undo journal's RON codec).
+/// `.ravtpl`).
 ///
 /// RON's own default is 128, which is *below* what a document nested to
 /// [`MAX_SUBNET_DEPTH`] costs (136 for the layer-network path), and that

@@ -13,13 +13,10 @@ anyhow = { workspace = true }
 im = { workspace = true }
 serde = { workspace = true }
 smol_str = { workspace = true }
-rayon = { workspace = true }
 crossbeam-channel = { workspace = true }
-tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 tracing-appender = { workspace = true }
-bincode = { workspace = true }
 ron = { workspace = true }
 bytemuck = { workspace = true }
 earcut = { workspace = true }

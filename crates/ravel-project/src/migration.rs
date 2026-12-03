@@ -348,8 +348,7 @@ fn migrate_v8_to_v9(_manifest: &mut Value) -> Result<(), String> {
 /// advances the version stamp and nothing else.
 ///
 /// **Why the stamp moves at all**, given that `docs/dev/persistence.md` says
-/// adding a `ParameterValue` variant needs only a `JOURNAL_FORMAT_VERSION`
-/// bump: it is what the *absence* of a stamp would cost. Without one, an
+/// adding a `ParameterValue` variant needs no stamp: it is what the *absence* of a stamp would cost. Without one, an
 /// older build reads the manifest happily and then cannot parse `IntChannel`
 /// out of `document/main.ron`, and what it does with that failure is worse
 /// than the failure.
@@ -402,10 +401,7 @@ fn migrate_v10_to_v11(_manifest: &mut Value) -> Result<(), String> {
 /// else.
 ///
 /// **Why the stamp moves at all**, given that `docs/dev/persistence.md` says a
-/// plain additive field does not need one: `Node` is the type the **undo
-/// journal** encodes with bincode, whose field layout is positional, so the
-/// field forces `JOURNAL_FORMAT_VERSION` to v11 regardless. The `.ravprj`
-/// stamp then buys the other half of the same protection. An older build reads
+/// plain additive field does not need one: an older build reads
 /// a v12 `document/main.ron` fine — RON ignores the unknown field — and then
 /// writes the document back **without it**, discarding every group assignment
 /// in the project. `Layer.audio` could stay unversioned because losing it

@@ -256,9 +256,8 @@ impl AssetId {
     ///
     /// That parameter is a [`ParameterValue::String`](crate::graph::ParameterValue),
     /// and stays one: giving `ParameterValue` an asset variant would reach the
-    /// property editors, the expression language, the undo journal's
-    /// positional variant indexes, and every parameter migration, for a
-    /// reference the processor immediately turns back into an id. Plain
+    /// property editors, the expression language, and every parameter
+    /// migration, for a reference the processor immediately turns back into an id. Plain
     /// decimal — not the `Display` form — so the value stays readable in
     /// `document/main.ron` and parses with one `str::parse`.
     pub fn to_param_value(self) -> String {

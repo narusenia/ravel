@@ -1,5 +1,7 @@
 # [HIGH-48] アプリ UI のスクリーンショット取得と要素検査の組み込み経路が無く、視覚検証が macOS 手作業儀式に依存している
 
+**解決済み**: `SWEEP-0-10`（#656）、`SWEEP-0-11`（#663）、`SWEEP-0-12`（#664）。`ravel --live-edit-socket <path>` で隔離ソケットを開け、`ravel-cli mcp --attach` の `capture_window`（主ウィンドウの PNG。前面化不要で他ウィンドウは写らない、macOS 専用）と `inspect_ui_tree`（`debug_selector` の矩形と親からはみ出した要素、debug ビルドのみ）で検証できる。gpui フォークには `Window::debug_bounds` の公開と debug ビルドでの記録を足した。パネル単位の切り出しと要素のテキストは未対応。
+
 | 項目 | 内容 |
 | --- | --- |
 | 深刻度 | high |

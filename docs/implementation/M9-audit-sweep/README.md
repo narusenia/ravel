@@ -27,14 +27,14 @@
 | SWEEP-0-09 | クレート単位の不要依存と log の残り（lock） | — | SWEEP-0-06 | ✅ | #660 |
 | SWEEP-0-10 | live-edit を起動フラグで隔離して開く | — | SWEEP-0-04 | ✅ | #656 |
 | SWEEP-0-11 | アプリ画面のスクリーンショット | — | SWEEP-0-10, SWEEP-0-09 | ✅ | #663 |
-| SWEEP-0-12 | UI 要素ツリーの検査 | — | SWEEP-0-11 | 🟡 | — |
+| SWEEP-0-12 | UI 要素ツリーの検査 | — | SWEEP-0-11 | ✅ | #664 |
 | SWEEP-0-13 | 手書き API ダンプと実装状況表の圧縮 | — | SWEEP-0-05 | ✅ | #658 |
 | SWEEP-0-14 | issues 索引とルート README の書き直し | — | SWEEP-0-04 | ✅ | #655 |
-| SWEEP-1-01 | ジャーナルとスレッドプールを削除する（lock） | — | 波 0 | ⬜ | — |
+| SWEEP-1-01 | ジャーナルとスレッドプールを削除する（lock） | — | 波 0 | 🟡 | — |
 | SWEEP-1-02 | ロギング初期化を feature の裏へ | — | SWEEP-1-01 | ⬜ | — |
 | SWEEP-1-03 | レガシーの `Document.graph` を撤去する | — | SWEEP-1-01 | ⬜ | — |
-| SWEEP-1-04 | ravel-ui の未使用 API を消す | — | 波 0 | ⬜ | — |
-| SWEEP-1-05 | パネルのノードレジストリを ProjectState の 1 つにする | — | 波 0 | ⬜ | — |
+| SWEEP-1-04 | ravel-ui の未使用 API を消す | — | 波 0 | 🟡 | — |
+| SWEEP-1-05 | パネルのノードレジストリを ProjectState の 1 つにする | — | 波 0 | 🟡 | — |
 | SWEEP-1-06 | Ravel 側で固定している古い依存を上げる（lock） | — | SWEEP-1-02 | ⬜ | — |
 | SWEEP-1-07 | cpal と rubato を上げる（lock） | — | SWEEP-1-06 | ⬜ | — |
 | SWEEP-1-08 | im から imbl へ（lock） | — | SWEEP-1-03, SWEEP-1-07 | ⬜ | — |

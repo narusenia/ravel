@@ -145,7 +145,7 @@ notify = "8"
 toml = "1.1"
 serde_json = "1"
 ron = "0.12"
-zip = { version = "2.4", default-features = false, features = ["deflate"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 dirs = "6"
 rayon = "1"
 crossbeam-channel = "0.5"

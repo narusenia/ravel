@@ -6086,6 +6086,7 @@ dependencies = [
  "earcut",
  "im",
  "log",
+ "ravel-core",
  "ron",
  "rustybuzz",
  "serde",

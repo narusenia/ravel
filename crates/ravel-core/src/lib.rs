@@ -14,6 +14,7 @@ pub mod expression;
 pub mod geometry;
 pub mod graph;
 pub mod id;
+#[cfg(feature = "logging")]
 pub mod logging;
 pub mod media;
 pub mod network;

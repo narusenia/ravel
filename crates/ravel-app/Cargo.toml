@@ -23,7 +23,7 @@ gpui-kit-assets = { workspace = true }
 rust-embed = { workspace = true }
 # The GUI is the half of the workspace that opens an output device.
 ravel-audio = { workspace = true, features = ["playback"] }
-ravel-core = { workspace = true }
+ravel-core = { workspace = true, features = ["logging"] }
 ravel-dock = { workspace = true }
 # Shader hot-reload is a development convenience of the GUI; the headless
 # `ravel-cli` leaves it (and its file watcher) out.

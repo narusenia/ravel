@@ -97,10 +97,7 @@ pub fn save(number: u32, path: &Path) -> Result<Captured, CaptureError> {
     // Captured beside `path` and renamed over it only on success, so a failed
     // capture leaves whatever was at `path` untouched and is never mistaken
     // for a stale file there.
-    let mut name = path.as_os_str().to_owned();
-    name.push(".capturing");
-    let partial = PathBuf::from(name);
-    let _ = std::fs::remove_file(&partial);
+    let partial = partial_path(path)?;
     let captured = run_screencapture(number, &partial).and_then(|()| {
         let size = image::image_dimensions(&partial).map_err(|e| {
             CaptureError::failed(format!("the capture is not a readable image: {e}"))
@@ -116,8 +113,29 @@ pub fn save(number: u32, path: &Path) -> Result<Captured, CaptureError> {
     Ok(Captured { width, height })
 }
 
+/// Where the capture is written before it replaces `path`: a sibling in the
+/// same directory (so it stays inside whatever directory `path` was allowed
+/// in, and the rename does not cross devices), ending in `.png` because the
+/// image reader picks the format from the extension. Not a dot file:
+/// `screencapture` refuses to write one and still exits 0.
+fn partial_path(path: &Path) -> Result<PathBuf, CaptureError> {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(CaptureError::failed("the path names no file"));
+    };
+    if path.is_dir() {
+        return Err(CaptureError::failed(format!(
+            "{} is a directory",
+            path.display()
+        )));
+    }
+    let mut partial = name.to_owned();
+    partial.push(".capturing.png");
+    Ok(parent.join(partial))
+}
+
 fn run_screencapture(number: u32, path: &Path) -> Result<(), CaptureError> {
-    let out = std::process::Command::new("screencapture")
+    // By absolute path: a launcher's PATH need not include /usr/sbin.
+    let out = std::process::Command::new("/usr/sbin/screencapture")
         .args(screencapture_args(number, path))
         .output()
         .map_err(|e| CaptureError::failed(format!("cannot run screencapture: {e}")))?;
@@ -142,5 +160,19 @@ mod tests {
         let at = args.iter().position(|a| a == "-l").expect("-l");
         assert_eq!(args[at + 1], "42");
         assert_eq!(args.last().unwrap(), "/t/a.png");
+    }
+
+    #[test]
+    fn the_partial_capture_is_a_png_beside_the_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("shot.png");
+        let partial = partial_path(&target).ok().unwrap();
+        assert_eq!(partial.parent(), Some(dir.path()));
+        assert_eq!(
+            partial.file_name().unwrap().to_string_lossy(),
+            "shot.png.capturing.png"
+        );
+        // A directory is refused rather than captured beside, outside itself.
+        assert!(partial_path(dir.path()).is_err());
     }
 }

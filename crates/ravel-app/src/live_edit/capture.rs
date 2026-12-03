@@ -94,11 +94,31 @@ pub fn save(number: u32, path: &Path) -> Result<Captured, CaptureError> {
     if !cfg!(target_os = "macos") {
         return Err(unsupported());
     }
-    let path: PathBuf = path.to_path_buf();
-    // A stale file would otherwise pass for a fresh capture.
-    let _ = std::fs::remove_file(&path);
+    // Captured beside `path` and renamed over it only on success, so a failed
+    // capture leaves whatever was at `path` untouched and is never mistaken
+    // for a stale file there.
+    let mut name = path.as_os_str().to_owned();
+    name.push(".capturing");
+    let partial = PathBuf::from(name);
+    let _ = std::fs::remove_file(&partial);
+    let captured = run_screencapture(number, &partial).and_then(|()| {
+        let size = image::image_dimensions(&partial).map_err(|e| {
+            CaptureError::failed(format!("the capture is not a readable image: {e}"))
+        })?;
+        std::fs::rename(&partial, path)
+            .map_err(|e| CaptureError::failed(format!("cannot write {}: {e}", path.display())))?;
+        Ok(size)
+    });
+    if captured.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    let (width, height) = captured?;
+    Ok(Captured { width, height })
+}
+
+fn run_screencapture(number: u32, path: &Path) -> Result<(), CaptureError> {
     let out = std::process::Command::new("screencapture")
-        .args(screencapture_args(number, &path))
+        .args(screencapture_args(number, path))
         .output()
         .map_err(|e| CaptureError::failed(format!("cannot run screencapture: {e}")))?;
     if !out.status.success() || !path.exists() {
@@ -108,9 +128,7 @@ pub fn save(number: u32, path: &Path) -> Result<Captured, CaptureError> {
             String::from_utf8_lossy(&out.stderr).trim()
         )));
     }
-    let (width, height) = image::image_dimensions(&path)
-        .map_err(|e| CaptureError::failed(format!("the capture is not a readable image: {e}")))?;
-    Ok(Captured { width, height })
+    Ok(())
 }
 
 #[cfg(test)]

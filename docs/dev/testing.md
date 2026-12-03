@@ -193,13 +193,16 @@ OS のスクリーンショットで見る。仕組みは [`live-edit.md`](live-
    はみ出した辺ごとの pt。**debug ビルドだけ**で、release ビルドは `debug_build: false` と空の
    リストを返す。付いている名前の一覧と足し方は [`live-edit.md`](live-edit.md)。
    Timeline のタイムコード欄が編集状態（クリックで開く）のときだけ、
-   `timeline/toolbar/timecode/input` が下に 2pt はみ出す行が `clipped` に出る
+   `timeline/toolbar/timecode/input` が下に 2pt はみ出す行が `clipped` に出る。手順 3 の id 6 は
+   編集前に送られるのでこの行は無い。欄をクリックしてから `inspect` をもう一度送って見る
    （枠 22pt に高さ 24pt の入力。直したあとはこの行が消える）。同じ検出は
    `panels::timeline` の `the_ui_inspection_finds_the_editing_timecode_clipped` が実レイアウトで
    確かめている（クリックが要らない。直したらこのテストの期待を「何も出ない」へ反転する）
    - 起動すると自分の保存済みレイアウトが戻り、パネルが別タブで隠れていると矩形が出ない。
-     既定のレイアウトで見るなら、作業用の空ディレクトリを `HOME` にして起動する
-     （`HOME=$PWD/ut-home ./target/debug/ravel --live-edit-socket $S`。利用者の設定にも触れない）
+     既定のレイアウトで見るなら、**手順 2 の起動の代わりに**、作業用の空ディレクトリを `HOME` に
+     して起動する（`HOME=$PWD/ut-home ./target/debug/ravel --live-edit-socket $S & P=$!`。
+     利用者の設定にも触れない）。手順 2 のアプリが動いたままだと同じ口を開けないので、先に
+     `kill $P` で終えてから起動し直す
 
 6. **後片付け。** 終了 → 口が消えたこと。設定を触っていないので戻す物はない。終了は
    PID へ送る（Cmd+Q のキー入力は最前面へ届くので、利用者のアプリを閉じうる）

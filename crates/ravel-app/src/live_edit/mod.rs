@@ -183,7 +183,7 @@ async fn handle(
         return Some(capture_window(&request.id, path, cx).await);
     }
     if matches!(request.action, protocol::Action::InspectWindow) {
-        return Some(inspect_window(&request.id, cx));
+        return Some(inspect_window(&request.id, cx).await);
     }
     let Some(index) = protocol::first_removal(request.ops()) else {
         return Some(cx.update(|cx| project.update(cx, |p, cx| apply(p, request, cx))));
@@ -281,7 +281,7 @@ async fn capture_window(
 }
 
 /// The named elements of the main window's last frame. Changes nothing.
-fn inspect_window(id: &serde_json::Value, cx: &mut AsyncApp) -> String {
+async fn inspect_window(id: &serde_json::Value, cx: &mut AsyncApp) -> String {
     let tree = cx.update(|cx| {
         let handle = cx
             .try_global::<crate::window_host::WindowRegistry>()
@@ -291,10 +291,18 @@ fn inspect_window(id: &serde_json::Value, cx: &mut AsyncApp) -> String {
             .update(cx, |_, window, _| inspect::elements(window))
             .map_err(|e| e.to_string())
     });
-    match tree {
-        Ok(elements) => protocol::inspect_response(id, &elements, &inspect::clipped(&elements)),
-        Err(message) => protocol::capture_failed(id, "no-window", &message),
-    }
+    let elements = match tree {
+        Ok(elements) => elements,
+        Err(message) => return protocol::capture_failed(id, "no-window", &message),
+    };
+    // Only the copy of the bounds is taken on the main thread; the ancestor
+    // search and the JSON line are built off it, like `read_document`'s.
+    let id = id.clone();
+    cx.background_executor()
+        .spawn(
+            async move { protocol::inspect_response(&id, &elements, &inspect::clipped(&elements)) },
+        )
+        .await
 }
 
 #[cfg(unix)]

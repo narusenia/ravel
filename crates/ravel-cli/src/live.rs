@@ -109,6 +109,21 @@ pub fn live_capture(endpoint: &Path, path: &Path) -> Result<Value, CliError> {
     capture_exchange(stream, path)
 }
 
+/// Ask the app listening on `endpoint` for the named UI elements of its main
+/// window and those that spill out of their parent;
+/// `{debug_build, elements, clipped}`. The app changes nothing.
+pub fn live_inspect(endpoint: &Path) -> Result<Value, CliError> {
+    let stream = connect(endpoint).map_err(|error| {
+        tracing::debug!(%error, endpoint = %endpoint.display(), "live inspect connect failed");
+        CliError::AppNotRunning
+    })?;
+    round_trip(
+        stream,
+        &json!({ "id": 1, "inspect": { "target": "window" } }),
+        MAX_RESPONSE_BYTES,
+    )
+}
+
 fn capture_exchange(stream: impl Read + Write, path: &Path) -> Result<Value, CliError> {
     let request = json!({ "id": 1, "capture": { "target": "window", "path": path } });
     round_trip(stream, &request, MAX_RESPONSE_BYTES)
@@ -237,6 +252,22 @@ mod tests {
             (ok["width"].as_u64(), ok["height"].as_u64()),
             (Some(4), Some(2))
         );
+    }
+
+    #[test]
+    fn an_inspect_request_names_the_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = fake_app(dir.path(), |request| {
+            let request: Value = serde_json::from_str(request).unwrap();
+            assert_eq!(request["inspect"], json!({"target": "window"}));
+            Some(
+                json!({"id": 1, "ok": {"debug_build": true, "elements": [], "clipped": []}})
+                    .to_string(),
+            )
+        });
+        let ok = live_inspect(&path).unwrap();
+        assert_eq!(ok["debug_build"], true);
+        assert_eq!(ok["clipped"], json!([]));
     }
 
     #[test]

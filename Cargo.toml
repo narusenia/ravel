@@ -136,16 +136,16 @@ gltf = { version = "1", default-features = false, features = ["names", "utils"] 
 tobj = { version = "4", default-features = false }
 # Already in the tree at 0.22.1 (decodes the `data:` buffers of a glTF); `alloc` is the
 # only feature the `Vec` decoder needs.
-base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 # Already in the tree at 2.3.2 (decodes the `%XX` escapes of a glTF buffer URI).
 percent-encoding = { version = "2", default-features = false, features = ["alloc"] }
 log = "0.4"
-sha2 = "0.10"
+sha2 = "0.11"
 notify = "8"
-toml = "0.8"
+toml = "1.1"
 serde_json = "1"
 ron = "0.12"
-zip = { version = "2.4", default-features = false, features = ["deflate"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 dirs = "6"
 rayon = "1"
 crossbeam-channel = "0.5"
@@ -166,14 +166,14 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
 tracing-appender = "0.2"
 tempfile = "3"
-criterion = { version = "0.5", features = ["html_reports"] }
+criterion = { version = "0.8", features = ["html_reports"] }
 ffmpeg-the-third = "6"
 
 # Command-line front end (`ravel-cli`). Approved as production dependencies for
 # the render CLI (`docs/implementation/M3-responsiveness/render-export.md`, unit 3); none of
 # them is linked into the GUI binary.
 clap = { version = "4", features = ["derive"] }
-indicatif = "0.17"
+indicatif = "0.18"
 ctrlc = "3"
 # The prompts of `ravel-cli interactive` (unit 7). Without default features:
 # `editor` and `password` would pull `tempfile` and `zeroize` for prompts this

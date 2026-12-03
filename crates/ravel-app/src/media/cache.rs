@@ -142,7 +142,13 @@ impl DiskCache {
         }
         hash_field(&mut hasher, extra.as_bytes());
 
-        Some(CacheKey(format!("{:x}", hasher.finalize())))
+        Some(CacheKey(
+            hasher
+                .finalize()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
+        ))
     }
 
     /// Load an entry. Missing or unreadable entries are cache misses.

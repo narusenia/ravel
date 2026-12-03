@@ -140,11 +140,11 @@ impl RawArchive {
         let mut entries = BTreeMap::new();
         for i in 0..archive.len() {
             let mut file = archive.by_index(i)?;
+            let name = file.name()?.into_owned();
             // Skip directory entries.
-            if file.name().ends_with('/') {
+            if name.ends_with('/') {
                 continue;
             }
-            let name = file.name().to_string();
             const MAX_PRE_ALLOC: usize = 64 * 1024 * 1024; // 64 MiB
             let hint = (file.size() as usize).min(MAX_PRE_ALLOC);
             let mut buf = Vec::with_capacity(hint);

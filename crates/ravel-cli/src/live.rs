@@ -99,6 +99,21 @@ pub fn live_read(endpoint: &Path) -> Result<LiveDocument, CliError> {
     read_exchange(stream)
 }
 
+/// Ask the app listening on `endpoint` to save a PNG of its main window to
+/// `path` (absolute); `{path, width, height}`. The app changes nothing.
+pub fn live_capture(endpoint: &Path, path: &Path) -> Result<Value, CliError> {
+    let stream = connect(endpoint).map_err(|error| {
+        tracing::debug!(%error, endpoint = %endpoint.display(), "live capture connect failed");
+        CliError::AppNotRunning
+    })?;
+    capture_exchange(stream, path)
+}
+
+fn capture_exchange(stream: impl Read + Write, path: &Path) -> Result<Value, CliError> {
+    let request = json!({ "id": 1, "capture": { "target": "window", "path": path } });
+    round_trip(stream, &request, MAX_RESPONSE_BYTES)
+}
+
 fn read_exchange(stream: impl Read + Write) -> Result<LiveDocument, CliError> {
     let ok = round_trip(
         stream,
@@ -204,6 +219,24 @@ mod tests {
         });
         let created = live_edit(&path, &[]).unwrap();
         assert_eq!(created["created"][0]["id"], 4);
+    }
+
+    #[test]
+    fn a_capture_request_names_the_window_and_the_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = fake_app(dir.path(), |request| {
+            let request: Value = serde_json::from_str(request).unwrap();
+            assert_eq!(
+                request["capture"],
+                json!({"target": "window", "path": "/t/a.png"})
+            );
+            Some(json!({"id": 1, "ok": {"path": "/t/a.png", "width": 4, "height": 2}}).to_string())
+        });
+        let ok = live_capture(&path, Path::new("/t/a.png")).unwrap();
+        assert_eq!(
+            (ok["width"].as_u64(), ok["height"].as_u64()),
+            (Some(4), Some(2))
+        );
     }
 
     #[test]

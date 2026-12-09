@@ -360,12 +360,13 @@ fn optional_geometry<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builtin::register_builtins;
     use ravel_core::animation::{AnimationChannel, Interpolation, KeyframeCurve};
     use ravel_core::eval::Evaluator;
     use ravel_core::geometry::{Geometry, Primitive, names};
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
-    use ravel_core::registry::{NodeRegistry, builtin::register_builtins};
+    use ravel_core::registry::NodeRegistry;
     use ravel_core::text::DEFAULT_FAMILY;
     use ravel_core::types::{FrameRate, Vec2};
 

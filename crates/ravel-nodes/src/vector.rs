@@ -7,9 +7,9 @@
 //! counterparts (`field.compose` and friends) transform `Field -> Field` and
 //! share no implementation with these because the output types differ.
 
+use crate::builtin::{VECTOR_COMPONENT_KEYS, VECTOR_SWIZZLE_PATTERN};
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
 use ravel_core::graph::Node;
-use ravel_core::registry::builtin::{VECTOR_COMPONENT_KEYS, VECTOR_SWIZZLE_PATTERN};
 use ravel_core::types::{NodeData, PortRecord, Scalar, Vec2, Vec3, Vec4, magnitude};
 use std::sync::Arc;
 
@@ -380,17 +380,17 @@ impl NodeProcessor for VectorConstructProcessor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ravel_core::eval::Evaluator;
-    use ravel_core::graph::{Graph, ParameterValue};
-    use ravel_core::id::InputPortIndex;
-    use ravel_core::id::{DataTypeId, EdgeId, NodeId, OutputPortIndex};
-    use ravel_core::registry::NodeRegistry;
-    use ravel_core::registry::builtin::{
+    use crate::builtin::{
         VECTOR_CONSTRUCT_VEC2, VECTOR_CONSTRUCT_VEC3, VECTOR_CONSTRUCT_VEC4, VECTOR_CROSS_VEC2,
         VECTOR_CROSS_VEC3, VECTOR_DOT, VECTOR_LENGTH, VECTOR_NORMALIZE_VEC2, VECTOR_NORMALIZE_VEC3,
         VECTOR_NORMALIZE_VEC4, VECTOR_SPLIT_VEC2, VECTOR_SPLIT_VEC3, VECTOR_SWIZZLE_VEC2,
         VECTOR_SWIZZLE_VEC3, register_builtins,
     };
+    use ravel_core::eval::Evaluator;
+    use ravel_core::graph::{Graph, ParameterValue};
+    use ravel_core::id::InputPortIndex;
+    use ravel_core::id::{DataTypeId, EdgeId, NodeId, OutputPortIndex};
+    use ravel_core::registry::NodeRegistry;
     use ravel_core::types::FrameRate;
 
     fn ctx() -> EvalContext {

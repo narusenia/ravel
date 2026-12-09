@@ -34,7 +34,6 @@ use ravel_core::eval::{EvalContext, Quality};
 use ravel_core::graph::Graph;
 use ravel_core::id::{AssetId, CompId, LayerId, NodeId};
 use ravel_core::registry::NodeRegistry;
-use ravel_core::registry::builtin::register_builtins;
 use ravel_core::runtime::{
     EvalRequest, EvalService, EvalServiceConfig, EvalUpdate, EvalWorkerHooks, InvalidationHint,
     ReadAhead, ScopedTarget,
@@ -43,6 +42,7 @@ use ravel_core::types::{FrameBuffer, FrameRate};
 use ravel_gpu::{GpuContext, GpuFrameBuffer};
 use ravel_i18n::t;
 use ravel_nodes::DisplayFrame;
+use ravel_nodes::register_builtins;
 use ravel_project::settings::SettingsLayer;
 use ravel_project::ui_state::UiState;
 use ravel_ui::document::{
@@ -1646,7 +1646,10 @@ impl ProjectState {
         let revision = self.revision;
         let read = cx.background_executor().spawn({
             let path = path.clone();
-            async move { ravel_project::ProjectFile::load_with_backup(&path) }
+            async move {
+                let registry = ravel_nodes::builtin_registry();
+                ravel_project::ProjectFile::load_with_backup_and_registry(&path, &registry)
+            }
         });
         cx.spawn(async move |this, cx| match read.await {
             Ok(loaded) => {

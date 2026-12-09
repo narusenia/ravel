@@ -53,6 +53,8 @@ pub struct GpuEvalHooks {
     /// on first use and kept: it owns a compiled shader and a render pipeline,
     /// which is not work to redo per frame of a scrub.
     viewer_rasterize: Option<crate::rasterize::RasterizeProcessor>,
+    /// Processor factory registry (built-ins + any registered plugins, `PLUG-1`).
+    processors: Arc<crate::NodeProcessorRegistry>,
 }
 
 impl GpuEvalHooks {
@@ -74,6 +76,7 @@ impl GpuEvalHooks {
             display: None,
             media_frames: MediaFrameCache::standalone(),
             viewer_rasterize: None,
+            processors: Arc::new(crate::builtin_processor_registry()),
         }
     }
 
@@ -94,7 +97,17 @@ impl GpuEvalHooks {
             display: None,
             media_frames: MediaFrameCache::new(budget),
             viewer_rasterize: None,
+            processors: Arc::new(crate::builtin_processor_registry()),
         }
+    }
+
+    /// Install a custom processor registry (built-ins + plugins, `PLUG-1`).
+    pub fn with_processor_registry(
+        mut self,
+        processors: Arc<crate::NodeProcessorRegistry>,
+    ) -> Self {
+        self.processors = processors;
+        self
     }
 
     /// The shared device state observed by this worker's GPU resources.
@@ -266,17 +279,17 @@ impl EvalWorkerHooks for GpuEvalHooks {
                         evaluator.invalidate_node(*id);
                         continue;
                     }
-                    if let Some(node) = find_node(graph, document, *id)
-                        && let Some(proc) = crate::processor_for_node_with_fields(
-                            &node,
-                            &self.gpu,
-                            &mut self.shaders,
-                            &self.pool,
-                            Some(&self.fields),
-                            &self.media_frames,
-                        )
-                    {
-                        evaluator.register(*id, proc);
+                    if let Some(node) = find_node(graph, document, *id) {
+                        let mut services = crate::ProcessorServices {
+                            ctx: &self.gpu,
+                            shaders: &mut self.shaders,
+                            pool: &self.pool,
+                            fields: Some(&self.fields),
+                            media_frames: &self.media_frames,
+                        };
+                        if let Some(proc) = self.processors.try_build(&node, &mut services) {
+                            evaluator.register(*id, proc);
+                        }
                     }
                 }
             }
@@ -284,9 +297,10 @@ impl EvalWorkerHooks for GpuEvalHooks {
                 // The evaluator arrives already reset: `EvalService` clears
                 // it for a structural hint, which is what keeps the cache
                 // budget (state the service owns) across the resync.
-                crate::register_all_processors_with_fields(
+                crate::register_all_processors_with_registry(
                     evaluator,
                     graph,
+                    &self.processors,
                     &self.gpu,
                     &mut self.shaders,
                     &self.pool,
@@ -295,13 +309,14 @@ impl EvalWorkerHooks for GpuEvalHooks {
                 );
                 // Layer networks are evaluated through the document, not the
                 // requested graph — register their processors too
-                // (register_all_processors recurses into subnets).
+                // (register_all_processors_with_registry recurses into subnets).
                 if let Some(document) = document {
                     for comp in document.compositions.values() {
                         for layer in &comp.layers {
-                            crate::register_all_processors_with_fields(
+                            crate::register_all_processors_with_registry(
                                 evaluator,
                                 &layer.network,
+                                &self.processors,
                                 &self.gpu,
                                 &mut self.shaders,
                                 &self.pool,
@@ -359,6 +374,7 @@ impl EvalWorkerHooks for GpuEvalHooks {
                 display,
                 media_frames: _,
                 viewer_rasterize: _,
+                processors: _,
             } = self;
             let display = display.as_mut().expect("checked above");
             return match display.run(gpu, shaders, pool, value.as_ref()) {
@@ -423,6 +439,7 @@ impl GpuEvalHooks {
             display: _,
             media_frames: _,
             viewer_rasterize,
+            processors: _,
         } = self;
         let proc = viewer_rasterize.get_or_insert_with(|| {
             crate::rasterize::RasterizeProcessor::new(
@@ -453,9 +470,9 @@ impl GpuEvalHooks {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builtin::register_builtins;
     use ravel_core::eval::Evaluator;
     use ravel_core::registry::NodeRegistry;
-    use ravel_core::registry::builtin::register_builtins;
     use ravel_core::types::{FrameBuffer, FrameRate};
 
     fn ctx() -> EvalContext {

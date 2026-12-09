@@ -13,7 +13,7 @@
 use crate::TEST_LOCK;
 use ravel_app::node_editor::palette::search_candidates;
 use ravel_core::registry::NodeRegistry;
-use ravel_core::registry::builtin::register_builtins;
+use ravel_nodes::builtin::register_builtins;
 use ravel_ui::node_search::filter_candidates;
 
 fn init_i18n() {

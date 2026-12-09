@@ -48,7 +48,7 @@ Graph, evaluator, data model, runtimes. Depends on no other Ravel crate.
 | `geometry` | `Geometry` attribute container, fields | attributes, containers, field WGSL, triangulation, deform |
 | `scene` | cameras, lights, matrices | 3D scenes |
 | `text` | font resolution and layout | `REQ-MOGRAPH-004` |
-| `registry` | `NodeRegistry` `NodeTemplate` `register_builtins` | editor-facing node templates; `registry/builtin.rs` registers every built-in |
+| `registry` | `NodeRegistry` `NodeTemplate` | template model and minimal editing/migration contract (`registry/builtin.rs`) |
 | `undo` | `UndoStack` | undo/redo |
 | `media` | encode types | shared encode request types |
 | `runtime` | `EvalService` `FrameCache` render worker, playback clock | background evaluation, output-stage frame cache (`CACHE-5`), render queue, transport |
@@ -56,12 +56,13 @@ Graph, evaluator, data model, runtimes. Depends on no other Ravel crate.
 
 ## ravel-nodes
 
-Built-in node processors (CPU and GPU) and WGSL shaders. Adding one:
-`docs/dev/add-node.md`. The template side lives in
-`ravel-core/src/registry/builtin.rs`; `register_builtins` registers 142 types.
+Built-in node templates, CPU/GPU processors, and WGSL shaders. Adding one:
+`docs/dev/add-node.md`. `builtin` + `registry` register 142 types as paired
+`(NodeTemplate, ProcessorFactory)` entries alongside plugin-ready `ProcessorRegistry`.
 
 | Module | Family |
 |---|---|
+| `registry` `builtin` | `NodeCatalog`, `ProcessorRegistry`, `BuiltinNode`, `register_builtins` (142 types) |
 | `constant` `math` `vector` `color` `color_correct` `blur` `merge` `transform` `style` | scalar / vector / image basics |
 | `comp/` | layer-compositing effects (matte, key, grade, distort, stylize, tile, time, solid, ...) |
 | `shape/` `rasterize/` `scatter/` `field/` `attribute/` | procedural geometry |

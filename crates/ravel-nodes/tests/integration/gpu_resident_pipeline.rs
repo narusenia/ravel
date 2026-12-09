@@ -16,10 +16,10 @@ use ravel_core::id::{
 };
 use ravel_core::network as net;
 use ravel_core::registry::NodeRegistry;
-use ravel_core::registry::builtin::register_builtins;
 use ravel_core::types::{FrameBuffer, FrameRate, NodeData};
 use ravel_gpu::{GpuContext, GpuFrameBuffer, ShaderManager};
 use ravel_media::frame_cache::MediaFrameCache;
+use ravel_nodes::builtin::register_builtins;
 use ravel_nodes::{register_all_processors, shared_texture_pool};
 use std::sync::Arc;
 

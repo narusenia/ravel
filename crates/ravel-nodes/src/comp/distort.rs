@@ -69,7 +69,7 @@ const SHADER_SRC: &str = include_str!("../shaders/comp_distort.wgsl");
 /// pixels is undersampled (visible stepping); raise it or go separable then.
 const MAX_TAPS: u32 = 128;
 
-pub use ravel_core::registry::builtin::COMP_RADIAL_BLUR_MODES as RADIAL_BLUR_MODES;
+pub use crate::builtin::COMP_RADIAL_BLUR_MODES as RADIAL_BLUR_MODES;
 
 /// Whether `mode` is a `comp.radial_blur` mode the processor understands.
 pub fn radial_blur_mode_is_known(mode: &str) -> bool {

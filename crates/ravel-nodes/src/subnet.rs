@@ -413,7 +413,7 @@ mod tests {
     #[test]
     fn a_subnet_created_from_the_registry_evaluates_empty() {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         let node = registry
             .create_node(net::SUBNET_TYPE_KEY, NodeId::new(5))
             .expect("the subnet template is registered");

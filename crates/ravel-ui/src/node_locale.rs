@@ -70,7 +70,7 @@ pub fn label_or_key(node: &Node, registry: &NodeRegistry) -> String {
 mod tests {
     use super::*;
     use ravel_core::id::NodeId;
-    use ravel_core::registry::builtin::register_builtins;
+    use ravel_nodes::builtin::register_builtins;
 
     fn registry() -> NodeRegistry {
         let mut reg = NodeRegistry::new();

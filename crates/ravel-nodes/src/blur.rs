@@ -17,7 +17,7 @@ const SHADER_SRC: &str = include_str!("shaders/blur.wgsl");
 
 fn sanitized_radius(radius: f32) -> f32 {
     if radius.is_finite() {
-        radius.clamp(0.0, ravel_core::registry::builtin::MAX_BLUR_RADIUS)
+        radius.clamp(0.0, crate::builtin::MAX_BLUR_RADIUS)
     } else {
         0.0
     }
@@ -188,10 +188,7 @@ mod tests {
         assert_eq!(sanitized_radius(-1.0), 0.0);
         assert_eq!(sanitized_radius(f32::NAN), 0.0);
         assert_eq!(sanitized_radius(f32::INFINITY), 0.0);
-        assert_eq!(
-            sanitized_radius(50_000.0),
-            ravel_core::registry::builtin::MAX_BLUR_RADIUS
-        );
+        assert_eq!(sanitized_radius(50_000.0), crate::builtin::MAX_BLUR_RADIUS);
     }
 
     fn ctx() -> EvalContext {

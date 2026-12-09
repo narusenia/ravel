@@ -3,6 +3,7 @@
 
 //! Node-graph adapters for pure geometry attribute operations.
 
+use crate::builtin::{ATTRIBUTE_SET_DEFAULT_TYPE, attribute_set_value_defaults};
 use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams, ResolvedValue};
 use ravel_core::geometry::{
@@ -11,7 +12,6 @@ use ravel_core::geometry::{
     promote_attribute_in_group,
 };
 use ravel_core::graph::Node;
-use ravel_core::registry::builtin::{ATTRIBUTE_SET_DEFAULT_TYPE, attribute_set_value_defaults};
 use ravel_core::types::{Color, NodeData, Vec2, Vec3, Vec4};
 use std::sync::Arc;
 
@@ -35,7 +35,7 @@ impl NodeProcessor for AttributeSetProcessor {
         let geometry = geometry_input(inputs, 0, "attribute.set")?;
         // `value` is one parameter whose arity follows `type`: a Channel for
         // `f32`, a Channel2 for `vec2`, and so on (the arity is kept in step
-        // by `ravel_core::registry::builtin::dependent_param_updates`).
+        // by `crate::builtin::dependent_param_updates`).
         let type_name = params.str_or("type", ATTRIBUTE_SET_DEFAULT_TYPE);
         let default = |name: &str, index: usize| {
             attribute_set_value_defaults(name)
@@ -356,7 +356,7 @@ mod tests {
 
     fn registered_node(type_key: &str, id: u64) -> Node {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         registry
             .create_node(type_key, NodeId::new(id))
             .unwrap_or_else(|| panic!("{type_key} is not registered"))
@@ -597,12 +597,12 @@ mod tests {
     #[test]
     fn declared_domain_options_reach_their_attribute_set_domains() {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         let options = registry
             .param_options("attribute.set", "domain")
             .unwrap()
             .to_vec();
-        assert_eq!(options, ravel_core::registry::builtin::ATTRIBUTE_DOMAINS);
+        assert_eq!(options, crate::builtin::ATTRIBUTE_DOMAINS);
 
         for domain in options {
             let mut node = registered_node("attribute.set", 1);
@@ -628,12 +628,12 @@ mod tests {
     #[test]
     fn declared_domain_options_reach_their_attribute_delete_domains() {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         let options = registry
             .param_options("attribute.delete", "domain")
             .unwrap()
             .to_vec();
-        assert_eq!(options, ravel_core::registry::builtin::ATTRIBUTE_DOMAINS);
+        assert_eq!(options, crate::builtin::ATTRIBUTE_DOMAINS);
 
         let mut geometry = geometry_with_domains();
         geometry
@@ -712,12 +712,12 @@ mod tests {
     #[test]
     fn declared_aggregate_options_reach_their_promotion_modes() {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         let options = registry
             .param_options("attribute.promote", "aggregate")
             .unwrap()
             .to_vec();
-        assert_eq!(options, ravel_core::registry::builtin::ATTRIBUTE_AGGREGATES);
+        assert_eq!(options, crate::builtin::ATTRIBUTE_AGGREGATES);
 
         let mut geometry = geometry_with_domains();
         geometry
@@ -754,12 +754,12 @@ mod tests {
     #[test]
     fn declared_transfer_domain_options_reach_their_string_parameter_branches() {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         let options = registry
             .param_options("attribute.transfer", "source_domain")
             .unwrap()
             .to_vec();
-        assert_eq!(options, ravel_core::registry::builtin::ATTRIBUTE_DOMAINS);
+        assert_eq!(options, crate::builtin::ATTRIBUTE_DOMAINS);
         assert_eq!(
             registry.param_options("attribute.transfer", "target_domain"),
             Some(options.as_slice())

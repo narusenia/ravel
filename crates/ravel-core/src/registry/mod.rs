@@ -4,6 +4,8 @@
 //! Node template registry for built-in and user-defined node types.
 
 pub mod builtin;
+#[cfg(test)]
+pub(crate) mod test_fixtures;
 
 use crate::composition::{Composition, Layer};
 use crate::graph::{InputPort, Node, OutputPort, Parameter, ParameterValue};
@@ -1197,7 +1199,7 @@ mod tests {
     /// A `layer.ref` node pointing at `target`.
     fn layer_ref(target: &str) -> Node {
         let mut reg = NodeRegistry::new();
-        builtin::register_builtins(&mut reg);
+        test_fixtures::register_test_builtins(&mut reg);
         let mut node = reg
             .create_node("layer.ref", NodeId::new(1))
             .expect("layer.ref is registered");
@@ -1368,7 +1370,7 @@ mod tests {
     #[test]
     fn create_node_seeds_a_subnet_with_its_inner_network() {
         let mut reg = NodeRegistry::new();
-        crate::registry::builtin::register_builtins(&mut reg);
+        test_fixtures::register_test_builtins(&mut reg);
 
         let node = reg
             .create_node(crate::network::SUBNET_TYPE_KEY, NodeId::new(1))
@@ -1417,7 +1419,7 @@ mod tests {
 
     fn builtin_registry() -> NodeRegistry {
         let mut reg = NodeRegistry::new();
-        crate::registry::builtin::register_builtins(&mut reg);
+        test_fixtures::register_test_builtins(&mut reg);
         reg
     }
 

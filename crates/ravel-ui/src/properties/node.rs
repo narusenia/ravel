@@ -729,7 +729,7 @@ pub fn sections_for_node(
 mod tests {
     use super::*;
     use ravel_core::id::{DataTypeId, NodeId};
-    use ravel_core::registry::builtin::register_builtins;
+    use ravel_nodes::builtin::register_builtins;
 
     /// The single parameters section of a node whose type declares no groups
     /// — the shape every test below this line was written against (an empty

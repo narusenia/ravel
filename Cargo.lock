@@ -6163,6 +6163,7 @@ version = "0.1.0"
 dependencies = [
  "dirs 6.0.0",
  "ravel-core",
+ "ravel-nodes",
  "ravel-ui",
  "ron",
  "serde",
@@ -6182,6 +6183,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ravel-core",
+ "ravel-nodes",
  "serde",
  "serde_json",
  "thiserror 2.0.19",

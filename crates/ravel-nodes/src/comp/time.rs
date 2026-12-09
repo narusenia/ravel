@@ -52,7 +52,7 @@ use crate::gpu_util;
 
 const SHADER_SRC: &str = include_str!("../shaders/comp_time_mix.wgsl");
 
-pub use ravel_core::registry::builtin::COMP_TIME_REMAP_INTERPOLATIONS as INTERPOLATIONS;
+pub use crate::builtin::COMP_TIME_REMAP_INTERPOLATIONS as INTERPOLATIONS;
 
 /// Whether `interpolation` is a `comp.time_remap` value the processor knows.
 pub fn comp_time_remap_interpolation_is_known(interpolation: &str) -> bool {

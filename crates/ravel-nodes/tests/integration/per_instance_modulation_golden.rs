@@ -30,8 +30,8 @@ use ravel_core::geometry::{Geometry, names};
 use ravel_core::graph::{Graph, Node, ParameterValue};
 use ravel_core::id::{EdgeId, InputPortIndex, NodeId, OutputPortIndex};
 use ravel_core::registry::NodeRegistry;
-use ravel_core::registry::builtin::register_builtins;
 use ravel_core::types::{FrameBuffer, FrameRate};
+use ravel_nodes::builtin::register_builtins;
 use ravel_nodes::field::{
     AddFieldProcessor, ApplyFieldProcessor, AttributeFieldProcessor, ConstantFieldProcessor,
     FalloffFieldProcessor, MultiplyFieldProcessor, TimeFieldProcessor,

@@ -388,7 +388,7 @@ mod tests {
     // `#[test]` keeps its meaning (same trick as the node editor tests).
     use core::prelude::v1::test;
     use ravel_core::registry::NodeTemplate;
-    use ravel_core::registry::builtin::register_builtins;
+    use ravel_nodes::builtin::register_builtins;
 
     fn registry() -> NodeRegistry {
         let mut registry = NodeRegistry::new();

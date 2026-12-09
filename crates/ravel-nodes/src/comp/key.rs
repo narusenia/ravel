@@ -32,7 +32,7 @@ use crate::gpu_util;
 
 const SHADER_SRC: &str = include_str!("../shaders/comp_key.wgsl");
 
-pub use ravel_core::registry::builtin::COMP_KEY_MODES as KEY_MODES;
+pub use crate::builtin::COMP_KEY_MODES as KEY_MODES;
 
 /// Whether `mode` is a `comp.key` mode the processor understands.
 pub fn comp_key_mode_is_known(mode: &str) -> bool {

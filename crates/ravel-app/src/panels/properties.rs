@@ -56,11 +56,11 @@ use ravel_core::expression::Span;
 use ravel_core::graph::{Node, ParameterValue};
 use ravel_core::id::{CompId, NodeId};
 use ravel_core::network::{CustomPortType, NetworkError};
-use ravel_core::registry::builtin::register_builtins;
 use ravel_core::registry::{NodeRegistry, ParamOption};
 use ravel_core::runtime::InvalidationHint;
 use ravel_core::types::FrameRate;
 use ravel_i18n::t;
+use ravel_nodes::builtin::register_builtins;
 use ravel_ui::document::{CompositionSettings, resolve_network, update_composition, update_layer};
 use ravel_ui::invalidation::layer_field_hint;
 use ravel_ui::keyframes::{PropertyRowId, layer_local_frame};
@@ -8250,7 +8250,7 @@ mod tests {
     #[gpui::test]
     fn folding_a_parameter_group_records_it_by_node_type(cx: &mut TestAppContext) {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        ravel_nodes::builtin::register_builtins(&mut registry);
         let node = registry
             .create_node("scatter.grid", NodeId::next())
             .expect("scatter.grid is registered");
@@ -9304,7 +9304,7 @@ mod tests {
         NodeId,
     ) {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        ravel_nodes::builtin::register_builtins(&mut registry);
         let info_id = NodeId::next();
         let info = registry
             .create_node("layer.info", info_id)

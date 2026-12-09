@@ -26,8 +26,8 @@ use ravel_core::eval::{EvalContext, Evaluator, NodeProcessor, stateful_processor
 use ravel_core::graph::{Graph, Node, ParameterValue};
 use ravel_core::id::{EdgeId, InputPortIndex, NodeId, OutputPortIndex};
 use ravel_core::registry::NodeRegistry;
-use ravel_core::registry::builtin::register_builtins;
 use ravel_core::types::{FrameBuffer, FrameRate};
+use ravel_nodes::builtin::register_builtins;
 use ravel_nodes::geometry::GeometryTransformProcessor;
 use ravel_nodes::particle::ParticleSimulate;
 use ravel_nodes::rasterize::RasterizeProcessor;

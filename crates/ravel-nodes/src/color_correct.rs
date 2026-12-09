@@ -516,7 +516,7 @@ mod tests {
     #[test]
     fn the_original_parameters_keep_their_template() {
         let mut reg = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut reg);
+        crate::builtin::register_builtins(&mut reg);
         let t = reg.get("color_correct").unwrap();
         let keys: Vec<_> = t.default_params.iter().map(|p| p.key.as_str()).collect();
         assert_eq!(keys[..3], ["brightness", "contrast", "saturation"]);

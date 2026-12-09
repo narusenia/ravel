@@ -792,7 +792,7 @@ mod tests {
 
     fn registered_node(type_key: &str, id: u64) -> Node {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         registry
             .create_node(type_key, NodeId::new(id))
             .unwrap_or_else(|| panic!("{type_key} is not registered"))
@@ -856,12 +856,12 @@ mod tests {
     #[test]
     fn declared_falloff_shapes_reach_their_string_parameter_branches() {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         let options = registry
             .param_options("field.falloff", "shape")
             .unwrap()
             .to_vec();
-        assert_eq!(options, ravel_core::registry::builtin::FALLOFF_SHAPES);
+        assert_eq!(options, crate::builtin::FALLOFF_SHAPES);
 
         let mut values = Vec::new();
         for shape in options {
@@ -1107,7 +1107,7 @@ mod tests {
     /// under test are the ones the application would place.
     fn path_gradient_geometry(target: &str) -> Geometry {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         let node = |type_key: &str, id: u64, params: &[(&str, ParameterValue)]| {
             let mut node = registry
                 .create_node(type_key, NodeId::new(id))
@@ -1916,12 +1916,12 @@ mod tests {
 
     // ---- field transforms: length / component / compose / angle -----------
 
-    use ravel_core::geometry::Field;
-    use ravel_core::registry::builtin::{
+    use crate::builtin::{
         FIELD_COMPONENTS, FIELD_COMPOSE_VEC2, FIELD_COMPOSE_VEC3, FIELD_COMPOSE_VEC4,
         VECTOR_CONSTRUCT_VEC3, VECTOR_LENGTH, VECTOR_SPLIT_VEC2, VECTOR_SPLIT_VEC3,
         VECTOR_SPLIT_VEC4,
     };
+    use ravel_core::geometry::Field;
     use ravel_core::types::{PortRecord, Scalar, Vec3, Vec4};
 
     /// A field answering a fixed column, so a test can hand a transform a
@@ -2377,7 +2377,7 @@ mod tests {
     fn field_component_answers_what_vector_split_answers() {
         use crate::vector::{VectorArity, VectorSplitProcessor};
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
 
         // Every arity, because `vector.split` is three separate `type_key`s
         // on the value side and three separate column types on the field

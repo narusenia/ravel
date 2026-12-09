@@ -23,9 +23,10 @@ use ravel_core::{
     composition::Layer,
     graph::Graph,
     id::{LayerId, NodeId},
-    registry::{NodeRegistry, builtin::register_builtins},
+    registry::NodeRegistry,
     runtime::InvalidationHint,
 };
+use ravel_nodes::builtin::register_builtins;
 use ravel_ui::document::NetworkPath;
 use std::time::Duration;
 

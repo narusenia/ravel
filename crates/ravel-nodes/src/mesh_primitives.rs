@@ -457,10 +457,11 @@ impl NodeProcessor for CylinderProcessor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builtin::register_builtins;
     use ravel_core::eval::{Evaluator, ResolvedValue};
     use ravel_core::graph::ParameterValue;
     use ravel_core::id::{EdgeId, InputPortIndex, NodeId, OutputPortIndex};
-    use ravel_core::registry::{NodeRegistry, builtin::register_builtins};
+    use ravel_core::registry::NodeRegistry;
     use ravel_core::types::FrameRate;
 
     fn run(

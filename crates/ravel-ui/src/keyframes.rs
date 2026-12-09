@@ -1203,7 +1203,7 @@ mod tests {
     /// it is a colour.
     fn registry() -> NodeRegistry {
         let mut reg = NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut reg);
+        ravel_nodes::builtin::register_builtins(&mut reg);
         reg
     }
 

@@ -619,8 +619,8 @@ mod tests {
     use ravel_core::graph::Node;
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::network as net;
-    use ravel_core::registry::builtin::register_builtins;
     use ravel_core::types::Color;
+    use ravel_nodes::builtin::register_builtins;
 
     fn registry() -> NodeRegistry {
         let mut reg = NodeRegistry::new();

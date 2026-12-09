@@ -32,11 +32,11 @@ use ravel_core::network::{
     CustomPortType, NetworkContext, NetworkError, PinRename, PortEdit, is_fixed_port, is_in_node,
     is_out_node,
 };
-use ravel_core::registry::builtin::register_builtins;
 use ravel_core::registry::{NodeCategory, NodeRegistry};
 use ravel_core::runtime::InvalidationHint;
 use ravel_core::types::FrameRate;
 use ravel_i18n::t;
+use ravel_nodes::builtin::register_builtins;
 use ravel_ui::document::{NetworkPath, replace_network_renaming_pin, resolve_network};
 use ravel_ui::node_editor::FlowDirection;
 use ravel_ui::properties::expression;
@@ -4907,7 +4907,7 @@ mod tests {
             .unwrap();
 
         let mut registry = NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        ravel_nodes::builtin::register_builtins(&mut registry);
         let driven = driven_params(&graph, graph.node(NodeId::new(2)).unwrap(), &registry);
         assert_eq!(driven.len(), 2, "unconnected exposed port not reported");
         assert_eq!(driven[0].key, "radius");
@@ -6539,9 +6539,7 @@ mod tests {
             })
             .unwrap();
         assert!(
-            (blur_radius(&project, &path, blur, cx)
-                - ravel_core::registry::builtin::MAX_BLUR_RADIUS)
-                .abs()
+            (blur_radius(&project, &path, blur, cx) - ravel_nodes::builtin::MAX_BLUR_RADIUS).abs()
                 < f32::EPSILON
         );
     }

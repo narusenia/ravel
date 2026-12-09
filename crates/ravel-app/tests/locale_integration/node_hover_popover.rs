@@ -17,7 +17,7 @@ use ravel_app::panels::node_editor::node_category_label;
 use ravel_app::panels::properties::append_node_description;
 use ravel_core::id::{DataTypeId, NodeId};
 use ravel_core::registry::NodeRegistry;
-use ravel_core::registry::builtin::register_builtins;
+use ravel_nodes::builtin::register_builtins;
 use ravel_ui::properties::PropertyField;
 use ravel_ui::properties::node::sections_for_node;
 

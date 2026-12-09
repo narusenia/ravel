@@ -1039,7 +1039,7 @@ fn adjustment_opacity_mixes_effect_strength() {
 
 fn builtin_registry() -> ravel_core::registry::NodeRegistry {
     let mut reg = ravel_core::registry::NodeRegistry::new();
-    ravel_core::registry::builtin::register_builtins(&mut reg);
+    ravel_nodes::builtin::register_builtins(&mut reg);
     reg
 }
 

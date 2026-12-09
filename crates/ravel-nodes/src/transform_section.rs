@@ -12,11 +12,11 @@
 //! [`crate::geometry::apply_transform`], `geometry.transform`'s own body, so a
 //! declared section and an explicitly wired `geometry.transform` cannot drift.
 
+use crate::builtin::has_transform_section;
 use crate::geometry::apply_transform;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
 use ravel_core::geometry::Geometry;
 use ravel_core::graph::Node;
-use ravel_core::registry::builtin::has_transform_section;
 use ravel_core::types::NodeData;
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -369,6 +369,7 @@ mod tests {
 #[cfg(test)]
 mod declared_nodes {
     use super::*;
+    use crate::builtin::{TRANSFORM_SECTION_NODES, register_builtins};
     use crate::geometry::{GeometryFromImageProcessor, GeometryTransformProcessor};
     use crate::shape::RectProcessor;
     use crate::text::{LayoutProcessor, ToPathProcessor};
@@ -377,7 +378,6 @@ mod declared_nodes {
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::registry::NodeRegistry;
-    use ravel_core::registry::builtin::{TRANSFORM_SECTION_NODES, register_builtins};
     use ravel_core::types::{FrameBuffer, FrameRate, Rect, Vec2};
 
     fn ctx() -> EvalContext {

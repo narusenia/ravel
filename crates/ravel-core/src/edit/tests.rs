@@ -5,12 +5,12 @@ use super::*;
 use crate::composition::{Composition, Layer};
 use crate::graph::Graph;
 use crate::id::{EdgeId, NodeId};
-use crate::registry::builtin::register_builtins;
+use crate::registry::test_fixtures::register_test_builtins;
 use crate::types::FrameRate;
 
 fn registry() -> NodeRegistry {
     let mut reg = NodeRegistry::new();
-    register_builtins(&mut reg);
+    register_test_builtins(&mut reg);
     reg
 }
 

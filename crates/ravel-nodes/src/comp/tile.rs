@@ -38,7 +38,7 @@ const SHADER_SRC: &str = include_str!("../shaders/comp_tile.wgsl");
 /// Upper bound of `columns` and `rows`.
 pub const MAX_TILES: u32 = 256;
 
-pub use ravel_core::registry::builtin::COMP_MIRROR_MODES as MIRROR_MODES;
+pub use crate::builtin::COMP_MIRROR_MODES as MIRROR_MODES;
 
 /// Whether `mode` is a `comp.mirror` mode the processor understands.
 pub fn comp_mirror_mode_is_known(mode: &str) -> bool {

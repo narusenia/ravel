@@ -28,12 +28,12 @@ use ravel_core::id::{
 };
 use ravel_core::network as net;
 use ravel_core::registry::NodeRegistry;
-use ravel_core::registry::builtin::register_builtins;
 use ravel_core::runtime::{
     EvalRequest, EvalService, EvalWorkerHooks, InvalidationHint, ProcessorSync,
 };
 use ravel_core::types::{FrameBuffer, FrameRate, NodeData, Scalar, Vec2};
 use ravel_gpu::{GpuContext, ShaderManager, TexturePool};
+use ravel_nodes::builtin::register_builtins;
 use ravel_nodes::rasterize::RasterizeProcessor;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

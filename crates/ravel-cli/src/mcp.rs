@@ -34,9 +34,9 @@ use ravel_core::composition::Document;
 use ravel_core::edit::{Applied, Created, EditContext, EditError, EditOp, apply_batch};
 use ravel_core::graph::ParameterValue;
 use ravel_core::id::DataTypeId;
-use ravel_core::registry::builtin::register_builtins;
 use ravel_core::registry::{NodeRegistry, NodeTemplate};
 use ravel_media::encode::available_encoders;
+use ravel_nodes::builtin::register_builtins;
 use ravel_project::ProjectFile;
 use serde_json::{Map, Value, json};
 

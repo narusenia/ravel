@@ -258,7 +258,7 @@ fn an_enum_row_names_a_value_its_options_do_not_carry() {
 
 fn registry() -> ravel_core::registry::NodeRegistry {
     let mut reg = ravel_core::registry::NodeRegistry::new();
-    ravel_core::registry::builtin::register_builtins(&mut reg);
+    ravel_nodes::builtin::register_builtins(&mut reg);
     reg
 }
 

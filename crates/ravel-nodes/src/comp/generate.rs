@@ -61,7 +61,7 @@ const SHADER_SRC: &str = include_str!("../shaders/comp_generate.wgsl");
 /// Entries in the baked ramp table (the array length in the shader too).
 const TABLE_LEN: usize = 256;
 
-pub use ravel_core::registry::builtin::{
+pub use crate::builtin::{
     COMP_FRACTAL_TYPES as FRACTAL_TYPES, COMP_GRADIENT_TYPES as GRADIENT_TYPES,
 };
 

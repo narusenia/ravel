@@ -11,7 +11,7 @@ use ravel_core::edit::{
     ParamInput, PortRef, apply_batch,
 };
 use ravel_core::registry::NodeRegistry;
-use ravel_core::registry::builtin::register_builtins;
+use ravel_nodes::builtin::register_builtins;
 use ravel_project::ProjectFile;
 use std::collections::BTreeMap;
 

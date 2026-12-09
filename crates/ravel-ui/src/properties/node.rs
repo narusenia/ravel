@@ -563,11 +563,9 @@ fn param_field(
         // keeps the channel (a keyed channel gains a key at the frame,
         // a constant one has its constant replaced). Anything else
         // would make the row a display that discards its own edits.
-        ParameterValue::IntChannel(ch) => int_field(
-            p.key.clone(),
-            channel_display_value(ch, frame, eval).round() as i32,
-            ranges,
-        ),
+        ParameterValue::IntChannel(ch) => {
+            int_field(p.key.clone(), ch.evaluate(frame as f64, eval), ranges)
+        }
         // Likewise for an animatable string: the same text box or
         // dropdown as the constant spelling, showing the string this
         // frame holds.

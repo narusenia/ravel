@@ -1574,13 +1574,13 @@ mod animation {
         let (doc, path, node) = doc_with_node("shape.polygon");
         let op = set_keys(param_target(&path, node, "sides"), 0, vec![linear(0, 7.4)]);
         let applied = apply(&doc, &op, &cx(&reg)).unwrap();
-        let ParameterValue::IntChannel(AnimationChannel {
-            source: ChannelSource::Keyframes(curve),
+        let ParameterValue::IntChannel(crate::animation::IntChannel {
+            source: crate::animation::IntChannelSource::Keyframes(curve),
         }) = param_of(&applied.document, &path, node, "sides")
         else {
             panic!("a keyed Int becomes an int channel");
         };
-        assert_eq!(curve.keyframes()[0].value, 7.0);
+        assert_eq!(curve.keyframes()[0].value, 7);
     }
 
     #[test]

@@ -187,7 +187,8 @@ In ノードのセクション並びが変わるだけなので画面に出な�
 **全部黙って解決しなくなる**。版印があれば `MigrationError::TooNew` で
 開くのを拒否する。
 
-後者は v10 の `IntChannel`（アニメーション可能な整数）と v11 の
+後者は v10 の `IntChannel`（アニメーション可能な整数、v14 で専用の exact `i32`
+表現 `IntChannel` / `IntKeyframeCurve` へ更新）と v11 の
 `StringSteps`（アニメーション可能な文字列）が実例。判断基準は上の
 表と同じ「黙って消えたときに気づけるか」で、答えは**気づけない**:
 旧ビルドは `document/main.ron` の新しい variant をパースできず

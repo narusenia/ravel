@@ -801,7 +801,7 @@ fn custom_parameters_section(layer: &Layer, ctx: &EvalContext) -> Option<Propert
             // local frame instead of being flattened.
             ParameterValue::IntChannel(ch) => PropertyField::Int {
                 key,
-                value: ch.evaluate(frame as f64, ctx).round() as i32,
+                value: ch.evaluate(frame as f64, ctx),
                 range: None,
                 ui_range: None,
                 step: None,
@@ -1110,7 +1110,7 @@ fn ensure_channel_parameter(layer: &mut Layer, node: NodeId, key: &str) {
     let retyped = match param.value {
         ParameterValue::Float(value) => ParameterValue::Channel(AnimationChannel::constant(value)),
         ParameterValue::Int(value) => {
-            ParameterValue::IntChannel(AnimationChannel::constant(value as f32))
+            ParameterValue::IntChannel(ravel_core::animation::IntChannel::constant(value))
         }
         _ => return,
     };
@@ -1157,11 +1157,8 @@ fn apply_custom_parameter(
         (Some(ParameterValue::Channel(_)), PropertyValue::Float(v)) => {
             return set_channel_value(layer, &row, 0, local_frame, *v);
         }
-        // An animatable int stores an f32 channel, so the write is the float
-        // write with the int widened into it — the rounding back to `i32`
-        // happens where the value is read (`ParameterValue::IntChannel`).
         (Some(ParameterValue::IntChannel(_)), PropertyValue::Int(v)) => {
-            return set_channel_value(layer, &row, 0, local_frame, *v as f32);
+            return crate::keyframes::set_int_channel_value(layer, &row, local_frame, *v);
         }
         (Some(ParameterValue::Channel2(_)), PropertyValue::Vector(components))
             if components.len() == 2 =>
@@ -1984,12 +1981,13 @@ mod tests {
         let ParameterValue::IntChannel(channel) = custom_param_value(&layer, "count") else {
             panic!("re-typed to an int channel, not a float channel");
         };
-        let ravel_core::animation::channel::ChannelSource::Keyframes(curve) = &channel.source
+        let ravel_core::animation::int_channel::IntChannelSource::Keyframes(curve) =
+            &channel.source
         else {
             panic!("keyed at frame 0: {:?}", channel.source);
         };
         assert_eq!(curve.len(), 1);
-        assert_eq!(curve.sample(0.0), 4.0);
+        assert_eq!(curve.sample(0.0), 4);
 
         // The row is still an editable spinner showing the number.
         let sections = solo_sections(&layer, &ctx(), None);
@@ -2013,7 +2011,7 @@ mod tests {
         let ParameterValue::IntChannel(channel) = custom_param_value(&layer, "count") else {
             panic!("the edit keeps the int channel");
         };
-        assert_eq!(channel.evaluate(0.0, &ctx()), 9.0);
+        assert_eq!(channel.evaluate(0.0, &ctx()), 9);
 
         // Toggling off removes the last key and holds the value as a constant.
         assert_eq!(
@@ -2025,7 +2023,7 @@ mod tests {
         };
         assert!(matches!(
             channel.source,
-            ravel_core::animation::channel::ChannelSource::Constant(v) if v == 9.0
+            ravel_core::animation::int_channel::IntChannelSource::Constant(9)
         ));
     }
 

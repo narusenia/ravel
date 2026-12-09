@@ -961,7 +961,11 @@ fn default_json(value: &ParameterValue) -> Value {
         ParameterValue::Int(v) => json!(v),
         ParameterValue::Bool(v) => json!(v),
         ParameterValue::String(v) => json!(v),
-        ParameterValue::Channel(c) | ParameterValue::IntChannel(c) => constant_of(c),
+        ParameterValue::Channel(c) => constant_of(c),
+        ParameterValue::IntChannel(c) => match &c.source {
+            ravel_core::animation::int_channel::IntChannelSource::Constant(v) => json!(v),
+            _ => Value::Null,
+        },
         ParameterValue::Channel2(cs) => cs.iter().map(constant_of).collect(),
         ParameterValue::Channel3(cs) => cs.iter().map(constant_of).collect(),
         ParameterValue::Channel4(cs) => cs.iter().map(constant_of).collect(),

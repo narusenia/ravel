@@ -43,6 +43,22 @@ impl BlendMode {
         };
         a + (full - a) * factor
     }
+
+    /// Blend `a` and `b` in `f64` precision (used by [`super::IntChannel`] so
+    /// 32-bit integers past `2^24` never truncate through `f32`).
+    pub fn blend_f64(self, a: f64, b: f64, factor: f32) -> f64 {
+        let factor = f64::from(factor.clamp(0.0, 1.0));
+        let full = match self {
+            BlendMode::Mix => b,
+            BlendMode::Add => a + b,
+            BlendMode::Subtract => a - b,
+            BlendMode::Multiply => a * b,
+            BlendMode::Max => a.max(b),
+            BlendMode::Min => a.min(b),
+            BlendMode::Average => 0.5 * (a + b),
+        };
+        a + (full - a) * factor
+    }
 }
 
 #[cfg(test)]

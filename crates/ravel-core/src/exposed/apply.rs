@@ -449,9 +449,7 @@ pub fn seed_value(
         ParameterValue::Bool(v) => ExposedValue::Bool(*v),
         ParameterValue::String(v) => ExposedValue::String(v.clone()),
         ParameterValue::Channel(c) => ExposedValue::Float(at(c)),
-        // An animatable int seeds the int it reads as at this frame, the same
-        // rounding the evaluator applies.
-        ParameterValue::IntChannel(c) => ExposedValue::Int(at(c).round() as i32),
+        ParameterValue::IntChannel(c) => ExposedValue::Int(c.evaluate(frame as f64, &ctx)),
         // Likewise for an animatable string: the seed is the string this frame
         // reads, which is the one the render would use.
         ParameterValue::StringSteps(steps) => {
@@ -916,16 +914,17 @@ fn assign(value: &ExposedValue, current: &ParameterValue) -> Option<Assignment> 
                 ParameterValue::Channel(written[0].clone())
             }))
         }
-        // Same widening as `Float` → `Channel`, for the same reason: a
-        // constant `Int` and an `IntChannel` are one quantity stored two ways,
-        // so a declaration that reaches the constant must reach the animated
-        // spelling too (a keyframe on the target would otherwise make the
-        // declaration silently stop resolving).
-        (ExposedValue::Int(v), ParameterValue::IntChannel(channel)) => Some(channels(
-            &[*v as f32],
-            std::slice::from_ref(channel),
-            |written| ParameterValue::IntChannel(written[0].clone()),
-        )),
+        (ExposedValue::Int(v), ParameterValue::IntChannel(channel)) => {
+            use crate::animation::int_channel::{IntChannel, IntChannelSource};
+            Some(if matches!(channel.source, IntChannelSource::Constant(_)) {
+                Assignment::Written(
+                    ParameterValue::IntChannel(IntChannel::constant(*v)),
+                    Vec::new(),
+                )
+            } else {
+                Assignment::Blocked(vec![0])
+            })
+        }
         // An animatable string is reachable by a declaration bound to it — the
         // keyframe toggle re-types the parameter under a declaration that
         // already exists, and the binding must not stop resolving — but the
@@ -2543,7 +2542,7 @@ mod tests {
             Graph::new()
                 .add_node(title_node().with_param(
                     "count",
-                    ParameterValue::IntChannel(AnimationChannel::constant(7.0)),
+                    ParameterValue::IntChannel(crate::animation::IntChannel::constant(7)),
                 ))
                 .unwrap(),
         );

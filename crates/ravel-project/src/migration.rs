@@ -148,6 +148,14 @@ fn apply_step(manifest: &mut Value, from: u32) -> Result<u32, MigrationError> {
             })?;
             Ok(13)
         }
+        13 => {
+            migrate_v13_to_v14(manifest).map_err(|reason| MigrationError::StepFailed {
+                from: 13,
+                to: 14,
+                reason,
+            })?;
+            Ok(14)
+        }
         other => Err(MigrationError::NoStep(other)),
     }
 }
@@ -437,6 +445,22 @@ fn migrate_v11_to_v12(_manifest: &mut Value) -> Result<(), String> {
 /// producing a picture. [`MigrationError::TooNew`] turns that into a refusal
 /// to open.
 fn migrate_v12_to_v13(_manifest: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// `v13 → v14`: `ParameterValue::IntChannel` switched from the `f32`-backed
+/// [`AnimationChannel`](ravel_core::animation::AnimationChannel) to the exact
+/// `i32`-backed [`IntChannel`](ravel_core::animation::IntChannel) so keyframes
+/// and constants past `2^24` never lose precision (`OVERHAUL-1-02` /
+/// `SWEEP-3-05`).
+///
+/// Legacy v10–v13 RON files wrote float values (`Constant(3.0)`, `value: 3.0`)
+/// which `IntChannel`'s custom deserializer accepts transparently, so no
+/// post-load typed pass is needed. The stamp still advances because a pre-v14
+/// build reading a v14 integer `IntChannel` would silently round values past
+/// `2^24` through `f32` (or reject the struct name / integer literal and roll
+/// back to `.bak`); [`MigrationError::TooNew`] stops it cleanly at the manifest.
+fn migrate_v13_to_v14(_manifest: &mut Value) -> Result<(), String> {
     Ok(())
 }
 

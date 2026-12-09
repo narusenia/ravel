@@ -37,7 +37,7 @@ Graph, evaluator, data model, runtimes. Depends on no other Ravel crate.
 | `cache_budget` | the memory budget authority | `CACHE-3` |
 | `graph` | `Graph` `Node` `Edge` `NodeMetadata` | immutable DAG, `imbl` structural sharing |
 | `eval` | `Evaluator` `EvalContext` | pull evaluation with dirty notification; `eval/sim.rs` is stateful simulation |
-| `animation` | `AnimationChannel` `KeyframeCurve` | channels, interpolation, blending |
+| `animation` | `AnimationChannel` `IntChannel` `KeyframeCurve` `IntKeyframeCurve` `StepCurve` | channels, exact integer channels, interpolation, blending |
 | `expression` | `Scope` `Program` | the expression language: lexer, parser, vocabulary, highlight |
 | `param_curve` `param_ramp` | `CurveParam` `RampParam` | scalar transfer curves; colour ramps |
 | `edit` | `EditOp` and its apply path | typed edit operations on a `Document`; `docs/dev/add-edit-operation.md` |

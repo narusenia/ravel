@@ -1834,6 +1834,153 @@ mod tests {
         );
     }
 
+    /// `OVERHAUL-1-02` / `SWEEP-3-05`: an `IntChannel` holding `2^24 + 1`
+    /// (`16_777_217`) and `i32::MAX` in keyframes survives a `.ravprj` save/load
+    /// round-trip with exact integer precision (where `f32` would silently round
+    /// `16_777_217` to `16_777_216`).
+    #[test]
+    fn the_archive_round_trips_high_precision_int_channel_keyframes() {
+        use ravel_core::animation::{IntChannel, IntKeyframeCurve, Interpolation};
+
+        let mut project = demo_project();
+        let big = (1_i32 << 24) + 1;
+        let mut curve = IntKeyframeCurve::with_default(big);
+        curve.insert(0, big, Interpolation::Linear);
+        curve.insert(10, i32::MAX, Interpolation::Step);
+        curve.insert(20, i32::MIN, Interpolation::Step);
+        let stored = ParameterValue::IntChannel(IntChannel::keyframes(curve));
+
+        let mut registry = NodeRegistry::new();
+        ravel_nodes::register_builtins(&mut registry);
+        let mut polygon = registry
+            .create_node("shape.polygon", NodeId::new(902))
+            .expect("shape.polygon is a builtin");
+        polygon
+            .parameters
+            .iter_mut()
+            .find(|p| p.key == "sides")
+            .expect("shape.polygon declares sides")
+            .value = stored.clone();
+
+        let root_id = project.document.root_comp.expect("root comp");
+        let mut comp = (**project.document.get_composition(root_id).unwrap()).clone();
+        comp = comp.add_layer(Layer::new(
+            LayerId::new(902),
+            "BigInt",
+            Graph::new().add_node(polygon).unwrap(),
+        ));
+        project.document = project.document.with_composition(comp);
+
+        let archive = project.to_archive().unwrap();
+        let back = ProjectFile::from_archive(&archive).unwrap();
+        assert_eq!(back.manifest.format_version, CURRENT_FORMAT_VERSION);
+
+        let back_layer = back
+            .document
+            .get_composition(root_id)
+            .unwrap()
+            .layers
+            .iter()
+            .find(|l| l.id == LayerId::new(902))
+            .expect("the BigInt layer");
+        let loaded = back_layer
+            .network
+            .node(NodeId::new(902))
+            .unwrap()
+            .parameters
+            .iter()
+            .find(|p| p.key == "sides")
+            .map(|p| &p.value)
+            .unwrap();
+        assert_eq!(loaded, &stored);
+        let ch = loaded.int_channel().expect("exact IntChannel");
+        let eval_ctx = ravel_core::eval::EvalContext::new(0, FrameRate::new(30, 1), (1920, 1080));
+        assert_eq!(ch.evaluate(0.0, &eval_ctx), big);
+        assert_eq!(ch.evaluate(10.0, &eval_ctx), i32::MAX);
+        assert_eq!(ch.evaluate(20.0, &eval_ctx), i32::MIN);
+    }
+
+    /// `OVERHAUL-1-02` / `SWEEP-3-05`: a v13 archive whose `IntChannel` was
+    /// serialized in the legacy `f32` `AnimationChannel` RON shape migrates to
+    /// v14 and decodes into an exact `IntChannel` with its keyframe values intact.
+    #[test]
+    fn a_v13_archive_with_legacy_float_int_channel_loads_as_exact_int_channel() {
+        use ravel_core::animation::{IntChannel, IntKeyframeCurve, Interpolation};
+
+        let mut project = demo_project();
+        let mut curve = IntKeyframeCurve::with_default(3);
+        curve.insert(0, 3, Interpolation::Linear);
+        curve.insert(12, 9, Interpolation::Step);
+        let expected = ParameterValue::IntChannel(IntChannel::keyframes(curve));
+
+        let mut registry = NodeRegistry::new();
+        ravel_nodes::register_builtins(&mut registry);
+        let mut polygon = registry
+            .create_node("shape.polygon", NodeId::new(903))
+            .expect("shape.polygon is a builtin");
+        polygon
+            .parameters
+            .iter_mut()
+            .find(|p| p.key == "sides")
+            .unwrap()
+            .value = expected.clone();
+
+        let root_id = project.document.root_comp.expect("root comp");
+        let mut comp = (**project.document.get_composition(root_id).unwrap()).clone();
+        comp = comp.add_layer(Layer::new(
+            LayerId::new(903),
+            "LegacyInt",
+            Graph::new().add_node(polygon).unwrap(),
+        ));
+        project.document = project.document.with_composition(comp);
+
+        let mut archive = project.to_archive().unwrap();
+        // Stamp manifest back to v13 and rewrite the v14 exact IntChannel RON
+        // into the exact v10-v13 legacy float `AnimationChannel` RON shape.
+        let manifest_text = std::str::from_utf8(archive.get(container::entry::MANIFEST).unwrap())
+            .unwrap()
+            .replace(
+                &format!("\"format_version\": {CURRENT_FORMAT_VERSION}"),
+                "\"format_version\": 13",
+            );
+        archive.insert(container::entry::MANIFEST, manifest_text.into_bytes());
+
+        let doc_text = std::str::from_utf8(archive.get(container::entry::DOCUMENT).unwrap())
+            .unwrap()
+            .replace("IntChannel(IntChannel(", "IntChannel(AnimationChannel(")
+            .replace("IntKeyframeCurve(", "KeyframeCurve(")
+            .replace("IntKeyframe(", "Keyframe(")
+            .replace("value: 3,", "value: 3.0,")
+            .replace("value: 9,", "value: 9.0,")
+            .replace("default_value: 3,", "default_value: 3.0,");
+        assert!(
+            doc_text.contains("IntChannel(AnimationChannel("),
+            "fixture must exercise the legacy v13 IntChannel RON spelling"
+        );
+        archive.insert(container::entry::DOCUMENT, doc_text.into_bytes());
+
+        let back = ProjectFile::from_archive(&archive).unwrap();
+        assert_eq!(back.manifest.format_version, CURRENT_FORMAT_VERSION);
+        let back_layer = back
+            .document
+            .get_composition(root_id)
+            .unwrap()
+            .layers
+            .iter()
+            .find(|l| l.id == LayerId::new(903))
+            .expect("the LegacyInt layer");
+        let loaded = back_layer
+            .network
+            .node(NodeId::new(903))
+            .unwrap()
+            .parameters
+            .iter()
+            .find(|p| p.key == "sides")
+            .map(|p| &p.value)
+            .unwrap();
+        assert_eq!(loaded, &expected);
+    }
+
     /// An animatable string survives a save/load cycle whole: the variant
     /// comes back as `StringSteps` with the keys and the default that went in,
     /// and the archive is stamped at the format version that guards it (an

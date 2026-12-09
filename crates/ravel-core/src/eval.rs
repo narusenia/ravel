@@ -3699,16 +3699,11 @@ impl Evaluator {
                     any_fresh |= fresh;
                     ResolvedValue::Float(v)
                 }
-                // An animatable int is an f32 channel rounded on read, so it
-                // resolves here with every other channel — keyframes,
-                // expressions and node-output bindings all work, and the
-                // processor still sees a plain `Int` (`i32_or` never learns
-                // the parameter is animated).
                 ParameterValue::IntChannel(ch) => {
                     let (v, fresh) =
-                        self.resolve_channel(graph, ch, ctx, run, visiting, options.budget)?;
+                        self.resolve_int_channel(graph, ch, ctx, run, visiting, options.budget)?;
                     any_fresh |= fresh;
-                    ResolvedValue::Int(v.round() as i32)
+                    ResolvedValue::Int(v)
                 }
                 ParameterValue::Channel2(chs) => {
                     let mut v = [0.0; 2];
@@ -3889,6 +3884,87 @@ impl Evaluator {
                 Ok((mode.blend(av, bv, factor), af || bf))
             }
             other => Ok((other.evaluate(ctx.sample_frame(), ctx), false)),
+        }
+    }
+
+    fn resolve_int_channel(
+        &mut self,
+        graph: &Graph,
+        channel: &crate::animation::int_channel::IntChannel,
+        ctx: &EvalContext,
+        run: &mut HashMap<NodeKey, (Arc<dyn NodeData>, bool)>,
+        visiting: &mut HashSet<NodeKey>,
+        budget: ResolveBudget,
+    ) -> Result<(i32, bool), EvalError> {
+        use crate::animation::int_channel::{IntChannelSource, round_clamp_i32};
+        match &channel.source {
+            IntChannelSource::NodeOutput(..) | IntChannelSource::Blend(..) => {
+                let (v, fresh) = self.resolve_int_source_f64(
+                    graph,
+                    &channel.source,
+                    ctx,
+                    run,
+                    visiting,
+                    budget,
+                )?;
+                Ok((round_clamp_i32(v), fresh))
+            }
+            other => Ok((other.evaluate(ctx.sample_frame(), ctx), false)),
+        }
+    }
+
+    fn resolve_int_source_f64(
+        &mut self,
+        graph: &Graph,
+        source: &crate::animation::int_channel::IntChannelSource,
+        ctx: &EvalContext,
+        run: &mut HashMap<NodeKey, (Arc<dyn NodeData>, bool)>,
+        visiting: &mut HashSet<NodeKey>,
+        budget: ResolveBudget,
+    ) -> Result<(f64, bool), EvalError> {
+        use crate::animation::int_channel::IntChannelSource;
+        if budget.depth >= MAX_EVALUATION_DEPTH {
+            return Err(EvalError::DepthLimitExceeded {
+                node: budget.owner,
+                limit: MAX_EVALUATION_DEPTH,
+            });
+        }
+        match source {
+            IntChannelSource::NodeOutput(target, port) => {
+                let (value, fresh) =
+                    self.eval_node(graph, *target, ctx, run, visiting, budget.depth + 1)?;
+                let fresh = fresh && self.output_port_is_fresh(*target, *port);
+                let port_count = graph.node(*target).map(|n| n.outputs.len()).unwrap_or(1);
+                let extracted =
+                    PortRecord::extract(&value, port_count, *port).ok_or_else(|| {
+                        EvalError::ProcessFailed {
+                            node: *target,
+                            source: anyhow::anyhow!(
+                                "NodeOutput binding: port {port:?} unavailable"
+                            ),
+                        }
+                    })?;
+                let scalar =
+                    extracted
+                        .downcast_ref::<Scalar>()
+                        .ok_or_else(|| EvalError::ProcessFailed {
+                            node: *target,
+                            source: anyhow::anyhow!(
+                                "NodeOutput binding expects a Scalar output, got {:?}",
+                                extracted.data_type_id()
+                            ),
+                        })?;
+                Ok((f64::from(scalar.0), fresh))
+            }
+            IntChannelSource::Blend(a, b, mode, factor) => {
+                let factor = *factor;
+                let (av, af) =
+                    self.resolve_int_source_f64(graph, a, ctx, run, visiting, budget.deeper())?;
+                let (bv, bf) =
+                    self.resolve_int_source_f64(graph, b, ctx, run, visiting, budget.deeper())?;
+                Ok((mode.blend_f64(av, bv, factor), af || bf))
+            }
+            other => Ok((other.evaluate_f64(ctx.sample_frame(), ctx), false)),
         }
     }
 }
@@ -4400,9 +4476,8 @@ fn node_has_animated_params(node: &Node, skip: &dyn Fn(&str) -> bool) -> bool {
             return false;
         }
         match &p.value {
-            ParameterValue::Channel(ch) | ParameterValue::IntChannel(ch) => {
-                channel_is_time_varying(ch)
-            }
+            ParameterValue::Channel(ch) => channel_is_time_varying(ch),
+            ParameterValue::IntChannel(ch) => int_source_is_time_varying(&ch.source),
             ParameterValue::Channel2(chs) => chs.iter().any(channel_is_time_varying),
             ParameterValue::Channel3(chs) => chs.iter().any(channel_is_time_varying),
             ParameterValue::Channel4(chs) => chs.iter().any(channel_is_time_varying),
@@ -4435,6 +4510,20 @@ fn source_is_time_varying(source: &ChannelSource) -> bool {
     }
 }
 
+fn int_source_is_time_varying(source: &crate::animation::int_channel::IntChannelSource) -> bool {
+    use crate::animation::int_channel::IntChannelSource;
+    match source {
+        IntChannelSource::Constant(_) => false,
+        IntChannelSource::Expression(expression) => expression.is_time_varying(),
+        IntChannelSource::Keyframes(_)
+        | IntChannelSource::NodeOutput(_, _)
+        | IntChannelSource::AudioReactive(_) => true,
+        IntChannelSource::Blend(a, b, _, _) => {
+            int_source_is_time_varying(a) || int_source_is_time_varying(b)
+        }
+    }
+}
+
 /// A digest of every parameter expression on `node`, for [`CacheIdentity`].
 ///
 /// `0` when the node carries no expression, so a graph without expressions
@@ -4456,10 +4545,18 @@ fn node_expression_digest(node: &Node, skip: &dyn Fn(&str) -> bool) -> u64 {
         if skip(&parameter.key) {
             continue;
         }
+        if let ParameterValue::IntChannel(channel) = &parameter.value {
+            hash_int_channel_expressions(
+                &parameter.key,
+                0,
+                &channel.source,
+                &mut hasher,
+                &mut found,
+            );
+            continue;
+        }
         let channels: &[AnimationChannel] = match &parameter.value {
-            ParameterValue::Channel(channel) | ParameterValue::IntChannel(channel) => {
-                std::slice::from_ref(channel)
-            }
+            ParameterValue::Channel(channel) => std::slice::from_ref(channel),
             ParameterValue::Channel2(channels) => channels,
             ParameterValue::Channel3(channels) => channels,
             ParameterValue::Channel4(channels) => channels,
@@ -4528,6 +4625,38 @@ fn hash_channel_expressions(
         | ChannelSource::Keyframes(_)
         | ChannelSource::NodeOutput(_, _)
         | ChannelSource::AudioReactive(_) => {}
+    }
+}
+
+fn hash_int_channel_expressions(
+    key: &str,
+    index: usize,
+    source: &crate::animation::int_channel::IntChannelSource,
+    hasher: &mut std::collections::hash_map::DefaultHasher,
+    found: &mut bool,
+) {
+    use crate::animation::int_channel::IntChannelSource;
+    use std::hash::Hash;
+
+    match source {
+        IntChannelSource::Expression(expression) => {
+            *found = true;
+            key.hash(hasher);
+            index.hash(hasher);
+            expression.source().hash(hasher);
+            if let Some(program) = expression.program() {
+                program.dependencies().variables().hash(hasher);
+                program.dependencies().attributes().hash(hasher);
+            }
+        }
+        IntChannelSource::Blend(a, b, _, _) => {
+            hash_int_channel_expressions(key, index, a, hasher, found);
+            hash_int_channel_expressions(key, index, b, hasher, found);
+        }
+        IntChannelSource::Constant(_)
+        | IntChannelSource::Keyframes(_)
+        | IntChannelSource::NodeOutput(_, _)
+        | IntChannelSource::AudioReactive(_) => {}
     }
 }
 
@@ -5696,19 +5825,15 @@ mod tests {
 
     #[test]
     fn keyframed_int_parameter_hands_a_new_int_to_the_processor_each_frame() {
-        let mut curve = KeyframeCurve::new();
-        curve.insert(0, 0.0, Interpolation::Linear);
-        curve.insert(10, 10.0, Interpolation::Linear);
-        let g = int_channel_node(ParameterValue::IntChannel(AnimationChannel::keyframes(
-            curve,
-        )));
+        use crate::animation::{IntChannel, IntKeyframeCurve};
+        let mut curve = IntKeyframeCurve::new();
+        curve.insert(0, 0, Interpolation::Linear);
+        curve.insert(10, 10, Interpolation::Linear);
+        let g = int_channel_node(ParameterValue::IntChannel(IntChannel::keyframes(curve)));
 
         let mut ev = Evaluator::new();
         ev.register(NodeId::new(1), Arc::new(IntParamEcho));
 
-        // Frames 0, 3 and 10 sit on the linear ramp at 0, 3 and 10; frame 4
-        // rounds 4.0 and frame 5 rounds 5.0 — every one arrives as an `Int`,
-        // so `i32_or`'s default (-1) never shows up.
         for (frame, expected) in [(0u64, 0.0f32), (3, 3.0), (4, 4.0), (5, 5.0), (10, 10.0)] {
             let v = ev.evaluate(&g, NodeId::new(1), &ctx_at(frame)).unwrap();
             assert_eq!(
@@ -5719,24 +5844,24 @@ mod tests {
         }
     }
 
-    /// The rounding is `f32::round` — half away from zero — and these are the
-    /// values it actually produces, not the ones a "round half up" reading
-    /// would predict for the negatives.
+    /// Fractional samples of an `IntChannel` (from linear interpolation or
+    /// expressions) round half away from zero to `i32`.
     #[test]
     fn int_channel_rounding_is_half_away_from_zero() {
+        use crate::animation::{IntChannel, IntChannelSource, ParameterExpression};
         let mut ev = Evaluator::new();
-        for (stored, expected) in [
-            (0.4f32, 0.0f32),
-            (0.5, 1.0),
-            (1.5, 2.0),
-            (2.5, 3.0),
-            (-0.4, 0.0),
-            (-0.5, -1.0),
-            (-1.5, -2.0),
-            (-2.5, -3.0),
+        for (expr, expected) in [
+            ("0.4", 0.0f32),
+            ("0.5", 1.0),
+            ("1.5", 2.0),
+            ("2.5", 3.0),
+            ("-0.4", 0.0),
+            ("-0.5", -1.0),
+            ("-1.5", -2.0),
+            ("-2.5", -3.0),
         ] {
-            let g = int_channel_node(ParameterValue::IntChannel(AnimationChannel::constant(
-                stored,
+            let g = int_channel_node(ParameterValue::IntChannel(IntChannel::new(
+                IntChannelSource::Expression(ParameterExpression::new(expr)),
             )));
             ev.invalidate_node(NodeId::new(1));
             ev.register(NodeId::new(1), Arc::new(IntParamEcho));
@@ -5744,7 +5869,7 @@ mod tests {
             assert_eq!(
                 v.downcast_ref::<Scalar>().unwrap().0,
                 expected,
-                "{stored} must round to {expected}"
+                "{expr} must round to {expected}"
             );
         }
     }
@@ -5754,23 +5879,21 @@ mod tests {
     /// the keys would be editable and have no effect.
     #[test]
     fn int_channel_keyframes_make_the_node_time_varying() {
-        let mut curve = KeyframeCurve::new();
-        curve.insert(0, 0.0, Interpolation::Linear);
-        curve.insert(10, 10.0, Interpolation::Linear);
+        use crate::animation::{IntChannel, IntKeyframeCurve};
+        let mut curve = IntKeyframeCurve::new();
+        curve.insert(0, 0, Interpolation::Linear);
+        curve.insert(10, 10, Interpolation::Linear);
         let node = Node::new(NodeId::new(1), "test")
             .with_output("out", DataTypeId::SCALAR)
             .with_param(
                 "count",
-                ParameterValue::IntChannel(AnimationChannel::keyframes(curve)),
+                ParameterValue::IntChannel(IntChannel::keyframes(curve)),
             );
         assert!(node_has_animated_params(&node, &|_| false));
 
         let constant = Node::new(NodeId::new(2), "test")
             .with_output("out", DataTypeId::SCALAR)
-            .with_param(
-                "count",
-                ParameterValue::IntChannel(AnimationChannel::constant(3.0)),
-            );
+            .with_param("count", ParameterValue::IntChannel(IntChannel::constant(3)));
         assert!(
             !node_has_animated_params(&constant, &|_| false),
             "a constant int channel is not time-varying"
@@ -6256,16 +6379,13 @@ mod tests {
     /// silently ignored and the processor sees the keyframed value instead.
     #[test]
     fn a_wire_into_an_int_channel_port_still_rounds() {
-        use crate::animation::channel::AnimationChannel;
+        use crate::animation::IntChannel;
 
         let source = Node::new(NodeId::new(1), "test").with_output("out", DataTypeId::SCALAR);
         let target = Node::new(NodeId::new(2), "test")
             .with_output("out", DataTypeId::SCALAR)
             .with_param("value", ParameterValue::Float(0.0))
-            .with_param(
-                "count",
-                ParameterValue::IntChannel(AnimationChannel::constant(7.0)),
-            )
+            .with_param("count", ParameterValue::IntChannel(IntChannel::constant(7)))
             .with_param("enabled", ParameterValue::Bool(false));
         let g = Graph::new()
             .add_node(source)
@@ -6535,18 +6655,16 @@ mod tests {
     /// document holding this shape has to evaluate, not fail.
     #[test]
     fn a_keyframed_identifier_resolves_to_no_reference() {
-        let mut curve = KeyframeCurve::new();
-        curve.insert(0, 5.0, Interpolation::Linear);
-        curve.insert(10, 12.0, Interpolation::Linear);
-        let keyed = ParameterValue::IntChannel(AnimationChannel::keyframes(curve));
+        use crate::animation::{IntChannel, IntKeyframeCurve};
+        let mut curve = IntKeyframeCurve::new();
+        curve.insert(0, 5, Interpolation::Linear);
+        curve.insert(10, 12, Interpolation::Linear);
+        let keyed = ParameterValue::IntChannel(IntChannel::keyframes(curve));
         assert_eq!(resolved_layer_target(keyed.clone(), None), -1.0);
         assert_eq!(resolved_layer_target(keyed, Some(9.0)), -1.0);
         // A constant channel is still a static value, so it still resolves.
         assert_eq!(
-            resolved_layer_target(
-                ParameterValue::IntChannel(AnimationChannel::constant(7.0)),
-                None
-            ),
+            resolved_layer_target(ParameterValue::IntChannel(IntChannel::constant(7)), None),
             7.0
         );
     }

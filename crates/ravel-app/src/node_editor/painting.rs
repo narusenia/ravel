@@ -42,12 +42,16 @@ fn channel_display(ch: &ravel_core::animation::channel::AnimationChannel) -> Str
     }
 }
 
-/// The same for an animatable int: the row shows the integer the processor
-/// reads, not the f32 curve underneath it.
-fn channel_int_display(ch: &ravel_core::animation::channel::AnimationChannel) -> String {
-    match channel_sample(ch) {
-        Ok(v) => (v.round() as i32).to_string(),
-        Err(source) => source.to_string(),
+/// Display text for an exact integer channel in a node body.
+fn channel_int_display(ch: &ravel_core::animation::int_channel::IntChannel) -> String {
+    use ravel_core::animation::int_channel::IntChannelSource;
+    match &ch.source {
+        IntChannelSource::Constant(v) => v.to_string(),
+        IntChannelSource::Keyframes(curve) => curve.sample(0.0).to_string(),
+        IntChannelSource::Expression(expr) => format!("={}", expr.source()),
+        IntChannelSource::NodeOutput(node, _) => format!("←{}", node.raw()),
+        IntChannelSource::AudioReactive(_) => "audio".to_string(),
+        IntChannelSource::Blend(..) => "blend".to_string(),
     }
 }
 

@@ -13,6 +13,7 @@ use super::param::channel_is_driven;
 use super::{EditContext, EditError, KeyInput, KeyInterpolation};
 use crate::animation::channel::{AnimationChannel, ChannelSource, ParameterExpression};
 use crate::animation::curve::{KeyframeCurve, set_curve_interpolation};
+use crate::animation::int_channel::{IntChannel, IntChannelSource, IntKeyframeCurve};
 use crate::animation::interpolation::Interpolation;
 use crate::composition::{BlendMode, Layer, ShellProperty};
 use crate::graph::{Graph, Parameter, ParameterValue};
@@ -72,6 +73,22 @@ fn removable(source: &ChannelSource) -> bool {
     matches!(
         source,
         ChannelSource::Constant(_) | ChannelSource::Keyframes(_) | ChannelSource::Expression(_)
+    )
+}
+
+fn int_removable(source: &IntChannelSource) -> bool {
+    matches!(
+        source,
+        IntChannelSource::Constant(_)
+            | IntChannelSource::Keyframes(_)
+            | IntChannelSource::Expression(_)
+    )
+}
+
+fn int_channel_is_driven(channel: &IntChannel) -> bool {
+    !matches!(
+        channel.source,
+        IntChannelSource::Constant(_) | IntChannelSource::Keyframes(_)
     )
 }
 
@@ -149,7 +166,7 @@ pub(super) fn write_param_channel(
             value = ParameterValue::Channel(AnimationChannel::constant(*v));
         }
         (ParameterValue::Int(v), _) if animates => {
-            value = ParameterValue::IntChannel(AnimationChannel::constant(*v as f32));
+            value = ParameterValue::IntChannel(IntChannel::constant(*v));
         }
         (ParameterValue::Float(_) | ParameterValue::Int(_), ChannelWrite::Constant(v)) => {
             if component != 0 {
@@ -169,6 +186,38 @@ pub(super) fn write_param_channel(
             return Ok(graph.set_params_and_output_types(node_id, &[changed], &[])?);
         }
         _ => {}
+    }
+    if let Some(int_channel) = value.int_channel_mut() {
+        if component != 0 {
+            return Err(EditError::UnknownChannel {
+                target: format!("parameter {key:?} of node {node_id:?}"),
+                component,
+            });
+        }
+        let permitted = match &write {
+            ChannelWrite::Keys(_) => !int_channel_is_driven(int_channel),
+            ChannelWrite::Constant(_) | ChannelWrite::Expression(_) => {
+                int_removable(&int_channel.source)
+            }
+        };
+        if !permitted {
+            return Err(EditError::DrivenParameter {
+                node: node_id,
+                key: key.to_string(),
+            });
+        }
+        *int_channel = match write {
+            ChannelWrite::Keys(curve) => {
+                IntChannel::keyframes(IntKeyframeCurve::from_float_curve(&curve))
+            }
+            ChannelWrite::Constant(v) => IntChannel::constant(v.round() as i32),
+            ChannelWrite::Expression(e) => IntChannel::new(IntChannelSource::Expression(e)),
+        };
+        let changed = Parameter {
+            key: key.to_string(),
+            value,
+        };
+        return Ok(graph.set_params_and_output_types(node_id, &[changed], &[])?);
     }
     if value.channel_mut(0).is_none() {
         return Err(EditError::ParameterTypeMismatch {

@@ -227,22 +227,12 @@ pub enum ParameterValue {
     /// follows). No stored value carries it yet, so nothing has to be
     /// migrated.
     Ramp(crate::param_ramp::RampParam),
-    /// An animatable integer (`shape.polygon`'s `sides`, a repeat count, an
-    /// enum selection). The payload is an ordinary f32
-    /// [`AnimationChannel`] — the same keyframes, expressions and bindings
-    /// every other animatable parameter has — and the value is rounded to
-    /// `i32` when it is read, which is what a scalar wire driving an `Int`
-    /// parameter already did.
-    ///
-    /// **The channel is `f32`, so integers past 2^24 are not exact**: a
-    /// keyframe on `16_777_217` reads back as `16_777_216`. That is the price
-    /// of reusing the f32 keyframe model rather than making
-    /// `AnimationChannel` generic (382 references — see
-    /// `docs/implementation/M2-format/discrete-keyframes.md` decision notes), and it
-    /// is a ceiling no builtin parameter reaches: these are counts, divisions
-    /// and enum-like selections. A parameter that needs the full `i32` range
-    /// animated needs an integer channel, not this one.
-    IntChannel(crate::animation::channel::AnimationChannel),
+    /// An animatable exact 32-bit integer (`shape.polygon`'s `sides`, a repeat
+    /// count, a noise `seed` / `octaves`). Backed by
+    /// [`IntChannel`](crate::animation::IntChannel) so constants and keyframes
+    /// store exact `i32` values without `f32` precision loss past `2^24`
+    /// (`OVERHAUL-1-02` / `SWEEP-3-05`).
+    IntChannel(crate::animation::int_channel::IntChannel),
     /// An animatable string (a text layer's content, an enum selection). A
     /// string has no midpoint, so this is a
     /// [`StepCurve`](crate::animation::StepCurve) rather than an
@@ -327,19 +317,91 @@ impl Identifier {
 }
 
 impl ParameterValue {
-    /// The channel of component `component` of an animatable value (`Int`
-    /// channels included), `None` for any other variant or an index past the
-    /// arity. The one place a component resolves, shared by the Timeline's key
-    /// editing and the edit layer.
+    /// The float channel of component `component` of an animatable float/vector
+    /// value, `None` for any other variant (including `IntChannel` — use
+    /// [`int_channel_mut`](Self::int_channel_mut) for exact integer editing) or
+    /// an index past the arity.
     pub fn channel_mut(&mut self, component: usize) -> Option<&mut AnimationChannel> {
         match self {
-            ParameterValue::Channel(ch) | ParameterValue::IntChannel(ch) if component == 0 => {
-                Some(ch)
-            }
+            ParameterValue::Channel(ch) if component == 0 => Some(ch),
             ParameterValue::Channel2(chs) => chs.get_mut(component),
             ParameterValue::Channel3(chs) => chs.get_mut(component),
             ParameterValue::Channel4(chs) => chs.get_mut(component),
             _ => None,
+        }
+    }
+
+    /// Borrow the exact integer channel if this is [`ParameterValue::IntChannel`].
+    pub fn int_channel(&self) -> Option<&crate::animation::int_channel::IntChannel> {
+        match self {
+            ParameterValue::IntChannel(ch) => Some(ch),
+            _ => None,
+        }
+    }
+
+    /// Mutably borrow the exact integer channel if this is [`ParameterValue::IntChannel`].
+    pub fn int_channel_mut(&mut self) -> Option<&mut crate::animation::int_channel::IntChannel> {
+        match self {
+            ParameterValue::IntChannel(ch) => Some(ch),
+            _ => None,
+        }
+    }
+
+    /// Whether this parameter belongs to the scalar-float family (`Float` or `Channel`).
+    pub fn is_float_family(&self) -> bool {
+        matches!(self, ParameterValue::Float(_) | ParameterValue::Channel(_))
+    }
+
+    /// Whether this parameter belongs to the integer family (`Int` or `IntChannel`).
+    pub fn is_int_family(&self) -> bool {
+        matches!(self, ParameterValue::Int(_) | ParameterValue::IntChannel(_))
+    }
+
+    /// Whether this parameter belongs to the string family (`String` or `StringSteps`).
+    pub fn is_string_family(&self) -> bool {
+        matches!(
+            self,
+            ParameterValue::String(_) | ParameterValue::StringSteps(_)
+        )
+    }
+
+    /// Whether any component holds keyframes (or step keys).
+    pub fn is_keyframed(&self) -> bool {
+        use crate::animation::channel::ChannelSource;
+        use crate::animation::int_channel::IntChannelSource;
+        let float_keyed = |c: &AnimationChannel| matches!(c.source, ChannelSource::Keyframes(_));
+        match self {
+            ParameterValue::Channel(c) => float_keyed(c),
+            ParameterValue::IntChannel(c) => matches!(c.source, IntChannelSource::Keyframes(_)),
+            ParameterValue::Channel2(cs) => cs.iter().any(float_keyed),
+            ParameterValue::Channel3(cs) => cs.iter().any(float_keyed),
+            ParameterValue::Channel4(cs) => cs.iter().any(float_keyed),
+            ParameterValue::StringSteps(steps) => !steps.is_empty(),
+            _ => false,
+        }
+    }
+
+    /// Whether any component is driven by an expression, node output, audio
+    /// analysis, or blend (i.e. neither a constant nor editable keyframes).
+    pub fn is_driven(&self) -> bool {
+        use crate::animation::channel::ChannelSource;
+        use crate::animation::int_channel::IntChannelSource;
+        let float_driven = |c: &AnimationChannel| {
+            !matches!(
+                c.source,
+                ChannelSource::Constant(_) | ChannelSource::Keyframes(_)
+            )
+        };
+        match self {
+            ParameterValue::Channel(c) => float_driven(c),
+            ParameterValue::IntChannel(c) => !matches!(
+                c.source,
+                IntChannelSource::Constant(_) | IntChannelSource::Keyframes(_)
+            ),
+            ParameterValue::Channel2(cs) => cs.iter().any(float_driven),
+            ParameterValue::Channel3(cs) => cs.iter().any(float_driven),
+            ParameterValue::Channel4(cs) => cs.iter().any(float_driven),
+            _ => false,
         }
     }
 
@@ -375,7 +437,8 @@ impl ParameterValue {
     pub fn channels(&self) -> Option<Vec<AnimationChannel>> {
         match self {
             ParameterValue::Float(v) => Some(vec![AnimationChannel::constant(*v)]),
-            ParameterValue::Channel(ch) | ParameterValue::IntChannel(ch) => Some(vec![ch.clone()]),
+            ParameterValue::Channel(ch) => Some(vec![ch.clone()]),
+            ParameterValue::IntChannel(ch) => Some(vec![ch.to_float_channel()]),
             ParameterValue::Channel2(chs) => Some(chs.to_vec()),
             ParameterValue::Channel3(chs) => Some(chs.to_vec()),
             ParameterValue::Channel4(chs) => Some(chs.to_vec()),
@@ -409,7 +472,9 @@ impl ParameterValue {
             Some(ParameterValue::Int(_) | ParameterValue::IntChannel(_))
         );
         match arity {
-            1 if is_int => Some(ParameterValue::IntChannel(next())),
+            1 if is_int => Some(ParameterValue::IntChannel(
+                crate::animation::int_channel::IntChannel::from_float_channel(&next()),
+            )),
             1 => Some(ParameterValue::Channel(next())),
             2 => Some(ParameterValue::Channel2([next(), next()])),
             3 => Some(ParameterValue::Channel3([next(), next(), next()])),
@@ -444,7 +509,7 @@ impl ParameterValue {
     /// one place is what keeps the watermark scan and evaluation from
     /// disagreeing about which ids exist.
     pub fn identifier(&self) -> Identifier {
-        use crate::animation::channel::ChannelSource;
+        use crate::animation::int_channel::IntChannelSource;
         let from_int = |raw: i32| match u64::try_from(raw) {
             Ok(id) => Identifier::Static(id),
             Err(_) => Identifier::Unset,
@@ -452,10 +517,14 @@ impl ParameterValue {
         match self {
             ParameterValue::Int(v) => from_int(*v),
             ParameterValue::IntChannel(channel) => match &channel.source {
-                ChannelSource::Constant(v) => from_int(v.round() as i32),
-                ChannelSource::Expression(_) => Identifier::Dynamic(DynamicIdentifier::Expression),
-                ChannelSource::Blend(..) => Identifier::Dynamic(DynamicIdentifier::Blend),
-                ChannelSource::NodeOutput(..) => Identifier::Dynamic(DynamicIdentifier::NodeOutput),
+                IntChannelSource::Constant(v) => from_int(*v),
+                IntChannelSource::Expression(_) => {
+                    Identifier::Dynamic(DynamicIdentifier::Expression)
+                }
+                IntChannelSource::Blend(..) => Identifier::Dynamic(DynamicIdentifier::Blend),
+                IntChannelSource::NodeOutput(..) => {
+                    Identifier::Dynamic(DynamicIdentifier::NodeOutput)
+                }
                 // Keyframes, and the audio-reactive placeholder that is a
                 // curve in waiting: neither has one value.
                 _ => Identifier::Dynamic(DynamicIdentifier::Keyframes),
@@ -870,9 +939,8 @@ impl Node {
 
 fn collect_parameter_sources(value: &ParameterValue, out: &mut Vec<(NodeId, OutputPortIndex)>) {
     match value {
-        ParameterValue::Channel(channel) | ParameterValue::IntChannel(channel) => {
-            collect_channel_sources(&channel.source, out)
-        }
+        ParameterValue::Channel(channel) => collect_channel_sources(&channel.source, out),
+        ParameterValue::IntChannel(channel) => collect_int_channel_sources(&channel.source, out),
         ParameterValue::Channel2(channels) => {
             for channel in channels {
                 collect_channel_sources(&channel.source, out);
@@ -914,6 +982,24 @@ pub(crate) fn collect_channel_sources(
         | ChannelSource::Keyframes(_)
         | ChannelSource::Expression(_)
         | ChannelSource::AudioReactive(_) => {}
+    }
+}
+
+fn collect_int_channel_sources(
+    source: &crate::animation::int_channel::IntChannelSource,
+    out: &mut Vec<(NodeId, OutputPortIndex)>,
+) {
+    use crate::animation::int_channel::IntChannelSource;
+    match source {
+        IntChannelSource::NodeOutput(node, port) => out.push((*node, *port)),
+        IntChannelSource::Blend(a, b, _, _) => {
+            collect_int_channel_sources(a, out);
+            collect_int_channel_sources(b, out);
+        }
+        IntChannelSource::Constant(_)
+        | IntChannelSource::Keyframes(_)
+        | IntChannelSource::Expression(_)
+        | IntChannelSource::AudioReactive(_) => {}
     }
 }
 
@@ -2306,8 +2392,9 @@ pub(crate) fn remap_parameter_node_outputs(
     id_map: &HashMap<NodeId, NodeId>,
 ) {
     match value {
-        ParameterValue::Channel(channel) | ParameterValue::IntChannel(channel) => {
-            remap_channel_source(&mut channel.source, id_map)
+        ParameterValue::Channel(channel) => remap_channel_source(&mut channel.source, id_map),
+        ParameterValue::IntChannel(channel) => {
+            remap_int_channel_source(&mut channel.source, id_map)
         }
         ParameterValue::Channel2(channels) => {
             for channel in channels {
@@ -2343,8 +2430,11 @@ fn remap_parameter_output_ports(
     remap: &HashMap<usize, usize>,
 ) {
     match value {
-        ParameterValue::Channel(channel) | ParameterValue::IntChannel(channel) => {
+        ParameterValue::Channel(channel) => {
             remap_channel_output_port(&mut channel.source, node_id, remap)
+        }
+        ParameterValue::IntChannel(channel) => {
+            remap_int_channel_output_port(&mut channel.source, node_id, remap)
         }
         ParameterValue::Channel2(channels) => {
             for channel in channels {
@@ -2408,6 +2498,60 @@ fn remap_channel_output_port(
     };
     if let Some(collapsed) = replacement {
         *source = collapsed;
+    }
+}
+
+fn remap_int_channel_output_port(
+    source: &mut crate::animation::int_channel::IntChannelSource,
+    node_id: NodeId,
+    remap: &HashMap<usize, usize>,
+) {
+    use crate::animation::int_channel::IntChannelSource;
+    let replacement = match source {
+        IntChannelSource::NodeOutput(bound, port) if *bound == node_id => {
+            match remap.get(&(port.0 as usize)) {
+                Some(new) => {
+                    *port = OutputPortIndex(*new as u32);
+                    None
+                }
+                None => Some(IntChannelSource::Constant(IntChannelSource::DEFAULT_VALUE)),
+            }
+        }
+        IntChannelSource::Blend(a, b, _, _) => {
+            remap_int_channel_output_port(a, node_id, remap);
+            remap_int_channel_output_port(b, node_id, remap);
+            None
+        }
+        IntChannelSource::NodeOutput(_, _)
+        | IntChannelSource::Constant(_)
+        | IntChannelSource::Keyframes(_)
+        | IntChannelSource::Expression(_)
+        | IntChannelSource::AudioReactive(_) => None,
+    };
+    if let Some(collapsed) = replacement {
+        *source = collapsed;
+    }
+}
+
+fn remap_int_channel_source(
+    source: &mut crate::animation::int_channel::IntChannelSource,
+    id_map: &HashMap<NodeId, NodeId>,
+) {
+    use crate::animation::int_channel::IntChannelSource;
+    match source {
+        IntChannelSource::NodeOutput(node, _) => {
+            if let Some(duplicate) = id_map.get(node) {
+                *node = *duplicate;
+            }
+        }
+        IntChannelSource::Blend(a, b, _, _) => {
+            remap_int_channel_source(a, id_map);
+            remap_int_channel_source(b, id_map);
+        }
+        IntChannelSource::Constant(_)
+        | IntChannelSource::Keyframes(_)
+        | IntChannelSource::Expression(_)
+        | IntChannelSource::AudioReactive(_) => {}
     }
 }
 
@@ -2543,45 +2687,47 @@ mod tests {
     #[test]
     fn a_driven_identifier_names_the_shape_that_drives_it() {
         use crate::animation::BlendMode;
-        use crate::animation::channel::{AnimationChannel, ChannelSource, ParameterExpression};
-        use crate::animation::curve::KeyframeCurve;
+        use crate::animation::channel::ParameterExpression;
+        use crate::animation::int_channel::{IntChannel, IntChannelSource, IntKeyframeCurve};
         use crate::animation::interpolation::Interpolation;
         use crate::id::{NodeId, OutputPortIndex};
 
-        let of = |source: ChannelSource| {
-            ParameterValue::IntChannel(AnimationChannel { source }).identifier()
+        let of = |source: IntChannelSource| {
+            ParameterValue::IntChannel(IntChannel { source }).identifier()
         };
 
-        let mut curve = KeyframeCurve::new();
-        curve.insert(0, 1.0, Interpolation::Linear);
-        curve.insert(10, 2.0, Interpolation::Linear);
+        let mut curve = IntKeyframeCurve::new();
+        curve.insert(0, 1, Interpolation::Linear);
+        curve.insert(10, 2, Interpolation::Linear);
 
         assert_eq!(
-            of(ChannelSource::Keyframes(curve.clone())),
+            of(IntChannelSource::Keyframes(curve.clone())),
             Identifier::Dynamic(DynamicIdentifier::Keyframes)
         );
         assert_eq!(
-            of(ChannelSource::Expression(ParameterExpression::new("1 + 1"))),
+            of(IntChannelSource::Expression(ParameterExpression::new(
+                "1 + 1"
+            ))),
             Identifier::Dynamic(DynamicIdentifier::Expression)
         );
         assert_eq!(
-            of(ChannelSource::NodeOutput(
+            of(IntChannelSource::NodeOutput(
                 NodeId::new(3),
                 OutputPortIndex(0)
             )),
             Identifier::Dynamic(DynamicIdentifier::NodeOutput)
         );
         assert_eq!(
-            of(ChannelSource::Blend(
-                Box::new(ChannelSource::Constant(1.0)),
-                Box::new(ChannelSource::Constant(2.0)),
+            of(IntChannelSource::Blend(
+                Box::new(IntChannelSource::Constant(1)),
+                Box::new(IntChannelSource::Constant(2)),
                 BlendMode::Add,
                 0.5,
             )),
             Identifier::Dynamic(DynamicIdentifier::Blend)
         );
         // The one shape that does resolve, for contrast.
-        assert_eq!(of(ChannelSource::Constant(4.0)), Identifier::Static(4));
+        assert_eq!(of(IntChannelSource::Constant(4)), Identifier::Static(4));
     }
 
     use super::*;
@@ -3770,7 +3916,7 @@ mod tests {
             Some(ParameterValue::IntChannel(_))
         ));
         // Already channel-backed: a keyframe edit rebuilds it as itself.
-        let animated = ParameterValue::IntChannel(AnimationChannel::constant(2.0));
+        let animated = ParameterValue::IntChannel(crate::animation::IntChannel::constant(2));
         assert!(matches!(
             ParameterValue::from_channels(Some(&animated), one()),
             Some(ParameterValue::IntChannel(_))
@@ -3803,7 +3949,7 @@ mod tests {
     /// animatable float. Its port type stays `SCALAR`, like `Int`'s.
     #[test]
     fn int_channel_reads_as_one_channel_and_a_scalar_port() {
-        let value = ParameterValue::IntChannel(AnimationChannel::constant(3.0));
+        let value = ParameterValue::IntChannel(crate::animation::IntChannel::constant(3));
         let channels = value.channels().expect("one channel");
         assert_eq!(channels.len(), 1);
         assert!(matches!(

@@ -84,10 +84,11 @@ enum ParameterValue {
     Curve(CurveParam),                      // CurvePoint { x, y, interpolation, tangents }
     // カラーランプ（`field.ramp` / `color.ramp` のストップ列）。定数のみ
     Ramp(RampParam),                        // RampStop { position, color } + 補間種別
-    // アニメーション可能な整数（繰り返し数、分割数、列挙の選択）。中身は
-    // 通常の f32 チャネルで、読み出し時に round() して i32 にする。
+    // アニメーション可能な整数（繰り返し数、分割数、ノイズシード等）。
+    // v14 で専用の exact `i32` チャネル `IntChannel` へ移行し、2^24 超の
+    // 整数でも精度落ちしない（v10〜v13 の f32 RON 表現も透過デシリアライズ）。
     // 定数 `Int` はその定数綴り（`Float` と `Channel` の関係と同じ）
-    IntChannel(AnimationChannel),
+    IntChannel(IntChannel),
     // アニメーション可能な文字列（テキスト内容、列挙の選択）。文字列に中間値は
     // 定義できないので中身は `StepCurve<String>`（キーは補間せず保持）。
     // 定数 `String` はその定数綴り（`Int` と `IntChannel` の関係と同じ）。
@@ -710,7 +711,7 @@ struct SubgraphTemplate {
 }
 ```
 
-### document/main.ron (RON形式、フォーマット v13)
+### document/main.ron (RON形式、フォーマット v14)
 
 現行フォーマットの主体。`Document`（`ravel-core::composition::Document`）全体を
 pretty RON で永続化する: 全 Composition/Layer（各レイヤーの
@@ -721,7 +722,9 @@ pretty RON で永続化する: 全 Composition/Layer（各レイヤーの
 **v11 で `ParameterValue::StringSteps`**（アニメーション可能な文字列）が入る。
 **v12 で `Node.param_groups`**（In ノードのカスタムパラメータの表示グループ、
 `PGRP-4`）が入る。**v13 で `layer.ref` の `layer` が Int から String へ**
-（参照先 LayerId の十進表記、`CPO-5`）。v12 以前のファイルはロード後の
+（参照先 LayerId の十進表記、`CPO-5`）。**v14 で `IntChannel` が専用の exact `i32`
+チャネル（`IntChannel` / `IntKeyframeCurve`）へ移行**し、2^24 超の整数精度落ちを
+解消（v10〜v13 の浮動小数点 RON 表現もデシリアライザが透過変換する）。v12 以前のファイルはロード後の
 型付きパスで一度だけ変換する（`Document::upgrade_layer_ref_targets`。
 旧 `-1` は `""`、公開されていた SCALAR パラメータポートはエッジごと落ちる）。
 

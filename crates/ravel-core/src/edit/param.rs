@@ -76,16 +76,17 @@ pub fn edited_int_param(
     value: i32,
     local_frame: Option<u64>,
 ) -> ParameterValue {
+    use crate::animation::int_channel::{IntChannel, IntChannelSource, set_int_curve_value};
     match existing {
         ParameterValue::IntChannel(channel) => match &channel.source {
-            ChannelSource::Constant(_) => {
-                ParameterValue::IntChannel(AnimationChannel::constant(value as f32))
+            IntChannelSource::Constant(_) => {
+                ParameterValue::IntChannel(IntChannel::constant(value))
             }
-            ChannelSource::Keyframes(curve) => match local_frame {
+            IntChannelSource::Keyframes(curve) => match local_frame {
                 Some(frame) => {
                     let mut curve = curve.clone();
-                    set_curve_value(&mut curve, frame, value as f32);
-                    ParameterValue::IntChannel(AnimationChannel::keyframes(curve))
+                    set_int_curve_value(&mut curve, frame, value);
+                    ParameterValue::IntChannel(IntChannel::keyframes(curve))
                 }
                 // No frame to key at: the same fall-back to the constant
                 // spelling `edited_float_param` makes.
@@ -247,14 +248,9 @@ pub fn edited_param_value(
 /// Whether any component of `value` carries keys that a write without a frame
 /// would have to discard.
 fn is_keyframed(value: &ParameterValue) -> bool {
-    let keyed = |c: &AnimationChannel| matches!(c.source, ChannelSource::Keyframes(_));
     match value {
-        ParameterValue::Channel(c) | ParameterValue::IntChannel(c) => keyed(c),
-        ParameterValue::Channel2(cs) => cs.iter().any(keyed),
-        ParameterValue::Channel3(cs) => cs.iter().any(keyed),
-        ParameterValue::Channel4(cs) => cs.iter().any(keyed),
         ParameterValue::StringSteps(_) => true,
-        _ => false,
+        other => other.is_keyframed(),
     }
 }
 
@@ -269,14 +265,7 @@ pub(super) fn channel_is_driven(c: &AnimationChannel) -> bool {
 /// Whether any component is driven by something other than a constant or
 /// keys: an expression, a node output, an audio source or a blend.
 fn is_driven(value: &ParameterValue) -> bool {
-    let driven = channel_is_driven;
-    match value {
-        ParameterValue::Channel(c) | ParameterValue::IntChannel(c) => driven(c),
-        ParameterValue::Channel2(cs) => cs.iter().any(driven),
-        ParameterValue::Channel3(cs) => cs.iter().any(driven),
-        ParameterValue::Channel4(cs) => cs.iter().any(driven),
-        _ => false,
-    }
+    value.is_driven()
 }
 
 /// The kind of thing a parameter holds, ignoring whether it is animated. A
@@ -392,7 +381,11 @@ mod tests {
         assert!(!is_driven(&ParameterValue::Channel(keyed.clone())));
         assert!(!is_driven(&ParameterValue::Float(1.0)));
         assert!(is_driven(&ParameterValue::Channel(wired)));
-        assert!(is_driven(&ParameterValue::IntChannel(expression())));
+        assert!(is_driven(&ParameterValue::IntChannel(
+            crate::animation::IntChannel::new(crate::animation::IntChannelSource::Expression(
+                crate::animation::ParameterExpression::new("frame * 2")
+            ))
+        )));
         assert!(!is_driven(&ParameterValue::Channel2([constant(), keyed])));
         assert!(is_driven(&ParameterValue::Channel2([
             constant(),
@@ -439,35 +432,37 @@ mod tests {
     /// of `from_channels` re-typing after the previous value.
     #[test]
     fn int_edit_keys_a_keyframed_int_channel() {
-        let mut curve = KeyframeCurve::new();
-        curve.insert(0, 6.0, Interpolation::Linear);
-        curve.insert(10, 12.0, Interpolation::Linear);
-        let existing = ParameterValue::IntChannel(AnimationChannel::keyframes(curve));
+        use crate::animation::{IntChannel, IntChannelSource, IntKeyframeCurve};
+        let mut curve = IntKeyframeCurve::new();
+        curve.insert(0, 6, Interpolation::Linear);
+        curve.insert(10, 12, Interpolation::Linear);
+        let existing = ParameterValue::IntChannel(IntChannel::keyframes(curve));
 
         let Some(ParameterValue::IntChannel(channel)) =
             edited_param_value(&existing, &ParamInput::Int(9), None, Some(5))
         else {
             panic!("an int edit keeps the int channel");
         };
-        let ChannelSource::Keyframes(curve) = &channel.source else {
+        let IntChannelSource::Keyframes(curve) = &channel.source else {
             panic!("the curve survives: {:?}", channel.source);
         };
         assert_eq!(curve.len(), 3, "a key was added at frame 5");
-        assert_eq!(curve.sample(5.0), 9.0);
-        assert_eq!(curve.sample(0.0), 6.0, "the existing keys are untouched");
+        assert_eq!(curve.sample(5.0), 9);
+        assert_eq!(curve.sample(0.0), 6, "the existing keys are untouched");
     }
 
     /// A constant int channel updates its constant and stays a channel; a
     /// plain `Int` stays a plain `Int`.
     #[test]
     fn int_edit_updates_a_constant_int_channel() {
-        let existing = ParameterValue::IntChannel(AnimationChannel::constant(6.0));
+        use crate::animation::{IntChannel, IntChannelSource};
+        let existing = ParameterValue::IntChannel(IntChannel::constant(6));
         let Some(ParameterValue::IntChannel(channel)) =
             edited_param_value(&existing, &ParamInput::Int(9), None, Some(5))
         else {
             panic!("expected an int channel");
         };
-        assert!(matches!(channel.source, ChannelSource::Constant(v) if v == 9.0));
+        assert!(matches!(channel.source, IntChannelSource::Constant(9)));
 
         assert_eq!(
             edited_param_value(&ParameterValue::Int(6), &ParamInput::Int(9), None, Some(5)),
@@ -515,7 +510,7 @@ mod tests {
         use crate::animation::StepCurve;
         assert!(
             edited_param_value(
-                &ParameterValue::IntChannel(AnimationChannel::constant(6.0)),
+                &ParameterValue::IntChannel(crate::animation::IntChannel::constant(6)),
                 &ParamInput::Float(9.0),
                 None,
                 Some(5),

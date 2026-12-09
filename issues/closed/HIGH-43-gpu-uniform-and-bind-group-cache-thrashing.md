@@ -1,5 +1,7 @@
 # [HIGH-43] GPU ディスパッチの Uniform / BindGroup キャッシュがアニメーション時に 100% ミスし、3D パスも毎フレーム未プールバッファを生成する
 
+> **解決済み**: `OVERHAUL-4-01` / `SWEEP-2-02`, `SWEEP-2-03`（#675）。`BindingKind::UniformBuffer` を `has_dynamic_offset: true` とし、`DispatchState` に動的オフセット付き `UniformSlab` を導入して `BindGroupKey` から Uniform の生バイト列を除外した。3D パス（`scene_pass::record`）にも grow-only の `SceneScratch` バッファ群とキャッシュ済み BindGroup（ライト数減少時の末尾ゼロクリアとテクスチャ退避連動付き）を導入し、アニメーション再生・連続 3D 描画で 2 フレーム目以降のバッファ／BindGroup 生成が 0 になる回帰テストを追加した。
+
 | 項目 | 内容 |
 | --- | --- |
 | 深刻度 | high |

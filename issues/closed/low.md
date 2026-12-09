@@ -300,3 +300,17 @@ CPU の adjustment merge（`comp/merge.rs:190-200`）は等価な mix の前に�
 `FrameBuffer::new_zeroed`（4K で約 33MB）をノードごと・フレームごとに確保する。
 `FrameBuffer.data` は `Arc<[f32]>` なので、解像度ごとに共有ゼロフレームを持てば clone は無料。
 → 解像度ごとに1枚キャッシュ（thread-local か hooks 上）して Arc を clone。
+
+**LOW-GPU-04 | debt | TexturePool の帳簿: `by_key` エントリが削除されない、LRU 走査が O(n)、usage 完全一致キーで共有が制限される**
+（**解決済み**: `OVERHAUL-4-01` / `SWEEP-2-04`（#675）。`LruBudget` を `HashMap` + `BTreeMap` による O(log n) 実装へ置き換え、`TexturePool` / `BufferPool` の acquire・evict 時に空になった `by_key` バケットを削除するようにした。多数解像度通過時にバケット数が有界に留まるテストを追加）
+`crates/ravel-gpu/src/texture_pool.rs:137-167`, `:240-293`
+`by_key` は distinct な `TextureKey` ごとのエントリを永久保持する（空になった Vec も drop されない）
+ため、多様な解像度に触れる長時間セッションでマップが無制限に増える（小さいがリーク）。
+`LruBudget::remove` は線形走査、`evict_overflow` は最悪 O(n²)。
+プーリングは usage フラグの完全一致を要求するため、Rgba16Float RENDER_ATTACHMENT のラスタターゲットと
+rw コンピュートテクスチャは同サイズでも別サブプールになる（仕様通りだが 512MiB 予算の調整時に留意）。
+（再利用自体は正しく動作することを確認済み: acquire は LIFO で pop、
+acquire/release/evict で LRU / idle / by_key が整合、`GpuFrameBuffer` は最後の drop で
+リースをちょうど1回返す。）
+→ 空になった `by_key` エントリを削除。プールが大きくなるなら `LruBudget` を順序付きマップか
+intrusive list に変更。

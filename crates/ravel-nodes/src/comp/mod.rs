@@ -45,7 +45,7 @@ pub use generate::{
 pub use grade::{CompGradeProcessor, GradeKind};
 pub use key::{CompKeyProcessor, comp_key_mode_is_known};
 pub use mask::CompMaskProcessor;
-pub use matte::CompMatteProcessor;
+pub use matte::{CompMatteGpuProcessor, CompMatteProcessor};
 pub use merge::{CompMergeGpuProcessor, CompMergeProcessor};
 pub use opacity::{CompOpacityGpuProcessor, CompOpacityProcessor};
 pub use solid::CompSolidProcessor;
@@ -100,8 +100,38 @@ pub(crate) fn layer_local_frame(layer: &Layer, ctx: &EvalContext) -> f64 {
     layer.local_frame_continuous(ctx.sample_frame())
 }
 
+/// Shared zero-filled transparent frame per resolution (`LOW-GPU-03`).
+///
+/// `FrameBuffer` stores its pixels in an `Arc<[f32]>`, so sharing one frame
+/// per resolution eliminates repeated multi-megabyte zero allocations when
+/// layers are outside their display interval or media assets are offline.
+pub(crate) fn transparent_frame(width: u32, height: u32) -> Arc<FrameBuffer> {
+    use std::sync::{Mutex, OnceLock};
+
+    const MAX_CACHED_RESOLUTIONS: usize = 8;
+    type TransparentCache = Mutex<Vec<((u32, u32), Arc<FrameBuffer>)>>;
+    static CACHE: OnceLock<TransparentCache> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(Vec::new()));
+    let mut entries = cache.lock().expect("transparent frame cache poisoned");
+    if let Some(pos) = entries
+        .iter()
+        .position(|(dims, _)| *dims == (width, height))
+    {
+        let entry = entries.remove(pos);
+        let frame = Arc::clone(&entry.1);
+        entries.push(entry);
+        return frame;
+    }
+    let frame = Arc::new(FrameBuffer::new_zeroed(width, height));
+    if entries.len() >= MAX_CACHED_RESOLUTIONS {
+        entries.remove(0);
+    }
+    entries.push(((width, height), Arc::clone(&frame)));
+    frame
+}
+
 pub(crate) fn transparent(ctx: &EvalContext) -> Arc<dyn NodeData> {
-    Arc::new(FrameBuffer::new_zeroed(ctx.resolution.0, ctx.resolution.1))
+    transparent_frame(ctx.resolution.0, ctx.resolution.1)
 }
 
 /// The context a layer's own network is evaluated in: composition time
@@ -701,5 +731,25 @@ mod tests {
         ev.set_document(Arc::new(adjustment_document(0, Some(4.0), 12)));
 
         assert_eq!(adjust_starts(&mut ev, &root, adjust, &counter, 9), 1);
+    }
+
+    #[test]
+    fn transparent_shares_the_same_backing_frame_per_resolution() {
+        let ctx_a = EvalContext::new(0, FPS, (16, 8));
+        let ctx_b = EvalContext::new(5, FPS, (16, 8));
+        let ctx_c = EvalContext::new(0, FPS, (8, 4));
+        let a = transparent(&ctx_a);
+        let b = transparent(&ctx_b);
+        let c = transparent(&ctx_c);
+        assert!(
+            Arc::ptr_eq(&a, &b),
+            "same resolution must reuse the shared Arc<FrameBuffer>"
+        );
+        assert!(!Arc::ptr_eq(&a, &c));
+        let fb_a = a.downcast_ref::<FrameBuffer>().unwrap();
+        let fb_c = c.downcast_ref::<FrameBuffer>().unwrap();
+        assert_eq!((fb_a.width, fb_a.height), (16, 8));
+        assert_eq!((fb_c.width, fb_c.height), (8, 4));
+        assert!(fb_a.as_f32().iter().all(|&v| v == 0.0));
     }
 }

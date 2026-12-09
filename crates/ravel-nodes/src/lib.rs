@@ -380,8 +380,12 @@ mod tests {
             "time.freeze",
             "time.frame_blend",
             "comp.transform",
+            "comp.matte.alpha",
+            "comp.matte.luma_inverted",
             "comp.merge.normal",
             "comp.merge.adjustment",
+            "image.media",
+            "mesh.import",
         ]
         .iter()
         .enumerate()

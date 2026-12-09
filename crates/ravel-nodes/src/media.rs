@@ -158,7 +158,7 @@ impl MediaProcessor {
         if warned.insert(label.to_string()) {
             tracing::warn!("media: asset {label}: {}", detail());
         }
-        Arc::new(FrameBuffer::new_zeroed(ctx.resolution.0, ctx.resolution.1))
+        crate::comp::transparent(ctx)
     }
 
     /// Log an inferred (not user-set) input colour space once per asset.
@@ -269,6 +269,14 @@ fn asset_label(reference: &str, entry: Option<&MediaAssetEntry>) -> String {
 }
 
 impl NodeProcessor for MediaProcessor {
+    /// Internal reader cache is keyed by `(path, color_space, revision)` and
+    /// `asset_id` is read from `params` on each evaluation, so parameter edits
+    /// must invalidate cached frames rather than dropping the open decoder
+    /// (`MED-GPU-12`).
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
     fn process(
         &self,
         _node: &Node,
@@ -1462,5 +1470,61 @@ mod tests {
             "the relinked asset was served the old file's frame"
         );
         assert_eq!(reads.load(Ordering::SeqCst), 2, "the new file was read");
+    }
+
+    /// Issue MED-GPU-12: `MediaProcessor` opts out of rebuild on node edits so
+    /// the open container decoder survives unrelated parameter edits and only
+    /// reopens when the resolved path / colour space / revision changes.
+    #[test]
+    fn media_processor_opts_out_of_rebuild_and_reuses_reader_until_path_changes() {
+        let opens = Arc::new(AtomicUsize::new(0));
+        let opens_for_factory = opens.clone();
+        let inner = fake_factory(FrameRate::new(24, 1), None);
+        let counting_factory: ReaderFactory = Arc::new(move |path, cs| {
+            opens_for_factory.fetch_add(1, Ordering::SeqCst);
+            inner(path, cs)
+        });
+        let processor = MediaProcessor::with_factories_and_cache(
+            counting_factory,
+            default_image_reader_factory(),
+            MediaFrameCache::standalone(),
+        );
+        assert!(!processor.rebuild_on_node_change());
+
+        let clip_a = MediaAssetEntry::from_absolute("/fake/clip_a.mp4");
+        let clip_b = MediaAssetEntry::from_absolute("/fake/clip_b.mp4");
+
+        let (mut ev, graph) = media_evaluator(processor, clip_a);
+        let ctx = EvalContext::new(0, FrameRate::new(30, 1), (4, 4));
+        let _ = ev.evaluate(&graph, NodeId::new(1), &ctx).unwrap();
+        assert_eq!(opens.load(Ordering::SeqCst), 1);
+
+        // Invalidate and re-evaluate at a new frame with the same path:
+        // reader stays open and is not reopened.
+        ev.invalidate_node(NodeId::new(1));
+        let _ = ev
+            .evaluate(
+                &graph,
+                NodeId::new(1),
+                &EvalContext::new(2, ctx.fps, (4, 4)),
+            )
+            .unwrap();
+        assert_eq!(
+            opens.load(Ordering::SeqCst),
+            1,
+            "same path must reuse the open decoder"
+        );
+
+        // Relink to a different path: decoder must reopen once.
+        ev.set_document(Arc::new(
+            Document::default().with_media_asset_entry(test_asset(), clip_b),
+        ));
+        ev.invalidate_node(NodeId::new(1));
+        let _ = ev.evaluate(&graph, NodeId::new(1), &ctx).unwrap();
+        assert_eq!(
+            opens.load(Ordering::SeqCst),
+            2,
+            "changing the resolved path must reopen the decoder"
+        );
     }
 }

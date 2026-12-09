@@ -89,6 +89,13 @@ fn record(scene: Arc<Scene>, geometry: Arc<Geometry>) -> Arc<dyn NodeData> {
 }
 
 impl NodeProcessor for MeshImportProcessor {
+    /// The parsed model cache is keyed by `(path, revision)` and `asset_id` is
+    /// read from `params` on each evaluation, so parameter edits must not
+    /// discard the loaded mesh (`MED-GPU-12`).
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
     fn process(
         &self,
         _node: &Node,
@@ -120,5 +127,75 @@ impl NodeProcessor for MeshImportProcessor {
             Ok((scene, geometry)) => Ok(record(Arc::clone(scene), Arc::clone(geometry))),
             Err(error) => Ok(self.empty(&label, || error.clone())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ravel_core::composition::{Document, MediaAssetEntry};
+    use ravel_core::eval::{Evaluator, ResolvedValue};
+    use ravel_core::id::NodeId;
+    use ravel_core::types::FrameRate;
+
+    fn tiny_obj() -> &'static str {
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
+    }
+
+    /// Issue MED-GPU-12: `MeshImportProcessor` opts out of rebuild on node
+    /// change and reuses its cached parse until the path or revision changes.
+    #[test]
+    fn mesh_import_reuses_parsed_cache_until_path_or_revision_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path_a = dir.path().join("a.obj");
+        let path_b = dir.path().join("b.obj");
+        std::fs::write(&path_a, tiny_obj()).unwrap();
+        std::fs::write(&path_b, tiny_obj()).unwrap();
+
+        let proc = MeshImportProcessor::from_node(&Node::new(NodeId::new(1), "mesh.import"));
+        assert!(!proc.rebuild_on_node_change());
+
+        let asset_id = AssetId::new(1);
+        let make_doc = |path: &std::path::Path, rev: u64| {
+            let mut entry = MediaAssetEntry::from_absolute(path);
+            entry.content_revision = rev;
+            Arc::new(Document::default().with_media_asset_entry(asset_id, entry))
+        };
+
+        let ctx = EvalContext::new(0, FrameRate::new(30, 1), (4, 4));
+        let node = Node::new(NodeId::new(1), "mesh.import");
+        let mut params = ResolvedParams::default();
+        params.set("asset_id", ResolvedValue::Str(asset_id.to_param_value()));
+
+        let mut scope = Evaluator::new();
+        scope.set_document(make_doc(&path_a, 1));
+        let out1 = proc.process(&node, &ctx, &[], &params, &mut scope).unwrap();
+        let rec1 = out1.downcast_ref::<PortRecord>().unwrap();
+
+        // Same path & revision: returns the exact same cached Arc<Scene>.
+        let out2 = proc.process(&node, &ctx, &[], &params, &mut scope).unwrap();
+        let rec2 = out2.downcast_ref::<PortRecord>().unwrap();
+        assert!(
+            Arc::ptr_eq(&rec1.0[0], &rec2.0[0]),
+            "same path and revision must reuse cached scene Arc"
+        );
+
+        // Changing revision forces a fresh parse.
+        scope.set_document(make_doc(&path_a, 2));
+        let out3 = proc.process(&node, &ctx, &[], &params, &mut scope).unwrap();
+        let rec3 = out3.downcast_ref::<PortRecord>().unwrap();
+        assert!(
+            !Arc::ptr_eq(&rec1.0[0], &rec3.0[0]),
+            "content revision bump must re-parse the model"
+        );
+
+        // Changing path forces a fresh parse.
+        scope.set_document(make_doc(&path_b, 2));
+        let out4 = proc.process(&node, &ctx, &[], &params, &mut scope).unwrap();
+        let rec4 = out4.downcast_ref::<PortRecord>().unwrap();
+        assert!(
+            !Arc::ptr_eq(&rec3.0[0], &rec4.0[0]),
+            "changing the path must re-parse the model"
+        );
     }
 }

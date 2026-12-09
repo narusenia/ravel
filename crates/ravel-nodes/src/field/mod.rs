@@ -631,6 +631,12 @@ impl GpuApplyFieldProcessor {
 }
 
 impl NodeProcessor for GpuApplyFieldProcessor {
+    /// Holds only the shared GPU field backend and reads every setting from
+    /// `params` per evaluation (`MED-GPU-12`).
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
     fn process(
         &self,
         node: &Node,
@@ -2500,5 +2506,16 @@ mod tests {
         assert!(!AngleFieldProcessor.is_time_dependent());
         assert!(!ComponentFieldProcessor.is_time_dependent());
         assert!(!ComposeFieldProcessor::new(2).is_time_dependent());
+    }
+
+    #[test]
+    fn gpu_apply_field_processor_opts_out_of_rebuild_on_node_change() {
+        let Ok(gpu) = ravel_gpu::GpuContext::new_blocking() else {
+            return;
+        };
+        let buffers = crate::shared_buffer_pool(&gpu);
+        let backend = Arc::new(GpuFieldBackend::new(gpu, buffers));
+        let proc = GpuApplyFieldProcessor::new(backend);
+        assert!(!proc.rebuild_on_node_change());
     }
 }

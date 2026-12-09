@@ -1483,10 +1483,10 @@ BGRA u8 の毎ピクセル CPU ループ。20 回の中央値）:
 ## 表示変換を GPU へ移したあと（`CM-7`）
 
 計測日: 2026-08-10。環境: Apple M 系 / macOS / `--release`。ハーネス:
-`crates/ravel-nodes/tests/display_transform.rs` の
+`crates/ravel-nodes/tests/integration/display_transform.rs` の
 `measure_display_transform_cost`（`#[ignore]`、
-`cargo test -p ravel-nodes --release --test display_transform
-measure_display_transform_cost -- --ignored --nocapture`）。
+`cargo test -p ravel-nodes --release --test integration
+display_transform::measure_display_transform_cost -- --ignored --nocapture`）。
 1920×1080、1 ラウンドで旧経路と新経路を**交互に**測って 20 ラウンドの平均、
 3 回実行。**loadavg 10.8〜14.2**（この機体は静穏にならない）。
 
@@ -1518,12 +1518,12 @@ measure_display_transform_cost -- --ignored --nocapture`）。
 
 計画: `zero-copy-viewer-plan.md`。計測日: 2026-08-10。
 環境: Apple M 系 / macOS / `--release`。ハーネス:
-`crates/ravel-app/tests/viewer_roundtrip.rs` の
+`crates/ravel-app/tests/integration/viewer_roundtrip.rs` の
 `measure_viewer_roundtrip_breakdown`（`#[ignore]`）。
 
 ```text
-cargo test -p ravel-app --release --test viewer_roundtrip \
-    measure_viewer_roundtrip_breakdown -- --ignored --nocapture
+cargo test -p ravel-app --release --test integration \
+    viewer_roundtrip::measure_viewer_roundtrip_breakdown -- --ignored --nocapture
 ```
 
 **loadavg 2.53〜2.58**（1 分値。ハーネスが開始時に出力した値）。上の `CM-7`
@@ -1795,10 +1795,10 @@ UI スレッドで走り、`#[gpui::test]` ではそれがテスト自身のス�
 ### 測り方
 
 ```bash
-cargo test -p ravel-app --test panel_rebuild_gate -- --nocapture
+cargo test -p ravel-app --test integration panel_rebuild_gate:: -- --nocapture
 ```
 
-`crates/ravel-app/tests/panel_rebuild_gate.rs` の `*_sync_counts` 3 本が、
+`crates/ravel-app/tests/integration/panel_rebuild_gate.rs` の `*_sync_counts` 3 本が、
 5 パネルを実際に開いた 1 ウィンドウに対して 1 ジェスチャーを流し、
 `sync counts [シナリオ名]:` の見出しで 5 つのカウンタを印字したうえで
 assert する。数字を変える変更は、印字を読んで assert を更新すること。
@@ -1915,11 +1915,11 @@ sync 合計が 0」を測るには 5 つ目が必要になる。
 
 #### どのテストが何を測るか
 
-いずれも `crates/ravel-app/tests/panel_rebuild_gate.rs`。`--nocapture` を付けると
+いずれも `crates/ravel-app/tests/integration/panel_rebuild_gate.rs`。`--nocapture` を付けると
 同じ `sync counts [シナリオ名]:` の形で印字する。
 
 ```bash
-cargo test -p ravel-app --test panel_rebuild_gate -- --nocapture
+cargo test -p ravel-app --test integration panel_rebuild_gate:: -- --nocapture
 ```
 
 | テスト | 測るもの |

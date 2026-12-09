@@ -353,8 +353,7 @@ format v4 のまま `#[serde(default)]` の追加フィールドとして入り�
 
 - **コンポジションだけを歩く。** 型は**別のレイヤーの** `net.out` から来る
   ので、判定は `registry::builtin::dependent_port_updates` に渡す
-  `Composition` が要る。平坦グラフには所有コンポジションが無く、兄弟レイヤー
-  も無いので歩かない（渡せる `Composition` が無い呼び出しには
+  `Composition` が要る（渡せる `Composition` が無い呼び出しには
   `dependent_port_updates` が空を返す＝確実な no-op）。入れ子は
   `graph_walk::map_subnets` で届く
 - **型が追随した結果エッジが落ちることがある。** 新しい型を受理しない入力へ
@@ -377,7 +376,7 @@ format v4 のまま `#[serde(default)]` の追加フィールドとして入り�
 
 型付きパスを書くときの注意:
 
-- **全グラフを走査する**: 平坦グラフ、各 `Layer::network`、`Node::subnet` の内側。
+- **全グラフを走査する**: 各 `Layer::network`、`Node::subnet` の内側。
   走査そのものは共有する — 文書側が `Document::map_graphs`、入れ子側が
   `composition::graph_walk::map_subnets`。新しい移行は 1 グラフの書き換えだけを
   書き、走査は使い回す

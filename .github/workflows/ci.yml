@@ -463,7 +463,7 @@ jobs:
   # Linux is where the headless `ravel-cli` is meant to run, and nothing else
   # builds for it. `cargo check --workspace` type-checks everything including
   # `ravel-app` (GPUI), which is why the system libraries below are needed;
-  # the tests cover `ravel-cli`, which links no ALSA (`tests/cli_binary.rs`).
+  # the tests cover `ravel-cli`, which links no ALSA (`tests/integration/cli_binary.rs`).
   # GPU tests skip on a runner without an adapter (docs/dev/testing.md).
   #
   # The package list is the one `docs/dev/testing.md` uses for its Linux

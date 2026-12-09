@@ -106,8 +106,7 @@
   - [x] 同一パネルを 2 枚出し、ビュー状態が独立している
         （Viewer を「Duplicate into Split」で 2 枚並べ、片方だけグリッド
         オーバーレイを ON にして状態が分かれることを実機確認。インスタンスは
-        別エンティティなので独立は構造上の帰結。なお `ravel_ui::ViewStates`
-        自体は現時点で呼び出し元ゼロ）
+        別エンティティなので独立は構造上の帰結）
   - [x] 全プリセットで全 17 パネルの View トグルが機能する
         （`view.toggle_*` は 14 コマンドで 17 種すべてに到達する —
         `view.toggle_scopes` が Waveform / Vectorscope / Histogram / Parade を

@@ -713,7 +713,7 @@ struct SubgraphTemplate {
 ### document/main.ron (RON形式、フォーマット v13)
 
 現行フォーマットの主体。`Document`（`ravel-core::composition::Document`）全体を
-pretty RON で永続化する: レガシー平坦グラフ、全 Composition/Layer（各レイヤーの
+pretty RON で永続化する: 全 Composition/Layer（各レイヤーの
 ネットワーク・シェルプロパティ・予約フィールド含む）、メディアアセット
 （`MediaAssetEntry`。v4 で相対 / 変数パス対応、v8 で入力色空間の明示指定
 `color_space` を追加）、公開パラメータ宣言（`exposed_parameters`。v7 で追加）。

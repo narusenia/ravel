@@ -11,7 +11,7 @@
 //! templates that stamp an initial network (REQ-LAYER-008).
 //!
 //! Compositions are stored in the document as
-//! `imbl::HashMap<CompId, Arc<Composition>>` alongside the main `Graph`,
+//! `imbl::HashMap<CompId, Arc<Composition>>`,
 //! enabling structural sharing for undo.
 
 pub mod asset;

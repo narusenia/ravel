@@ -13,9 +13,7 @@
 use crate::error::AudioError;
 use crate::sync::{SyncClock, TransportSync};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{
-    Device, FromSample, Sample, SampleFormat, SampleRate, SizedSample, Stream, StreamConfig,
-};
+use cpal::{Device, FromSample, I24, Sample, SampleFormat, SizedSample, Stream, StreamConfig, U24};
 use crossbeam_channel::Receiver;
 use std::sync::Arc;
 
@@ -137,7 +135,7 @@ pub fn default_device_config(device: &Device) -> Result<OutputConfig, AudioError
     let sample_format = supported.sample_format();
     let config: StreamConfig = supported.into();
     Ok(OutputConfig {
-        sample_rate: config.sample_rate.0,
+        sample_rate: config.sample_rate,
         channels: config.channels,
         buffer_size: match config.buffer_size {
             cpal::BufferSize::Fixed(size) => Some(size),
@@ -166,7 +164,7 @@ pub(crate) fn build_output_stream(
 ) -> Result<Stream, AudioError> {
     let stream_config = StreamConfig {
         channels: config.channels,
-        sample_rate: SampleRate(config.sample_rate),
+        sample_rate: config.sample_rate,
         buffer_size: match config.buffer_size {
             Some(size) => cpal::BufferSize::Fixed(size),
             None => cpal::BufferSize::Default,
@@ -176,7 +174,7 @@ pub(crate) fn build_output_stream(
     match config.sample_format {
         SampleFormat::I8 => build_output_stream_for::<i8>(
             device,
-            &stream_config,
+            stream_config,
             config.channels,
             chunk_rx,
             sync_clock,
@@ -184,7 +182,15 @@ pub(crate) fn build_output_stream(
         ),
         SampleFormat::I16 => build_output_stream_for::<i16>(
             device,
-            &stream_config,
+            stream_config,
+            config.channels,
+            chunk_rx,
+            sync_clock,
+            transport,
+        ),
+        SampleFormat::I24 => build_output_stream_for::<I24>(
+            device,
+            stream_config,
             config.channels,
             chunk_rx,
             sync_clock,
@@ -192,7 +198,7 @@ pub(crate) fn build_output_stream(
         ),
         SampleFormat::I32 => build_output_stream_for::<i32>(
             device,
-            &stream_config,
+            stream_config,
             config.channels,
             chunk_rx,
             sync_clock,
@@ -200,7 +206,7 @@ pub(crate) fn build_output_stream(
         ),
         SampleFormat::I64 => build_output_stream_for::<i64>(
             device,
-            &stream_config,
+            stream_config,
             config.channels,
             chunk_rx,
             sync_clock,
@@ -208,7 +214,7 @@ pub(crate) fn build_output_stream(
         ),
         SampleFormat::U8 => build_output_stream_for::<u8>(
             device,
-            &stream_config,
+            stream_config,
             config.channels,
             chunk_rx,
             sync_clock,
@@ -216,7 +222,15 @@ pub(crate) fn build_output_stream(
         ),
         SampleFormat::U16 => build_output_stream_for::<u16>(
             device,
-            &stream_config,
+            stream_config,
+            config.channels,
+            chunk_rx,
+            sync_clock,
+            transport,
+        ),
+        SampleFormat::U24 => build_output_stream_for::<U24>(
+            device,
+            stream_config,
             config.channels,
             chunk_rx,
             sync_clock,
@@ -224,7 +238,7 @@ pub(crate) fn build_output_stream(
         ),
         SampleFormat::U32 => build_output_stream_for::<u32>(
             device,
-            &stream_config,
+            stream_config,
             config.channels,
             chunk_rx,
             sync_clock,
@@ -232,7 +246,7 @@ pub(crate) fn build_output_stream(
         ),
         SampleFormat::U64 => build_output_stream_for::<u64>(
             device,
-            &stream_config,
+            stream_config,
             config.channels,
             chunk_rx,
             sync_clock,
@@ -240,7 +254,7 @@ pub(crate) fn build_output_stream(
         ),
         SampleFormat::F32 => build_output_stream_for::<f32>(
             device,
-            &stream_config,
+            stream_config,
             config.channels,
             chunk_rx,
             sync_clock,
@@ -248,7 +262,7 @@ pub(crate) fn build_output_stream(
         ),
         SampleFormat::F64 => build_output_stream_for::<f64>(
             device,
-            &stream_config,
+            stream_config,
             config.channels,
             chunk_rx,
             sync_clock,
@@ -262,7 +276,7 @@ pub(crate) fn build_output_stream(
 
 fn build_output_stream_for<T>(
     device: &Device,
-    stream_config: &StreamConfig,
+    stream_config: StreamConfig,
     channel_count: u16,
     chunk_rx: Receiver<AudioChunk>,
     sync_clock: Arc<SyncClock>,

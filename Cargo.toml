@@ -93,9 +93,11 @@ bytemuck = { version = "1", features = ["derive"] }
 pollster = "0.4"
 
 # Audio
-cpal = "0.15"
+cpal = "0.18"
 dasp_sample = "0.11"
-rubato = "0.14"
+# `default-features = false` drops `fft_resampler` (`realfft` / `num-complex`):
+# `ravel-audio` only uses the asynchronous sinc resampler.
+rubato = { version = "5.1", default-features = false }
 
 # Shared dependencies
 thiserror = "2"

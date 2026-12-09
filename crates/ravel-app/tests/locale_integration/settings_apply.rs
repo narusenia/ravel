@@ -12,8 +12,8 @@
 //! here rather than pass against a fixture.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
+use crate::TEST_LOCK;
 use gpui::{AppContext as _, TestAppContext};
 use ravel_app::app_settings::{
     self, DEFAULT_LOCALE, LocaleOutcome, SettingsScope, read_global_settings_at,
@@ -22,14 +22,6 @@ use ravel_app::project_state::{ProjectState, disable_background_eval_for_tests};
 use ravel_i18n::t;
 use ravel_project::ProjectFile;
 use ravel_project::settings::SettingsLayer;
-
-/// The locale store is process-global and these tests switch it; serialize
-/// them the way `ravel-i18n`'s own tests do.
-///
-/// Poisoning is recovered from rather than propagated: a failing assertion
-/// would otherwise turn every later test in this binary into a lock panic and
-/// bury the failure that actually mattered.
-static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn locale_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/locales")

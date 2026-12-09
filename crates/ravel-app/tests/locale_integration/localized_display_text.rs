@@ -14,6 +14,7 @@
 //! store there would leak into every other test of that binary — so this
 //! coverage lives in its own binary with the real catalogs loaded.
 
+use crate::TEST_LOCK;
 use ravel_app::panels::properties::{enum_option_label, enum_row_label, read_only_value};
 use ravel_app::panels::timeline::channel_name_label;
 use ravel_app::panels::viewer::resolution_label;
@@ -34,11 +35,6 @@ use ravel_ui::properties::layer::{
     DURATION_FRAMES, PARENT_NONE, SOURCE_AUDIO, SOURCE_NETWORK, SOURCE_NULL, sections_for_layer,
 };
 use ravel_ui::properties::{PropertyField, split_counted_value};
-use std::sync::Mutex;
-
-/// The i18n store is process-global and these tests switch the active locale;
-/// serialize them so a parallel test never observes another test's locale.
-static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn init_i18n() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/locales");

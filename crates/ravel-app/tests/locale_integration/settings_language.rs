@@ -18,7 +18,8 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Mutex;
+
+use crate::TEST_LOCK;
 
 use gpui::{
     AnyWindowHandle, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Pixels,
@@ -49,10 +50,6 @@ const WINDOW_SIZE: Size<Pixels> = Size {
     width: px(900.0),
     height: px(700.0),
 };
-
-/// Serializes the locale switches in this binary; poisoning is recovered from so
-/// one failed assertion does not bury the rest.
-static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn locale_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/locales")

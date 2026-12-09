@@ -7,8 +7,6 @@
 //! bridge's own behaviour (what is offered, what each failure is called), not
 //! the app's: the app's half is tested in `ravel-app`.
 
-#![cfg(unix)]
-
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};

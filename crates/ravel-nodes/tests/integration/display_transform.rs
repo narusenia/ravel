@@ -473,8 +473,8 @@ fn hooks_without_the_display_transform_still_yield_a_linear_frame() {
 /// asserts, so it stays out of the normal test run:
 ///
 /// ```text
-/// cargo test -p ravel-nodes --release --test display_transform \
-///     measure_display_transform_cost -- --ignored --nocapture
+/// cargo test -p ravel-nodes --release --test integration \
+///     display_transform::measure_display_transform_cost -- --ignored --nocapture
 /// ```
 ///
 /// **What it compares.** `before` is the path `CM-7` replaced, reconstructed

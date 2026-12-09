@@ -6,8 +6,8 @@
 //! rather than asserts, so it stays out of the normal test run:
 //!
 //! ```text
-//! cargo test -p ravel-app --release --test viewer_roundtrip \
-//!     measure_viewer_roundtrip_breakdown -- --ignored --nocapture
+//! cargo test -p ravel-app --release --test integration \
+//!     viewer_roundtrip::measure_viewer_roundtrip_breakdown -- --ignored --nocapture
 //! ```
 //!
 //! **What it breaks down.** After `CM-7`, a finished GPU-resident frame

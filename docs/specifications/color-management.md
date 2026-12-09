@@ -217,7 +217,7 @@ API とテストだけがこの経路を通る。
 
 **伝達関数の一致・LUT の補間・`quality` 直交は実機でしか確かめられない。**
 この単位に触る変更は、アダプタのある機体で
-`cargo test -p ravel-nodes --test display_transform` を通すこと。
+`cargo test -p ravel-nodes --test integration display_transform::` を通すこと。
 
 ### 残っている上限: リードバックそのもの
 

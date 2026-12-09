@@ -190,7 +190,7 @@ observe-global crates/ravel-app/src/panels/attribute_spreadsheet.rs ActiveCompos
 # change (HIGH-07). Counting publications is only observable by subscribing to
 # the global — `set_global` wakes observers even when the value is identical,
 # which is exactly the cost under test.
-observe-global crates/ravel-app/tests/panel_rebuild_gate.rs CanvasSelection
+observe-global crates/ravel-app/tests/integration/panel_rebuild_gate.rs CanvasSelection
 
 # Durable shared state (the resolved settings, `SET-1`), and the one thing a
 # repaint cannot reach: the platform menu bar is not part of any window's
@@ -212,8 +212,8 @@ observe-global crates/ravel-app/src/app_settings.rs ThemeRegistry
 # integration_ffmpeg) and the FFmpeg AVFrame.data plane pointer array
 # (decoder) keep their own representations and may be indexed directly.
 framebuffer-direct-index crates/ravel-media/src/decoder.rs data-index
-framebuffer-direct-index crates/ravel-media/tests/audio_sample_format.rs data-index
-framebuffer-direct-index crates/ravel-media/tests/integration_ffmpeg.rs data-index
+framebuffer-direct-index crates/ravel-media/tests/integration/audio_sample_format.rs data-index
+framebuffer-direct-index crates/ravel-media/tests/integration/integration_ffmpeg.rs data-index
 
 # Theme hex strings, not a display of the composite. `hex_color_string` is the
 # inverse of `parse_hex_color`: both sides move between a theme *file's* own

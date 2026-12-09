@@ -10,16 +10,11 @@
 //! palette's candidates carry locale-resolved strings, and a Japanese query
 //! matches them (REQ: 日本語ロケールで日本語の語句で検索できる).
 
+use crate::TEST_LOCK;
 use ravel_app::node_editor::palette::search_candidates;
 use ravel_core::registry::NodeRegistry;
 use ravel_core::registry::builtin::register_builtins;
 use ravel_ui::node_search::filter_candidates;
-use std::sync::Mutex;
-
-/// The i18n store is process-global and these tests switch the active
-/// locale; serialize them the same way `ravel-i18n`'s own tests do, so a
-/// parallel test never observes another test's locale.
-static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn init_i18n() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/locales");

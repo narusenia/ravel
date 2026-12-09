@@ -31,7 +31,7 @@
 //! The predicate check is not vacuous, and that was measured rather than
 //! assumed. To reproduce: in `crates/ravel-app/src/workspace.rs`, change the
 //! asset loop's context back to `None` — the shape `MED-APP-16` reported — and
-//! run `cargo test -p ravel-app --test keybinding_overrides`.
+//! run `cargo test -p ravel-app --test integration keybinding_overrides::`.
 //! `no_binding_is_registered_without_a_context` fails with
 //! `'s' is bound with no key context`, and
 //! `asset_and_user_bindings_are_both_scoped_out_of_text_input` fails with

@@ -11,6 +11,7 @@
 //! with a locale entry shows its description, parameter docs, and
 //! localized port type names.
 
+use crate::TEST_LOCK;
 use ravel_app::node_editor::hover_popover::{data_type_name, hover_info};
 use ravel_app::panels::node_editor::node_category_label;
 use ravel_app::panels::properties::append_node_description;
@@ -19,12 +20,6 @@ use ravel_core::registry::NodeRegistry;
 use ravel_core::registry::builtin::register_builtins;
 use ravel_ui::properties::PropertyField;
 use ravel_ui::properties::node::sections_for_node;
-use std::sync::Mutex;
-
-/// The i18n store is process-global and these tests switch the active
-/// locale; serialize them the same way `ravel-i18n`'s own tests do, so a
-/// parallel test never observes another test's locale.
-static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn init_i18n() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/locales");

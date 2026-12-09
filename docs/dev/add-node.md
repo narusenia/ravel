@@ -8,7 +8,7 @@
 
 ## チェックリスト
 
-- [ ] `crates/ravel-core/src/registry/builtin.rs` に `NodeTemplate` を追加
+- [ ] `crates/ravel-nodes/src/builtin.rs` に `NodeTemplate` とプロセッサファクトリのペア登録（`catalog.register(...)` または `BuiltinNode` + `catalog.register_node::<T>()`）を追加
 - [ ] `assets/locales/en.toml` / `ja.toml` に `[node."<type_key>"]` の
       `label`（必須）と `description` / `params.<name>`（任意）を追加
 - [ ] `crates/ravel-app/src/assets.rs` の `RavelIcon::for_node_type` に
@@ -22,21 +22,21 @@
       **同じノードの別パラメータで色かベクタが変わるなら
       `with_color_param_when`**（`attribute.set` の `type` がその形）
 - [ ] `crates/ravel-nodes/src/<領域>/` に `NodeProcessor` の実装を追加
-- [ ] `crates/ravel-nodes/src/lib.rs` の `processor_for_node` の `match` に
-      `type_key` を追加
 - [ ] 単体テスト（プロセッサの入出力）
 - [ ] GPU 版を足す場合: WGSL を `crates/ravel-nodes/src/shaders/` に置き、
       **CPU 経路との等価性テスト**を追加
 - [ ] `mise run check`
 
-**忘れやすいもの**: `processor_for_node` の `match` は `type_key` の文字列比較
-なので、追加を忘れてもコンパイルは通る。テンプレートだけ足すと「ノードは
-置けるが評価されない」状態になる。
+**機械的検証**: テンプレートとプロセッサファクトリは `crates/ravel-nodes/src/builtin.rs`
+の `register_builtin_catalog` で 1 ペアずつ登録する。`every_registered_template_has_a_processor_factory`
+が GPU アダプタ無しで全テンプレートにファクトリがあることを検証する。
 
-## 1. テンプレートを宣言する
+## 1. テンプレートとプロセッサをペアで宣言する
 
-`registry/builtin.rs` にノードの「形」を宣言する。UI（Properties / Node Editor /
-右クリックメニュー）はここだけを見る。
+`crates/ravel-nodes/src/builtin.rs` にノードの「形」とプロセッサファクトリを並べて登録する。
+UI（Properties / Node Editor / 右クリックメニュー）はテンプレートを、評価器は同じカタログの
+`ProcessorRegistry` を引く。`ravel-core` は編集・移行用の最小契約だけを持つため、ノードの
+パラメータ変更で `ravel-core` や下流クレート全体が再ビルドされることはない。
 
 ```rust
 NodeTemplate::new("field.noise", "Noise Field", NodeCategory::Field)

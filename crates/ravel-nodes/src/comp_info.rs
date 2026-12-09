@@ -185,11 +185,12 @@ impl CompReader<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builtin;
     use ravel_core::composition::{Document, Layer};
     use ravel_core::eval::Evaluator;
     use ravel_core::graph::{Graph, Node, ParameterValue};
     use ravel_core::id::{DataTypeId, LayerId, NodeId};
-    use ravel_core::registry::{NodeRegistry, builtin};
+    use ravel_core::registry::NodeRegistry;
     use ravel_core::types::{Color, FrameRate};
 
     const FPS: FrameRate = FrameRate { num: 30, den: 1 };

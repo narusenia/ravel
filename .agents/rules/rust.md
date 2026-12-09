@@ -11,7 +11,7 @@ paths:
 - Keep UI concerns out of `ravel-core`. Core graph, composition, evaluation,
   and persistence logic must work without a live UI.
 - Preserve the immutable graph model. Graph mutations return a new `Graph` and
-  use `im` plus `Arc` for structural sharing.
+  use `imbl` plus `Arc` for structural sharing.
 - Preserve Hybrid Pull + Dirty Notification evaluation. Mark affected nodes
   downstream and pull only the upstream graph required by the requested output.
 - Treat the `Document` snapshot as the undo unit for graph and composition

@@ -6723,7 +6723,7 @@ mod tests {
 
     fn registry() -> ravel_core::registry::NodeRegistry {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        ravel_nodes::builtin::register_builtins(&mut registry);
         registry
     }
 

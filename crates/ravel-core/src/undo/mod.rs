@@ -4,7 +4,7 @@
 //! Undo/redo with structural sharing.
 //!
 //! [`UndoStack`] is an in-memory stack of `Graph` snapshots. Because `Graph`
-//! uses `im::HashMap`, snapshots that share structure pay only for the
+//! uses `imbl::HashMap`, snapshots that share structure pay only for the
 //! changed entries. Undo/redo is an O(1) pointer swap.
 
 pub mod stack;

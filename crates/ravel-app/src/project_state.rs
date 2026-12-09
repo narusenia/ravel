@@ -34,7 +34,6 @@ use ravel_core::eval::{EvalContext, Quality};
 use ravel_core::graph::Graph;
 use ravel_core::id::{AssetId, CompId, LayerId, NodeId};
 use ravel_core::registry::NodeRegistry;
-use ravel_core::registry::builtin::register_builtins;
 use ravel_core::runtime::{
     EvalRequest, EvalService, EvalServiceConfig, EvalUpdate, EvalWorkerHooks, InvalidationHint,
     ReadAhead, ScopedTarget,
@@ -43,6 +42,7 @@ use ravel_core::types::{FrameBuffer, FrameRate};
 use ravel_gpu::{GpuContext, GpuFrameBuffer};
 use ravel_i18n::t;
 use ravel_nodes::DisplayFrame;
+use ravel_nodes::register_builtins;
 use ravel_project::settings::SettingsLayer;
 use ravel_project::ui_state::UiState;
 use ravel_ui::document::{
@@ -505,7 +505,6 @@ fn document_node_ids(document: &Document) -> HashSet<NodeId> {
     }
 
     let mut ids = HashSet::new();
-    scan_graph(&document.graph, &mut ids);
     for comp in document.compositions.values() {
         for layer in &comp.layers {
             scan_graph(&layer.network, &mut ids);
@@ -1202,9 +1201,15 @@ impl ProjectState {
         &self.registry
     }
 
-    /// The same registry as a shared handle, for the overlay snapshot.
+    /// The same registry as a shared handle, for panels and the overlay snapshot.
     pub fn shared_registry(&self) -> Arc<NodeRegistry> {
         self.registry.clone()
+    }
+
+    /// Replace the shared node registry (e.g. when plugins or tests register
+    /// additional templates beyond the built-ins).
+    pub fn set_registry(&mut self, registry: Arc<NodeRegistry>) {
+        self.registry = registry;
     }
 
     /// The composition the UI is editing, resolved in the live document.
@@ -1366,7 +1371,7 @@ impl ProjectState {
     }
 
     /// Save the current document as a `.ravprj` at `path` (File ▸ Save /
-    /// Save As). The document snapshot is cloned cheaply (`im` structural
+    /// Save As). The document snapshot is cloned cheaply (`imbl` structural
     /// sharing) **at request time** and travels with the request, so a
     /// queued save writes the document the user asked about, not whatever
     /// is current when it starts. RON encoding, zip packing, and the file
@@ -1639,10 +1644,14 @@ impl ProjectState {
         self.load_request += 1;
         let request = self.load_request;
         let revision = self.revision;
-        let read = cx.background_executor().spawn({
-            let path = path.clone();
-            async move { ravel_project::ProjectFile::load_with_backup(&path) }
-        });
+        let read =
+            cx.background_executor().spawn({
+                let path = path.clone();
+                let registry = self.registry.clone();
+                async move {
+                    ravel_project::ProjectFile::load_with_backup_and_registry(&path, &registry)
+                }
+            });
         cx.spawn(async move |this, cx| match read.await {
             Ok(loaded) => {
                 let _ = this.update(cx, |this, cx| {

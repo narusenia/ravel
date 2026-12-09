@@ -3,7 +3,7 @@
 
 //! RON serialization of the node graph (`graph/main.ron`).
 //!
-//! The in-memory [`Graph`] uses `im` persistent maps whose iteration order is
+//! The in-memory [`Graph`] uses `imbl` persistent maps whose iteration order is
 //! unspecified. To keep project files **diff-friendly** (a stable text form
 //! where unrelated edits don't reshuffle the file), the graph is projected onto
 //! a [`GraphDoc`] with nodes and edges stored in id-sorted [`Vec`]s before

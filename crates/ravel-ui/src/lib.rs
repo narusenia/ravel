@@ -1,20 +1,19 @@
 // Copyright 2026 Ravel Contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! GPUI-based UI shell for Ravel.
+//! Headless UI shell state for Ravel.
 //!
-//! This crate implements the application shell: the workspace panel taxonomy,
-//! workspace presets (Edit / Node / Color / Motion), the menu bar model, a
-//! fully customizable keybinding system, multi-window / panel-detach
-//! bookkeeping, and the Properties inspector shell. These pieces are kept
-//! framework-agnostic and headless so they are unit-testable without a live
-//! window.
+//! This crate implements the framework-agnostic application shell: the
+//! workspace panel taxonomy, workspace presets (Edit / Node / Color / Motion),
+//! the menu bar model, a customizable keybinding system, multi-window /
+//! panel-detach layout bookkeeping, and headless panel/property state models
+//! so they stay unit-testable without a live window.
 //!
-//! The live GPUI integration — `gpui::App` bootstrap, window creation, native
-//! menu bar wiring, and per-panel views built on `gpui_component`'s dock/sheet
-//! — is layered on top of this state in the application host (`ravel-app`).
+//! The live GPUI stack sits above this crate: docking UI in `ravel-dock`,
+//! Ravel's own widgets and design tokens in `ravel-widgets`, and the concrete
+//! GPUI panels, native menu wiring, and window host in `ravel-app`.
 //! [`AppShell`] is the headless state object that host drives: it owns the
-//! workspace, keybindings, detached windows, and inspector, and exposes command
+//! workspace layout, presets, keybindings, and focus copy, and exposes command
 //! dispatch (`handle_command` / `handle_chord`) plus a live menu-bar builder.
 //!
 //! See `docs/specifications/ui-spec.md`.
@@ -36,7 +35,6 @@ pub mod panels;
 pub mod preset;
 pub mod properties;
 pub mod shell;
-pub mod view_state;
 pub mod window;
 
 pub use command::{CommandId, ToolKind};
@@ -51,7 +49,6 @@ pub use menu::{Menu, MenuBar, MenuItem};
 pub use panel::{DockSlot, PanelKind, PanelVisibility};
 pub use preset::{BuiltinPreset, PresetLibrary, WorkspacePreset};
 pub use shell::{AppShell, CommandOutcome};
-pub use view_state::ViewStates;
 pub use window::{WindowId, WindowPlacement};
 
 #[cfg(test)]

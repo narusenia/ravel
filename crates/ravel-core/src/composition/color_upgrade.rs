@@ -290,11 +290,11 @@ mod tests {
     use super::*;
     use crate::animation::Interpolation;
     use crate::graph::Parameter;
-    use crate::registry::builtin::register_builtins;
+    use crate::registry::test_fixtures::register_test_builtins;
 
     fn registry() -> NodeRegistry {
         let mut registry = NodeRegistry::new();
-        register_builtins(&mut registry);
+        register_test_builtins(&mut registry);
         registry
     }
 

@@ -238,13 +238,14 @@ impl NodeProcessor for SceneLightProcessor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builtin;
     use ravel_core::animation::channel::AnimationChannel;
     use ravel_core::animation::curve::KeyframeCurve;
     use ravel_core::animation::interpolation::Interpolation;
     use ravel_core::eval::Evaluator;
     use ravel_core::graph::{Graph, InputPort, Parameter, ParameterValue};
     use ravel_core::id::{EdgeId, InputPortIndex, NodeId, OutputPortIndex};
-    use ravel_core::registry::{NodeRegistry, builtin};
+    use ravel_core::registry::NodeRegistry;
     use ravel_core::types::{FrameBuffer, FrameRate, Vec2};
 
     fn ctx(comp: (u32, u32)) -> EvalContext {

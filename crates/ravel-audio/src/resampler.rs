@@ -4,22 +4,24 @@
 //! Sample rate conversion via rubato.
 //!
 //! Wraps the rubato sinc resampler to convert audio between different
-//! sample rates (e.g.  44 100 Hz source → 48 000 Hz output).  The wrapper
-//! handles the interleaved ↔ planar conversion that rubato requires.
+//! sample rates (e.g. 44 100 Hz source → 48 000 Hz output) directly on
+//! interleaved sample slices via `audioadapter`.
 
 use crate::error::AudioError;
+use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{
-    Resampler as RubatoResampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType,
-    WindowFunction,
+    Async, FixedAsync, Indexing, Resampler as RubatoResampler, SincInterpolationParameters,
+    SincInterpolationType, WindowFunction,
 };
 
 /// High-quality sinc-based sample rate converter.
 ///
 /// Create one per source sample-rate / output sample-rate / channel
-/// combination.  Feed it interleaved `f32` chunks via [`Resampler::process`];
-/// it returns interleaved `f32` output at the target rate.
+/// combination.  Feed it interleaved `f32` chunks via [`Resampler::process`]
+/// or [`Resampler::process_into_buffer`]; it produces interleaved `f32`
+/// output at the target rate.
 pub struct Resampler {
-    inner: SincFixedIn<f32>,
+    inner: Async<f32>,
     channels: usize,
     chunk_size: usize,
     input_rate: u32,
@@ -58,13 +60,13 @@ impl Resampler {
             // while avoiding the debug-build cost of the former 256 × 256
             // interpolation table.
             sinc_len: 64,
-            f_cutoff: 0.95,
+            f_cutoff: Some(0.95),
             interpolation: SincInterpolationType::Linear,
             oversampling_factor: 32,
             window: WindowFunction::BlackmanHarris2,
         };
 
-        let inner = SincFixedIn::new(ratio, 2.0, params, chunk_size, channels)
+        let inner = Async::new_sinc(ratio, 2.0, &params, chunk_size, channels, FixedAsync::Input)
             .map_err(|e| AudioError::Resampler(e.to_string()))?;
 
         Ok(Self {
@@ -81,6 +83,49 @@ impl Resampler {
         self.inner.input_frames_next()
     }
 
+    /// Maximum number of output frames a single process call can produce.
+    pub fn output_frames_max(&self) -> usize {
+        self.inner.output_frames_max()
+    }
+
+    /// Process a chunk of interleaved `f32` samples into a caller-provided
+    /// interleaved output buffer, returning the number of output frames written.
+    ///
+    /// `interleaved_output` must hold at least `output_frames_max() * channels`
+    /// samples. If fewer than [`Self::input_frames_next`] frames are provided,
+    /// the remainder is zero-padded.
+    pub fn process_into_buffer(
+        &mut self,
+        interleaved_input: &[f32],
+        interleaved_output: &mut [f32],
+    ) -> Result<usize, AudioError> {
+        let needed = self.input_frames_next();
+        let frames_available = interleaved_input.len() / self.channels;
+        let usable_frames = frames_available.min(needed);
+        let input = InterleavedSlice::new(
+            &interleaved_input[..usable_frames * self.channels],
+            self.channels,
+            usable_frames,
+        )
+        .map_err(|e| AudioError::Resampler(e.to_string()))?;
+
+        let output_capacity = interleaved_output.len() / self.channels;
+        let mut output = InterleavedSlice::new_mut(
+            &mut interleaved_output[..output_capacity * self.channels],
+            self.channels,
+            output_capacity,
+        )
+        .map_err(|e| AudioError::Resampler(e.to_string()))?;
+
+        let indexing = (usable_frames < needed).then(|| Indexing::new().partial_len(usable_frames));
+        let (_, written_frames) = self
+            .inner
+            .process_into_buffer(&input, &mut output, indexing.as_ref())
+            .map_err(|e| AudioError::Resampler(e.to_string()))?;
+
+        Ok(written_frames)
+    }
+
     /// Process a chunk of interleaved `f32` samples and return the resampled
     /// output (also interleaved).
     ///
@@ -89,42 +134,22 @@ impl Resampler {
     /// provided, the remainder is zero-padded.
     pub fn process(&mut self, interleaved_input: &[f32]) -> Result<Vec<f32>, AudioError> {
         let needed = self.input_frames_next();
-        // De-interleave into per-channel vectors.
-        let mut planar: Vec<Vec<f32>> = (0..self.channels)
-            .map(|_| Vec::with_capacity(needed))
-            .collect();
-
         let frames_available = interleaved_input.len() / self.channels;
-        for f in 0..needed {
-            for c in 0..self.channels {
-                let sample = if f < frames_available {
-                    interleaved_input[f * self.channels + c]
-                } else {
-                    0.0
-                };
-                planar[c].push(sample);
-            }
-        }
+        let usable_frames = frames_available.min(needed);
+        let input = InterleavedSlice::new(
+            &interleaved_input[..usable_frames * self.channels],
+            self.channels,
+            usable_frames,
+        )
+        .map_err(|e| AudioError::Resampler(e.to_string()))?;
 
-        let output_planar = self
+        let indexing = (usable_frames < needed).then(|| Indexing::new().partial_len(usable_frames));
+        let output = self
             .inner
-            .process(&planar, None)
+            .process(&input, indexing.as_ref())
             .map_err(|e| AudioError::Resampler(e.to_string()))?;
 
-        // Re-interleave.
-        let output_frames = if output_planar.is_empty() {
-            0
-        } else {
-            output_planar[0].len()
-        };
-        let mut interleaved = Vec::with_capacity(output_frames * self.channels);
-        for f in 0..output_frames {
-            for ch in &output_planar {
-                interleaved.push(ch[f]);
-            }
-        }
-
-        Ok(interleaved)
+        Ok(output.take_data())
     }
 
     /// Input sample rate.
@@ -205,65 +230,68 @@ pub(crate) fn resample_buffer_cancellable(
         + u128::from(input_rate) / 2)
         / u128::from(input_rate)) as usize;
     let required_frames = output_delay.saturating_add(expected_frames);
-    let mut output = Vec::with_capacity(required_frames.saturating_mul(channels));
-    let mut input_frame = 0;
+    let output_capacity_frames =
+        required_frames.saturating_add(resampler.inner.output_frames_max());
 
-    while input_frame < total_input_frames {
-        if cancelled() {
-            return Ok(None);
-        }
-        let needed = resampler.input_frames_next();
-        let available = (total_input_frames - input_frame).min(needed);
-        let mut planar = vec![Vec::with_capacity(available); channels];
-        for frame in 0..available {
-            for channel in 0..channels {
-                planar[channel].push(input[(input_frame + frame) * channels + channel]);
+    let input_adapter = InterleavedSlice::new(
+        &input[..total_input_frames * channels],
+        channels,
+        total_input_frames,
+    )
+    .map_err(|e| AudioError::Resampler(e.to_string()))?;
+
+    let mut output = vec![0.0_f32; output_capacity_frames.saturating_mul(channels)];
+    let mut written_frames = 0_usize;
+    {
+        let mut output_adapter =
+            InterleavedSlice::new_mut(&mut output, channels, output_capacity_frames)
+                .map_err(|e| AudioError::Resampler(e.to_string()))?;
+        let mut indexing = Indexing::new();
+
+        while indexing.input_offset < total_input_frames {
+            if cancelled() {
+                return Ok(None);
             }
+            let needed = resampler.input_frames_next();
+            let remaining = total_input_frames - indexing.input_offset;
+            let step = remaining.min(needed);
+            indexing.partial_len = (remaining < needed).then_some(remaining);
+
+            let (_, nbr_out) = resampler
+                .inner
+                .process_into_buffer(&input_adapter, &mut output_adapter, Some(&indexing))
+                .map_err(|e| AudioError::Resampler(e.to_string()))?;
+            indexing.input_offset += step;
+            written_frames += nbr_out;
+            indexing.output_offset = written_frames;
         }
 
-        let resampled = if available == needed {
-            resampler
+        // Push enough zero input through the filter to expose the delayed final
+        // samples. `partial_len = Some(0)` always returns a block, so stop once
+        // the exact delayed duration is available.
+        indexing.input_offset = 0;
+        indexing.partial_len = Some(0);
+        while written_frames < required_frames {
+            if cancelled() {
+                return Ok(None);
+            }
+            let (_, nbr_out) = resampler
                 .inner
-                .process(&planar, None)
-                .map_err(|e| AudioError::Resampler(e.to_string()))?
-        } else {
-            resampler
-                .inner
-                .process_partial(Some(&planar), None)
-                .map_err(|e| AudioError::Resampler(e.to_string()))?
-        };
-        append_interleaved(&mut output, &resampled);
-        input_frame += available;
-    }
-
-    // Push enough zero input through the filter to expose the delayed final
-    // samples. `process_partial(None)` always returns a block, so stop once
-    // the exact delayed duration is available rather than waiting for empty.
-    while output.len() / channels < required_frames {
-        if cancelled() {
-            return Ok(None);
+                .process_into_buffer(&input_adapter, &mut output_adapter, Some(&indexing))
+                .map_err(|e| AudioError::Resampler(e.to_string()))?;
+            written_frames += nbr_out;
+            indexing.output_offset = written_frames;
         }
-        let flushed = resampler
-            .inner
-            .process_partial::<Vec<f32>>(None, None)
-            .map_err(|e| AudioError::Resampler(e.to_string()))?;
-        append_interleaved(&mut output, &flushed);
     }
 
-    let start = output_delay.saturating_mul(channels).min(output.len());
+    let written_samples = written_frames.saturating_mul(channels).min(output.len());
+    let start = output_delay.saturating_mul(channels).min(written_samples);
     let end = start
         .saturating_add(expected_frames.saturating_mul(channels))
-        .min(output.len());
-    Ok(Some(output[start..end].to_vec()))
-}
-
-fn append_interleaved(output: &mut Vec<f32>, planar: &[Vec<f32>]) {
-    let frames = planar.first().map_or(0, Vec::len);
-    for frame in 0..frames {
-        for channel in planar {
-            output.push(channel[frame]);
-        }
-    }
+        .min(written_samples);
+    output.copy_within(start..end, 0);
+    output.truncate(end - start);
+    Ok(Some(output))
 }
 
 // ===========================================================================
@@ -440,5 +468,36 @@ mod tests {
             .unwrap();
 
         assert!(peak <= 1, "impulse peak was delayed to output frame {peak}");
+    }
+
+    #[test]
+    fn process_into_buffer_reuses_caller_slice_without_allocating_per_chunk() {
+        let mut r = Resampler::new(44_100, 48_000, 2, 1024).unwrap();
+        let input: Vec<f32> = (0..1024).flat_map(|_| [0.5_f32, -0.25]).collect();
+        let mut out_buf = vec![0.0_f32; r.output_frames_max() * 2];
+        let mut total_frames = 0;
+
+        for _ in 0..4 {
+            let written = r.process_into_buffer(&input, &mut out_buf).unwrap();
+            assert!(written > 0);
+            total_frames += written;
+        }
+        assert!(total_frames > 1024);
+
+        // Final steady-state chunk should match the channel values.
+        let written = r.process_into_buffer(&input, &mut out_buf).unwrap();
+        for frame in 0..written {
+            assert!((out_buf[frame * 2] - 0.5).abs() < 0.02);
+            assert!((out_buf[frame * 2 + 1] + 0.25).abs() < 0.02);
+        }
+    }
+
+    #[test]
+    fn process_zero_pads_short_final_chunk() {
+        let mut r = Resampler::new(44_100, 48_000, 2, 1024).unwrap();
+        let short_input = vec![0.5_f32; 128 * 2];
+        let output = r.process(&short_input).unwrap();
+        assert!(!output.is_empty());
+        assert_eq!(output.len() % 2, 0);
     }
 }

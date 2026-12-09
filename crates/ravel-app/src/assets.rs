@@ -925,7 +925,7 @@ mod tests {
     #[test]
     fn every_node_template_icon_is_embedded() {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        ravel_nodes::builtin::register_builtins(&mut registry);
         for template in registry.all_templates() {
             let icon = RavelIcon::for_node_type(&template.type_key, Some(template.category));
             assert_ne!(

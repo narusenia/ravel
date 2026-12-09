@@ -1096,7 +1096,7 @@ mod tests {
         let mut comp = Composition::new(comp_id(), "comp", RES, FPS, 1_000);
         comp.background_color = Color::new(marker, 0.0, 0.0, 1.0);
         comp.layers.push_back(layer);
-        Arc::new(Document::new(Graph::new()).with_composition(comp))
+        Arc::new(Document::new().with_composition(comp))
     }
 
     // ---- stub processor and hooks ----------------------------------------

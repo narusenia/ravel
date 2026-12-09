@@ -1,9 +1,9 @@
 // Copyright 2026 Ravel Contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Immutable node graph (DAG) with `im` persistent data structures.
+//! Immutable node graph (DAG) with `imbl` persistent data structures.
 //!
-//! The graph stores nodes and edges in [`im::HashMap`] / [`im::Vector`] so
+//! The graph stores nodes and edges in [`imbl::HashMap`] / [`imbl::Vector`] so
 //! that structural sharing makes undo (version switching) cheap. All mutations
 //! return a **new** `Graph`; the original is untouched.
 
@@ -938,19 +938,19 @@ pub struct Edge {
 /// An immutable directed acyclic graph of nodes and edges.
 ///
 /// All mutating methods consume `self` and return a new `Graph`, enabling
-/// structural sharing via the `im` crate for zero-cost undo.
+/// structural sharing via the `imbl` crate for zero-cost undo.
 #[derive(Clone, Debug)]
 pub struct Graph {
-    nodes: im::HashMap<NodeId, Arc<Node>>,
-    edges: im::HashMap<EdgeId, Edge>,
+    nodes: imbl::HashMap<NodeId, Arc<Node>>,
+    edges: imbl::HashMap<EdgeId, Edge>,
 }
 
 impl Graph {
     /// Create an empty graph.
     pub fn new() -> Self {
         Self {
-            nodes: im::HashMap::new(),
-            edges: im::HashMap::new(),
+            nodes: imbl::HashMap::new(),
+            edges: imbl::HashMap::new(),
         }
     }
 
@@ -989,7 +989,7 @@ impl Graph {
                 .iter()
                 .map(|node| (node.id, Arc::new((*node).clone())))
                 .collect(),
-            edges: im::HashMap::new(),
+            edges: imbl::HashMap::new(),
         };
         let (copies, id_map) = scratch.duplicate_with_fresh_ids();
         let ordered = originals
@@ -2470,7 +2470,7 @@ impl PartialEq for Graph {
     /// as before, so three pointer checks stand in front of that work:
     ///
     /// 1. [`Graph::ptr_eq`] — the whole graph is the same map root.
-    /// 2. `im::HashMap::ptr_eq` per map, so an edit confined to the edges
+    /// 2. `imbl::HashMap::ptr_eq` per map, so an edit confined to the edges
     ///    does not re-walk the nodes.
     /// 3. `Arc::ptr_eq` per node, so an edit to one node deep-compares one
     ///    node.
@@ -3091,7 +3091,7 @@ mod tests {
         assert!(pos(3) < pos(4));
     }
 
-    // ---- structural sharing (im crate) ------------------------------------
+    // ---- structural sharing (imbl crate) ----------------------------------
 
     #[test]
     fn graph_clone_shares_structure() {

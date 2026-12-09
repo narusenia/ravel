@@ -5478,7 +5478,7 @@ mod tests {
 
     fn builtin_registry() -> Arc<NodeRegistry> {
         let mut registry = NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        ravel_nodes::builtin::register_builtins(&mut registry);
         Arc::new(registry)
     }
 
@@ -5839,7 +5839,7 @@ mod tests {
         use ravel_core::registry::{NodeCategory, NodeTemplate};
 
         let mut registry = NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        ravel_nodes::builtin::register_builtins(&mut registry);
         registry.register(
             NodeTemplate::new("test.vec3", "Vec3", NodeCategory::Geometry)
                 .with_param(ravel_core::graph::Parameter {

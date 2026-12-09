@@ -796,7 +796,7 @@ mod tests {
         }
         let mut comp = Composition::new(comp_id(), "shot 010", (32, 18), FPS, DURATION);
         comp.layers.push_back(layer);
-        Arc::new(Document::new(Graph::new()).with_composition(comp))
+        Arc::new(Document::new().with_composition(comp))
     }
 
     fn request(directory: &std::path::Path, audio: bool) -> ExportRequest {

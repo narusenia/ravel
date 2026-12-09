@@ -29,6 +29,11 @@ on:
       - "docs/**"
       - "**.md"
       - ".github/ISSUE_TEMPLATE/**"
+  schedule:
+    # Daily full-matrix verification (Windows, Linux, FFmpeg) even when PRs
+    # used the fast macOS gate (ADR-0003 / OVERHAUL-0-02).
+    - cron: "17 19 * * *"
+  workflow_dispatch:
 
 # Newer pushes to the same branch/PR supersede running checks.
 concurrency:
@@ -121,76 +126,45 @@ env:
 # MiB — so steady-state bucket growth is what each pull request changes.
 
 jobs:
-  # One verdict for every code job below. It used to be a step of `check`, which
-  # left `ffmpeg` building on every docs-only push to a branch that already
-  # changed Rust.
+  # One verdict for every code job below:
+  # - `run_code`: skip all code jobs on a docs-only push onto an already-checked branch.
+  # - `run_full_matrix`: run Windows, Linux, and FFmpeg jobs in addition to the
+  #   fast macOS `check` gate (ADR-0003 / OVERHAUL-0-02). Always true on `main`,
+  #   scheduled/manual runs, `ci:full` labelled PRs, and PRs touching dependency
+  #   manifests, CI workflows, or platform/FFmpeg/CLI/GPU crates.
   scope:
     runs-on: ubuntu-latest
     outputs:
       run_code: ${{ steps.scope.outputs.run_code }}
+      run_full_matrix: ${{ steps.scope.outputs.run_full_matrix }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      # `paths-ignore` cannot skip this run (see the note at the top of the
-      # file), but the push that started it may still be docs-only — a review
-      # follow-up that fixes a comment on a branch that already changed Rust.
-      # Diff what this push actually added and skip the expensive steps if none
-      # of it is code. Every branch that cannot answer the question — a first
-      # run with no `before`, a force push whose `before` is gone, a fetch that
-      # fails — falls through to running everything: the guard may only ever
-      # remove work that provably could not change the result.
-      #
-      # **Skipping is only sound if `before` was itself checked.** The diff
-      # proves "this push changed no code"; it does not prove the code was ever
-      # verified. `cancel-in-progress` above kills the run for `before` the
-      # moment a new push lands, so a docs-only follow-up pushed while the code
-      # run is still going — or any force-push, which does the same — would
-      # otherwise report a green `check` that ran nothing. That happened on
-      # #295: a docs-only force-push cancelled the in-flight code run and then
-      # scoped the code checks away, leaving the Rust in that PR unverified
-      # behind two passing checks. So ask the API what `before`'s own checks
-      # concluded, and only trust the diff when they succeeded. Anything else —
-      # cancelled, failed, still running, no checks, API error — falls through
-      # to running everything, the same safe direction as the branches above.
-      #
-      # The code jobs are `check`, `ffmpeg` and `linux`. The last two are
-      # skipped as whole jobs on a docs-only push, so a skipped one is read as
-      # passing: it can only be skipped when this guard said so (a failed
-      # `scope` also skips them, but then `check` is skipped too, and `check`
-      # must be a success).
-      #
-      # The endpoint returns every check run a commit accumulated, so a SHA that
-      # was cancelled and later re-run reports both conclusions and reads as not
-      # passing. That costs one redundant matrix on the next docs-only push and
-      # is left alone deliberately: distinguishing "the latest attempt passed"
-      # would mean ranking runs by start time, and getting that wrong skips
-      # checks — the one direction this guard must never take.
       - name: Scope this push
         id: scope
         shell: bash
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -u
           list="$RUNNER_TEMP/pushed-paths.txt"
+          pr_list="$RUNNER_TEMP/pr-paths.txt"
           code=true
+          full=true
           reason="not a push onto an existing branch"
+          full_reason="default (main / schedule / manual)"
+
           if [ "${{ github.event.action }}" = "synchronize" ] \
             && [ -n "${BEFORE:-}" ] \
             && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
-            # A shallow fetch of each end is enough: `git diff` compares the two
-            # trees and needs no common history between them.
             if git fetch --no-tags --depth=1 origin "$BEFORE" "$AFTER" 2>/dev/null \
               && git diff --name-only "$BEFORE" "$AFTER" >"$list" 2>/dev/null \
               && [ -s "$list" ]; then
-              # Classified with shell built-ins only, reading from a file rather
-              # than a pipe. `grep -qv` reads better but its exit status under
-              # `-v` is not uniform across the greps a runner might ship, and a
-              # pipe would put the loop in a subshell where the verdict cannot
-              # escape. Both mistakes skip the code checks — the one direction
-              # this guard must never take.
               code=false
               reason="the push only changed documentation"
               while IFS= read -r path; do
@@ -205,16 +179,12 @@ jobs:
                 esac
               done <"$list"
 
-              # The diff says this push added no code. Now establish that the
-              # code as of `before` was actually checked; see the note above.
-              # `[] | all` is vacuously true in jq, so the count is asserted
-              # first — a commit with no `check` runs must not read as passing.
               if [ "$code" = "false" ]; then
                 if prev=$(gh api \
                   "repos/$GITHUB_REPOSITORY/commits/$BEFORE/check-runs" \
                   --jq '[.check_runs[]
-                        | select((.name | startswith("check ")) or .name == "ffmpeg" or .name == "linux")
-                        | select(.conclusion != "skipped" or (.name | startswith("check ")))
+                        | select(.name == "check" or (.name | startswith("check ")) or .name == "check-windows" or .name == "ffmpeg" or .name == "linux")
+                        | select(.conclusion != "skipped" or .name == "check" or (.name | startswith("check ")))
                         | .conclusion]
                         | if length == 0 then "none"
                           elif all(. == "success") then "success"
@@ -232,49 +202,52 @@ jobs:
               reason="could not diff $BEFORE..$AFTER"
             fi
           fi
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            case ",$PR_LABELS," in
+              *",ci:full,"*)
+                full=true
+                full_reason="PR has ci:full label"
+                ;;
+              *)
+                full=false
+                full_reason="PR touches fast-gate crates only"
+                if [ -n "${PR_BASE_SHA:-}" ] && [ -n "${PR_HEAD_SHA:-}" ] \
+                  && git fetch --no-tags --depth=1 origin "$PR_BASE_SHA" "$PR_HEAD_SHA" 2>/dev/null \
+                  && git diff --name-only "$PR_BASE_SHA" "$PR_HEAD_SHA" >"$pr_list" 2>/dev/null \
+                  && [ -s "$pr_list" ]; then
+                  while IFS= read -r path; do
+                    [ -z "$path" ] && continue
+                    case "$path" in
+                      Cargo.toml|Cargo.lock|rust-toolchain.toml|mise.toml|crates/*/Cargo.toml|.github/workflows/*|crates/ravel-media/*|crates/ravel-audio/*|crates/ravel-cli/*|crates/ravel-gpu/*)
+                        full=true
+                        full_reason="PR changed $path"
+                        break
+                        ;;
+                    esac
+                  done <"$pr_list"
+                else
+                  full=true
+                  full_reason="could not diff PR base..head"
+                fi
+                ;;
+            esac
+          fi
+
           echo "run_code=$code" >> "$GITHUB_OUTPUT"
+          echo "run_full_matrix=$full" >> "$GITHUB_OUTPUT"
           echo "Code checks: $code ($reason)"
+          echo "Full matrix (Windows/Linux/FFmpeg): $full ($full_reason)"
 
   check:
     needs: scope
-    strategy:
-      # One platform failing cancels the other. The information lost is only
-      # "did it fail on both?", which never changes what gets fixed first,
-      # and the saving is real: a macOS failure used to leave Windows running
-      # for its full ~15 minutes. A platform-specific failure is still caught
-      # — the other platform passing is what lets its sibling run to the end.
-      fail-fast: true
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
         if: needs.scope.outputs.run_code == 'true'
 
-      # kache replaced sccache (CICACHE-3): it also caches what links — proc
-      # macros, build scripts, test binaries — which sccache passes through.
-      #
-      # The kache binary is pinned rather than tracking the action's "latest
-      # release" default: a cache is only useful if the thing computing its keys
-      # does not change under it, and a kache that hashes differently turns
-      # every entry in the bucket into a miss on a day nobody touched this file.
-      #
-      # The action sets `RUSTC_WRAPPER` itself, so a run without secrets — which
-      # skips this step — never names a wrapper that was not installed. Its post
-      # step pushes what the daemon has not uploaded yet, stops the daemon and
-      # writes the hit/miss report to the job summary.
-      #
-      # `s3-prefix` keeps kache's objects apart from what sccache left at the
-      # bucket root. `cache-dir` under `runner.temp` keeps the store on the
-      # workspace's volume (on Windows that is `D:`, not the home volume), which
-      # a copy-on-write clone needs: macOS restores clone on APFS. Windows
-      # restores **copy** on NTFS — kache only hardlinks there with the unsafe
-      # `windows_hardlink`, which is not set — and clone on ReFS, which the
-      # runner images switch `D:` to from 2026-11-30 (actions/runner-images
-      # #15315). `cache-executables` is opt-in in the action
-      # (and on Windows in kache itself) and is the point of switching.
       - name: Set up kache
         if: needs.scope.outputs.run_code == 'true' && env.REMOTE_CACHE_ENABLED == 'true'
         uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # v1
@@ -290,18 +263,6 @@ jobs:
           cache-executables: "true"
           pr-comment: "false"
 
-      # Only `~/.cargo` is archived. `target/` used to be in this list and is
-      # what broke the cache: macOS and Windows together came to roughly 11 GB
-      # against a 10 GB per-repository limit, so each merge evicted the other
-      # platform's generation and pull requests restored nothing. Compiler
-      # output now goes to R2 through the compiler cache, which has no such ceiling and is
-      # keyed per compilation unit instead of per tree. What stays here is the
-      # crate download side — the registry index, the `.crate` archives and the
-      # git checkouts — which the compiler cache does not hold and which is small enough
-      # for both platforms to coexist.
-      #
-      # Restore on every run, but only write the cache from a main push. See the
-      # note above the save step for why the write side is gated.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: needs.scope.outputs.run_code == 'true'
         with:
@@ -315,63 +276,88 @@ jobs:
             ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}-
             ${{ runner.os }}-cargo-
 
-      # Both read source text only, so their verdict cannot differ by platform
-      # — running them twice just spends Windows minutes (8 s + 7 s there
-      # against 2 s + 0 s on macOS). Kept inside the matrix rather than hoisted
-      # into a job of their own: a separate job would add a checkout, a mise
-      # install and queue time, which costs more than the duplicate work saved.
       - name: Format check
-        if: needs.scope.outputs.run_code == 'true' && matrix.os == 'macos-latest'
+        if: needs.scope.outputs.run_code == 'true'
         run: mise run fmt
 
       - name: Anti-pattern lint
-        if: needs.scope.outputs.run_code == 'true' && matrix.os == 'macos-latest'
+        if: needs.scope.outputs.run_code == 'true'
         run: mise run lint:patterns
 
-      # `clippy` and `test` each compile the whole workspace (check metadata
-      # vs. codegen), so running the full `--all-targets` clippy on both
-      # platforms paid for it twice on the slower one. Test, bench and example
-      # targets are platform-independent source, so macOS lints them all;
-      # Windows lints the library and binary targets only, which still covers
-      # every `cfg(windows)` production path.
       - name: Clippy
-        if: needs.scope.outputs.run_code == 'true' && matrix.os == 'macos-latest'
+        if: needs.scope.outputs.run_code == 'true'
         run: mise run clippy
-
-      - name: Clippy (library and binary targets)
-        if: needs.scope.outputs.run_code == 'true' && matrix.os != 'macos-latest'
-        run: mise exec -- cargo clippy --workspace -- -D warnings
 
       - name: Test
         if: needs.scope.outputs.run_code == 'true'
         run: mise run test
 
-      # Runs after a failure too: when a build breaks, whether the compiler ran
-      # against a warm cache is part of reading the log. The action's post step
-      # puts the same numbers in the job summary; this line keeps them in the log.
-      #
-      # Gated on `RUSTC_WRAPPER` rather than on the setup step: the action
-      # returns early without installing anything when a PR description says
-      # `[no-cache]` or the download fails, and the build then runs uncached —
-      # which must not turn into a red job here.
       - name: kache statistics
         if: ${{ !cancelled() && needs.scope.outputs.run_code == 'true' && env.RUSTC_WRAPPER != '' }}
         shell: bash
         run: kache stats --last-build
 
-      # Only main writes: a pull request that saved its own generation would
-      # produce a cache nobody reads again, and the `github.run_id` in the key
-      # guarantees each merge publishes a fresh generation instead of an
-      # exact-key hit that actions/cache would skip saving, which is what
-      # previously froze this cache for a month. Archiving `~/.cargo` alone is
-      # cheap; the multi-gigabyte `target/` that made this step cost nearly
-      # twelve minutes on Windows is no longer in the path list — **measured at
-      # 37 s on Windows and 12 s on macOS** once it was removed (CICACHE-2).
-      # The scope guard can only fire on a pull request, so this never saves a
-      # cache whose restore was skipped — stated here rather than left to the
-      # reader to derive, so extending the guard to pushes cannot break it.
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: ${{ !cancelled() && github.event_name == 'push' && needs.scope.outputs.run_code == 'true' }}
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+
+  # Windows verification runs on main, schedule/manual, `ci:full` PRs, and PRs
+  # touching manifests/workflows/platform crates (ADR-0003 / OVERHAUL-0-02).
+  check-windows:
+    needs: scope
+    if: needs.scope.outputs.run_code == 'true' && needs.scope.outputs.run_full_matrix == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+
+      - name: Set up kache
+        if: env.REMOTE_CACHE_ENABLED == 'true'
+        uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # v1
+        with:
+          version: "v2.3.0"
+          s3-bucket: ravel-ci-cache
+          s3-endpoint: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          s3-region: auto
+          s3-prefix: kache
+          s3-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          s3-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          cache-dir: ${{ runner.temp }}/kache
+          cache-executables: "true"
+          pr-comment: "false"
+
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}-
+            ${{ runner.os }}-cargo-
+
+      - name: Clippy (library and binary targets)
+        run: mise exec -- cargo clippy --workspace -- -D warnings
+
+      - name: Test
+        run: mise run test
+
+      - name: kache statistics
+        if: ${{ !cancelled() && env.RUSTC_WRAPPER != '' }}
+        shell: bash
+        run: kache stats --last-build
+
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: ${{ !cancelled() && github.event_name == 'push' }}
         with:
           path: |
             ~/.cargo/bin/
@@ -400,7 +386,7 @@ jobs:
   # Skipped as a whole job when `scope` finds a docs-only push, like `check`.
   ffmpeg:
     needs: scope
-    if: needs.scope.outputs.run_code == 'true'
+    if: needs.scope.outputs.run_code == 'true' && needs.scope.outputs.run_full_matrix == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -458,17 +444,10 @@ jobs:
           echo "libavcodec $(pkg-config --modversion libavcodec)"
 
       - name: Clippy (ffmpeg)
-        run: mise exec -- cargo clippy -p ravel-media -p ravel-audio -p ravel-nodes -p ravel-cli --features ffmpeg --all-targets -- -D warnings
-
-      # ravel-app holds the cfg(feature = "ffmpeg") thumbnail and export code.
-      - name: Clippy (ravel-app, ffmpeg)
-        run: mise exec -- cargo clippy -p ravel-app --features ffmpeg --all-targets -- -D warnings
+        run: mise exec -- cargo clippy -p ravel-media -p ravel-audio -p ravel-nodes -p ravel-cli -p ravel-app --features ffmpeg --all-targets -- -D warnings
 
       - name: Test (ffmpeg)
-        run: mise exec -- cargo test -p ravel-media -p ravel-audio -p ravel-nodes -p ravel-cli --features ffmpeg
-
-      - name: Test (ravel-app, ffmpeg)
-        run: mise exec -- cargo test -p ravel-app --features ffmpeg
+        run: mise exec -- cargo test -p ravel-media -p ravel-audio -p ravel-nodes -p ravel-cli -p ravel-app --features ffmpeg
 
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: ${{ !cancelled() && github.event_name == 'push' }}
@@ -484,7 +463,7 @@ jobs:
   # Linux is where the headless `ravel-cli` is meant to run, and nothing else
   # builds for it. `cargo check --workspace` type-checks everything including
   # `ravel-app` (GPUI), which is why the system libraries below are needed;
-  # the tests cover `ravel-cli`, which links no ALSA (`tests/cli_binary.rs`).
+  # the tests cover `ravel-cli`, which links no ALSA (`tests/integration/cli_binary.rs`).
   # GPU tests skip on a runner without an adapter (docs/dev/testing.md).
   #
   # The package list is the one `docs/dev/testing.md` uses for its Linux
@@ -492,7 +471,7 @@ jobs:
   # run settles it.
   linux:
     needs: scope
-    if: needs.scope.outputs.run_code == 'true'
+    if: needs.scope.outputs.run_code == 'true' && needs.scope.outputs.run_full_matrix == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

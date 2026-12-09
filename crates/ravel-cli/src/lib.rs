@@ -110,9 +110,11 @@ pub fn init_locale() {
 /// Read a project. **Never writes**, including when the file is an older
 /// format version: migration happens in memory.
 pub fn load_project(path: &Path) -> Result<ProjectFile, CliError> {
-    ProjectFile::load(path).map_err(|error| CliError::Load {
-        path: path.to_path_buf(),
-        detail: error.to_string(),
+    ProjectFile::load_with_registry(path, &ravel_nodes::builtin_registry()).map_err(|error| {
+        CliError::Load {
+            path: path.to_path_buf(),
+            detail: error.to_string(),
+        }
     })
 }
 

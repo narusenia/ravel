@@ -12,7 +12,7 @@
 //! gesture-ending [`DocumentStore::commit`] records one undo step.
 //!
 //! The free functions are pure `Document → Document` transforms shared by
-//! the GPUI panels: they never mutate in place (`im` structural sharing
+//! the GPUI panels: they never mutate in place (`imbl` structural sharing
 //! keeps them cheap).
 
 use ravel_core::composition::templates::{LayerTemplate, TemplateError};
@@ -619,8 +619,8 @@ mod tests {
     use ravel_core::graph::Node;
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::network as net;
-    use ravel_core::registry::builtin::register_builtins;
     use ravel_core::types::Color;
+    use ravel_nodes::builtin::register_builtins;
 
     fn registry() -> NodeRegistry {
         let mut reg = NodeRegistry::new();

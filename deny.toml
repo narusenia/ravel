@@ -16,7 +16,7 @@ version = 2
 
 [licenses]
 version = 2
-# Permissive licenses plus MPL-2.0 (file-level copyleft: `im`, `dwrote`,
+# Permissive licenses plus MPL-2.0 (file-level copyleft: `imbl`, `dwrote`,
 # `option-ext`). Anything copyleft beyond that, or a new unknown, should fail
 # and be decided by a person. `self_cell` is `Apache-2.0 OR GPL-2.0-only`,
 # satisfied by the first.

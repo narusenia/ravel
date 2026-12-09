@@ -799,7 +799,7 @@ mod tests {
     #[test]
     fn the_center_input_fallback_matches_the_template_declaration() {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         for type_key in [
             "scatter.grid",
             "scatter.circular",

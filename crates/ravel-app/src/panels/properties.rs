@@ -56,11 +56,11 @@ use ravel_core::expression::Span;
 use ravel_core::graph::{Node, ParameterValue};
 use ravel_core::id::{CompId, NodeId};
 use ravel_core::network::{CustomPortType, NetworkError};
-use ravel_core::registry::builtin::register_builtins;
 use ravel_core::registry::{NodeRegistry, ParamOption};
 use ravel_core::runtime::InvalidationHint;
 use ravel_core::types::FrameRate;
 use ravel_i18n::t;
+use ravel_nodes::builtin::register_builtins;
 use ravel_ui::document::{CompositionSettings, resolve_network, update_composition, update_layer};
 use ravel_ui::invalidation::layer_field_hint;
 use ravel_ui::keyframes::{PropertyRowId, layer_local_frame};
@@ -2151,7 +2151,7 @@ pub struct PropertiesGpuiPanel {
     sections: Vec<PropertySection>,
     target: PropertiesTarget,
     project: Option<Entity<ProjectState>>,
-    registry: NodeRegistry,
+    registry: Arc<NodeRegistry>,
     scrubs: Vec<(String, ScrubBinding)>,
     /// Playback frame showing when a scrub's text editor last opened.
     edit_frame: Option<u64>,
@@ -2455,8 +2455,14 @@ impl PropertiesGpuiPanel {
         let focus_handle = cx.focus_handle();
         let focus_subscriptions = super::track_panel_focus(instance, &focus_handle, window, cx);
 
-        let mut registry = NodeRegistry::new();
-        register_builtins(&mut registry);
+        let registry = project
+            .as_ref()
+            .map(|project| project.read(cx).shared_registry())
+            .unwrap_or_else(|| {
+                let mut registry = NodeRegistry::new();
+                register_builtins(&mut registry);
+                Arc::new(registry)
+            });
 
         Self {
             sections: Vec::new(),
@@ -8244,7 +8250,7 @@ mod tests {
     #[gpui::test]
     fn folding_a_parameter_group_records_it_by_node_type(cx: &mut TestAppContext) {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        ravel_nodes::builtin::register_builtins(&mut registry);
         let node = registry
             .create_node("scatter.grid", NodeId::next())
             .expect("scatter.grid is registered");
@@ -9298,7 +9304,7 @@ mod tests {
         NodeId,
     ) {
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        ravel_nodes::builtin::register_builtins(&mut registry);
         let info_id = NodeId::next();
         let info = registry
             .create_node("layer.info", info_id)
@@ -11351,5 +11357,46 @@ mod tests {
             panic!("the constant component gains an expression");
         };
         assert_eq!(expression.source(), "3");
+    }
+
+    /// `PropertiesGpuiPanel` reads the `ProjectState` registry rather than
+    /// building its own builtins-only copy, so a template registered on the
+    /// project exposes its `param_range` through the panel.
+    #[gpui::test]
+    fn properties_panel_uses_project_registry_param_ranges(cx: &mut TestAppContext) {
+        use ravel_core::registry::{NodeCategory, NodeTemplate, ParamRange};
+
+        let _project = cx.update(|cx| {
+            crate::project_state::disable_background_eval_for_tests();
+            let mut custom = NodeRegistry::new();
+            register_builtins(&mut custom);
+            custom.register(
+                NodeTemplate::new("test.project_only", "Project Only", NodeCategory::Utility)
+                    .with_param(ravel_core::graph::Parameter {
+                        key: "gain".into(),
+                        value: ParameterValue::Float(1.0),
+                    })
+                    .with_param_range("gain", 0.0..=10.0, 0.0..=5.0),
+            );
+            let project = cx.new(ProjectState::new);
+            project.update(cx, |state, _cx| state.set_registry(Arc::new(custom)));
+            cx.set_global(crate::project_state::ProjectStateHandle(
+                project.downgrade(),
+            ));
+            project
+        });
+
+        let window = cx.add_window(|window, cx| {
+            PropertiesGpuiPanel::new(ravel_ui::layout::PanelInstanceId(900), window, cx)
+        });
+        window
+            .update(cx, |panel, _window, _cx| {
+                assert_eq!(
+                    panel.registry.param_range("test.project_only", "gain"),
+                    Some(&ParamRange::new(0.0..=10.0, 0.0..=5.0)),
+                    "the panel must share ProjectState's registry"
+                );
+            })
+            .unwrap();
     }
 }

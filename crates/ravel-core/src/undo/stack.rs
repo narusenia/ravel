@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 
 /// Linear undo/redo stack.
 ///
-/// Each push stores a clone of the snapshot. When `T` uses `im` persistent
+/// Each push stores a clone of the snapshot. When `T` uses `imbl` persistent
 /// data structures (like `Graph` or `Document`), snapshots that share
 /// structure only pay for the changed entries.
 pub struct UndoStack<T: Clone> {
@@ -286,7 +286,7 @@ mod tests {
         use crate::id::CompId;
         use crate::types::FrameRate;
 
-        let doc0 = Document::new(Graph::new());
+        let doc0 = Document::new();
         let mut stack = UndoStack::new(doc0);
 
         let comp = Composition::new(

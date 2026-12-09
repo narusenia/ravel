@@ -462,7 +462,7 @@ mod tests {
         EvalContext::new(0, ravel_core::types::FrameRate::new(30, 1), (1920, 1080))
     }
     use ravel_core::animation::interpolation::Interpolation;
-    use ravel_core::registry::builtin::register_builtins;
+    use ravel_nodes::builtin::register_builtins;
 
     fn registry() -> NodeRegistry {
         let mut reg = NodeRegistry::new();

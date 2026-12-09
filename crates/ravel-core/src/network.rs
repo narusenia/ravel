@@ -1695,7 +1695,7 @@ pub fn sync_subnet_pins_in(graph: &Graph) -> Graph {
     // that end can be another subnet this same pass has yet to touch: a
     // document whose stored pins drifted on both sides of one edge keeps a
     // different edge depending on which side is rebuilt first. `nodes()`
-    // walks an `im::HashMap`, so without this the answer would vary by hash
+    // walks an `imbl::HashMap`, so without this the answer would vary by hash
     // order — and load-time repair has to be reproducible.
     let mut subnets: Vec<NodeId> = synced
         .nodes()
@@ -1885,7 +1885,7 @@ pub fn collapse_to_subnet(
 
     // Edge order is observable — it fixes the pin order and, through the
     // collision suffixes, the pin names — and `Graph::edges` walks an
-    // `im::HashMap`, whose order is a hash order.
+    // `imbl::HashMap`, whose order is a hash order.
     let mut edges: Vec<Edge> = graph.edges().cloned().collect();
     edges.sort_by_key(|edge| edge.id);
 

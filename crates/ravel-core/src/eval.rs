@@ -1910,7 +1910,7 @@ use cache_store::CacheStore;
 /// Wire adjacency of one graph, derived once and reused while the graph is
 /// the same object.
 ///
-/// `Graph` stores edges as an `im::HashMap<EdgeId, Edge>` and nothing else, so
+/// `Graph` stores edges as an `imbl::HashMap<EdgeId, Edge>` and nothing else, so
 /// asking "what feeds this node" costs a scan of every edge in the graph. Both
 /// hot loops asked it per node — [`Evaluator::eval_node`] once per visit and
 /// [`Evaluator::mark_dirty_at`] once per dirtied node — which made a single
@@ -6663,7 +6663,7 @@ mod tests {
             "L",
             network.clone(),
         ));
-        let document = Document::new(Graph::new()).with_composition(comp);
+        let document = Document::new().with_composition(comp);
         assert!(
             document.validate().is_ok(),
             "a hand-edited identifier must not make the document unopenable"

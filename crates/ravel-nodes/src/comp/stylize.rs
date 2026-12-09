@@ -66,7 +66,7 @@ const SHADER_SRC: &str = include_str!("../shaders/comp_stylize.wgsl");
 /// Cap on the stroke's search radius, in device pixels.
 const MAX_REACH: u32 = 48;
 
-pub use ravel_core::registry::builtin::COMP_STROKE_POSITIONS as STROKE_POSITIONS;
+pub use crate::builtin::COMP_STROKE_POSITIONS as STROKE_POSITIONS;
 
 /// Whether `position` is a `comp.stroke` position the processor understands.
 pub fn comp_stroke_position_is_known(position: &str) -> bool {

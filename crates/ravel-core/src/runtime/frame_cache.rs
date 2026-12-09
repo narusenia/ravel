@@ -499,7 +499,7 @@ impl FrameCache {
         let stale: Vec<CompId> = old
             .compositions
             .iter()
-            .filter(|(id, comp)| match new.compositions.get(id) {
+            .filter(|&(id, comp)| match new.compositions.get(id) {
                 None => true,
                 Some(new_comp) => !Arc::ptr_eq(comp, new_comp),
             })

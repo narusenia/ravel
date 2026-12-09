@@ -211,7 +211,7 @@ pub(crate) fn comp_target_ids(network: &Graph, targets: &mut Vec<CompId>) {
 /// DFS from each composition; if we re-visit a node on the current path,
 /// a cycle exists.
 pub fn validate_precomp_cycles(
-    compositions: &im::HashMap<CompId, Arc<Composition>>,
+    compositions: &imbl::HashMap<CompId, Arc<Composition>>,
 ) -> Result<(), ValidationError> {
     for &comp_id in compositions.keys() {
         let mut path = Vec::new();
@@ -223,7 +223,7 @@ pub fn validate_precomp_cycles(
 
 fn check_precomp_dfs(
     comp_id: CompId,
-    compositions: &im::HashMap<CompId, Arc<Composition>>,
+    compositions: &imbl::HashMap<CompId, Arc<Composition>>,
     path: &mut Vec<CompId>,
     visited: &mut HashSet<CompId>,
 ) -> Result<(), ValidationError> {
@@ -941,7 +941,7 @@ mod tests {
         let comp1 = comp(1).add_layer(precomp_layer(1, 100, CompId::new(2)));
         let comp2 = comp(2).add_layer(empty_layer(2));
 
-        let mut comps = im::HashMap::new();
+        let mut comps = imbl::HashMap::new();
         comps.insert(CompId::new(1), Arc::new(comp1));
         comps.insert(CompId::new(2), Arc::new(comp2));
 
@@ -953,7 +953,7 @@ mod tests {
         let comp1 = comp(1).add_layer(precomp_layer(1, 100, CompId::new(2)));
         let comp2 = comp(2).add_layer(precomp_layer(2, 200, CompId::new(1)));
 
-        let mut comps = im::HashMap::new();
+        let mut comps = imbl::HashMap::new();
         comps.insert(CompId::new(1), Arc::new(comp1));
         comps.insert(CompId::new(2), Arc::new(comp2));
 
@@ -967,7 +967,7 @@ mod tests {
         let comp2 = comp(2).add_layer(precomp_layer(2, 200, CompId::new(3)));
         let comp3 = comp(3).add_layer(precomp_layer(3, 300, CompId::new(1)));
 
-        let mut comps = im::HashMap::new();
+        let mut comps = imbl::HashMap::new();
         comps.insert(CompId::new(1), Arc::new(comp1));
         comps.insert(CompId::new(2), Arc::new(comp2));
         comps.insert(CompId::new(3), Arc::new(comp3));
@@ -979,7 +979,7 @@ mod tests {
     fn self_referencing_precomp() {
         let comp1 = comp(1).add_layer(precomp_layer(1, 100, CompId::new(1)));
 
-        let mut comps = im::HashMap::new();
+        let mut comps = imbl::HashMap::new();
         comps.insert(CompId::new(1), Arc::new(comp1));
 
         assert!(validate_precomp_cycles(&comps).is_err());

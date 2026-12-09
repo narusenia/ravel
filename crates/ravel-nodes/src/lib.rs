@@ -9,6 +9,7 @@
 
 pub mod attribute;
 pub mod blur;
+pub mod builtin;
 pub mod color;
 pub mod color_correct;
 pub mod comp;
@@ -35,6 +36,7 @@ pub mod model;
 pub mod net;
 pub mod particle;
 pub mod rasterize;
+pub mod registry;
 pub mod scatter;
 pub mod scene;
 pub mod scene_render;
@@ -48,9 +50,17 @@ pub mod transform;
 pub mod transform_section;
 pub mod vector;
 
+pub use builtin::{
+    builtin_catalog, builtin_processor_registry, builtin_registry, register_builtin_catalog,
+    register_builtins,
+};
+pub use registry::{
+    BuiltinNode, NodeCatalog, ProcessorFactory, ProcessorRegistry as NodeProcessorRegistry,
+    ProcessorServices, UnknownNodeType,
+};
+
 use ravel_core::eval::{EvalContext, ProcessorRegistry};
 use ravel_core::graph::{Graph, Node};
-use ravel_core::registry::builtin;
 use ravel_gpu::{GpuContext, ShaderManager, TexturePool};
 use ravel_media::frame_cache::MediaFrameCache;
 use std::sync::{Arc, Mutex};
@@ -104,18 +114,49 @@ pub fn register_all_processors_with_fields<R: ProcessorRegistry + ?Sized>(
     fields: Option<&Arc<field::GpuFieldBackend>>,
     media_frames: &MediaFrameCache,
 ) {
+    register_all_processors_with_registry(
+        evaluator,
+        graph,
+        builtin::builtin_catalog().processors(),
+        ctx,
+        shaders,
+        pool,
+        fields,
+        media_frames,
+    );
+}
+
+/// Register a processor for every node in `graph` (recursing into subnets)
+/// using `processors`, which holds both built-in and plugin factories (`PLUG-1`).
+#[allow(clippy::too_many_arguments)]
+pub fn register_all_processors_with_registry<R: ProcessorRegistry + ?Sized>(
+    evaluator: &mut R,
+    graph: &Graph,
+    processors: &NodeProcessorRegistry,
+    ctx: &GpuContext,
+    shaders: &mut ShaderManager,
+    pool: &Arc<Mutex<TexturePool>>,
+    fields: Option<&Arc<field::GpuFieldBackend>>,
+    media_frames: &MediaFrameCache,
+) {
     let span = tracing::debug_span!("register_processors", nodes = graph.nodes().count());
     let _guard = span.enter();
     for node in graph.nodes() {
-        if let Some(proc) =
-            processor_for_node_with_fields(node, ctx, shaders, pool, fields, media_frames)
-        {
+        let mut services = ProcessorServices {
+            ctx,
+            shaders,
+            pool,
+            fields,
+            media_frames,
+        };
+        if let Some(proc) = processors.try_build(node, &mut services) {
             evaluator.register(node.id, proc);
         }
         if let Some(inner) = node.subnet.as_deref() {
-            register_all_processors_with_fields(
+            register_all_processors_with_registry(
                 evaluator,
                 inner,
+                processors,
                 ctx,
                 shaders,
                 pool,
@@ -212,446 +253,16 @@ pub fn processor_for_node_with_fields(
     fields: Option<&Arc<field::GpuFieldBackend>>,
     media_frames: &MediaFrameCache,
 ) -> Option<Arc<dyn ravel_core::eval::NodeProcessor>> {
-    let processor: Option<Arc<dyn ravel_core::eval::NodeProcessor>> = match node.type_key.as_str() {
-        "attribute.set" => Some(Arc::new(attribute::AttributeSetProcessor::from_node(node))),
-        "attribute.delete" => Some(Arc::new(attribute::AttributeDeleteProcessor::from_node(
-            node,
-        ))),
-        "attribute.promote" => Some(Arc::new(attribute::AttributePromoteProcessor::from_node(
-            node,
-        ))),
-        "attribute.transfer" => Some(Arc::new(attribute::AttributeTransferProcessor::from_node(
-            node,
-        ))),
-        "attribute.path_sample" => Some(Arc::new(attribute::PathSampleProcessor::from_node(node))),
-        "attribute.curveu" => Some(Arc::new(attribute::CurveUProcessor::from_node(node))),
-        "text.font" => Some(Arc::new(text::FontProcessor::from_node(node))),
-        "text.layout" => Some(Arc::new(text::LayoutProcessor::from_node(node))),
-        "text.to_path" => Some(Arc::new(text::ToPathProcessor::from_node(node))),
-        "text.on_path" => Some(Arc::new(text::OnPathProcessor::from_node(node))),
-        "style.fill" => Some(Arc::new(style::StyleFillProcessor::from_node(node))),
-        "style.stroke" => Some(Arc::new(style::StyleStrokeProcessor::from_node(node))),
-        "style.dash" => Some(Arc::new(style::StyleDashProcessor::from_node(node))),
-        "constant" => Some(Arc::new(constant::ConstantProcessor::from_node(node))),
-        "constant.color" => Some(Arc::new(constant::ColorConstantProcessor::from_node(node))),
-        builtin::CONSTANT_VEC2 => Some(Arc::new(constant::VectorConstantProcessor::new(
-            ravel_core::id::DataTypeId::VEC2,
-        ))),
-        builtin::CONSTANT_VEC3 => Some(Arc::new(constant::VectorConstantProcessor::new(
-            ravel_core::id::DataTypeId::VEC3,
-        ))),
-        builtin::CONSTANT_VEC4 => Some(Arc::new(constant::VectorConstantProcessor::new(
-            ravel_core::id::DataTypeId::VEC4,
-        ))),
-        "math.scalar" => Some(Arc::new(math::MathScalarProcessor::from_node(node))),
-        "math.remap" => Some(Arc::new(math::MathRemapProcessor::from_node(node))),
-        "math.curve" => Some(Arc::new(math::MathCurveProcessor::from_node(node))),
-        "color.ramp" => Some(Arc::new(color::ColorRampProcessor::from_node(node))),
-        builtin::VECTOR_CONSTRUCT_VEC2 => Some(Arc::new(vector::VectorConstructProcessor::new(
-            vector::VectorArity::Vec2,
-        ))),
-        builtin::VECTOR_CONSTRUCT_VEC3 => Some(Arc::new(vector::VectorConstructProcessor::new(
-            vector::VectorArity::Vec3,
-        ))),
-        builtin::VECTOR_CONSTRUCT_VEC4 => Some(Arc::new(vector::VectorConstructProcessor::new(
-            vector::VectorArity::Vec4,
-        ))),
-        builtin::VECTOR_SPLIT_VEC2 => Some(Arc::new(vector::VectorSplitProcessor::new(
-            vector::VectorArity::Vec2,
-        ))),
-        builtin::VECTOR_SPLIT_VEC3 => Some(Arc::new(vector::VectorSplitProcessor::new(
-            vector::VectorArity::Vec3,
-        ))),
-        builtin::VECTOR_SPLIT_VEC4 => Some(Arc::new(vector::VectorSplitProcessor::new(
-            vector::VectorArity::Vec4,
-        ))),
-        builtin::VECTOR_SWIZZLE_VEC2 => Some(Arc::new(vector::VectorSwizzleProcessor::new(
-            vector::VectorArity::Vec2,
-        ))),
-        builtin::VECTOR_SWIZZLE_VEC3 => Some(Arc::new(vector::VectorSwizzleProcessor::new(
-            vector::VectorArity::Vec3,
-        ))),
-        builtin::VECTOR_SWIZZLE_VEC4 => Some(Arc::new(vector::VectorSwizzleProcessor::new(
-            vector::VectorArity::Vec4,
-        ))),
-        builtin::VECTOR_LENGTH => Some(Arc::new(vector::VectorLengthProcessor)),
-        builtin::VECTOR_NORMALIZE_VEC2 => Some(Arc::new(vector::VectorNormalizeProcessor::new(
-            vector::VectorArity::Vec2,
-        ))),
-        builtin::VECTOR_NORMALIZE_VEC3 => Some(Arc::new(vector::VectorNormalizeProcessor::new(
-            vector::VectorArity::Vec3,
-        ))),
-        builtin::VECTOR_NORMALIZE_VEC4 => Some(Arc::new(vector::VectorNormalizeProcessor::new(
-            vector::VectorArity::Vec4,
-        ))),
-        builtin::VECTOR_DOT => Some(Arc::new(vector::VectorDotProcessor)),
-        builtin::VECTOR_CROSS_VEC2 => Some(Arc::new(vector::VectorCrossProcessor::new(
-            vector::VectorArity::Vec2,
-        ))),
-        builtin::VECTOR_CROSS_VEC3 => Some(Arc::new(vector::VectorCrossProcessor::new(
-            vector::VectorArity::Vec3,
-        ))),
-        // Every rasterize node takes the resident GPU path, synthetic or not.
-        // `shape_layer_golden` used to pin the synthetic ones to the CPU
-        // reference implementation; it now requires the two to agree instead,
-        // which is what that pin was standing in for.
-        "rasterize" => Some(Arc::new(rasterize::RasterizeProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        "color_correct" => Some(Arc::new(color_correct::ColorCorrectProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        "blur" => Some(Arc::new(blur::BlurProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        "transform" => Some(Arc::new(transform::TransformProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        "merge" => Some(Arc::new(merge::MergeProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        "geometry.transform" => Some(Arc::new(geometry::GeometryTransformProcessor::from_node(
-            node,
-        ))),
-        "geometry.merge" => Some(Arc::new(geometry::GeometryMergeProcessor::from_node(node))),
-        "geometry.connect" => Some(Arc::new(geometry::GeometryConnectProcessor::from_node(
-            node,
-        ))),
-        "geometry.iterate" => Some(Arc::new(iterate::IterateProcessor::from_node(node))),
-        "geometry.sort" => Some(Arc::new(geometry::GeometrySortProcessor::from_node(node))),
-        "geometry.group_index" => Some(Arc::new(
-            geometry_ops::GeometryGroupIndexProcessor::from_node(node),
-        )),
-        "geometry.repeat" => Some(Arc::new(geometry_ops::GeometryRepeatProcessor::from_node(
-            node,
-        ))),
-        "geometry.distribute" => Some(Arc::new(geometry_ops::GeometryDistributeProcessor)),
-        "geometry.bend" => Some(Arc::new(geometry_ops::GeometryDeformProcessor::bend())),
-        "geometry.twist" => Some(Arc::new(geometry_ops::GeometryDeformProcessor::twist())),
-        "geometry.taper" => Some(Arc::new(geometry_ops::GeometryDeformProcessor::taper())),
-        "geometry.blast" => Some(Arc::new(geometry::GeometryBlastProcessor)),
-        "geometry.resample" => Some(Arc::new(geometry::GeometryResampleProcessor)),
-        "geometry.measure" => Some(Arc::new(geometry::GeometryMeasureProcessor)),
-        "geometry.switch" => Some(Arc::new(geometry::GeometrySwitchProcessor)),
-        "geometry.null" => Some(Arc::new(geometry::GeometryNullProcessor)),
-        "geometry.from_image" => Some(Arc::new(geometry::GeometryFromImageProcessor::from_node(
-            node,
-        ))),
-        "mesh.import" => Some(Arc::new(model::MeshImportProcessor::from_node(node))),
-        "scene.add" => Some(Arc::new(scene::SceneAddProcessor::from_node(node))),
-        "scene.merge" => Some(Arc::new(scene::SceneMergeProcessor::from_node(node))),
-        "scene.camera" => Some(Arc::new(scene::SceneCameraProcessor::from_node(node))),
-        "scene.light" => Some(Arc::new(scene::SceneLightProcessor::from_node(node))),
-        "scene.render" => Some(Arc::new(scene_render::SceneRenderProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        "field.noise" => Some(Arc::new(field::NoiseFieldProcessor::from_node(node))),
-        "field.direction_to" => Some(Arc::new(field::DirectionToFieldProcessor)),
-        "field.curl_noise" => Some(Arc::new(field::CurlNoiseFieldProcessor)),
-        "field.gradient" => Some(Arc::new(field::GradientFieldProcessor)),
-        "field.radial" => Some(Arc::new(field::RadialFieldProcessor)),
-        "field.falloff" => Some(Arc::new(field::FalloffFieldProcessor::from_node(node))),
-        "field.curve_remap" => Some(Arc::new(field::CurveRemapFieldProcessor::from_node(node))),
-        "field.ramp" => Some(Arc::new(field::RampFieldProcessor::from_node(node))),
-        "field.expression" => Some(Arc::new(field::ExpressionFieldProcessor::from_node(node))),
-        "field.add" => Some(Arc::new(field::AddFieldProcessor)),
-        "field.multiply" => Some(Arc::new(field::MultiplyFieldProcessor)),
-        "field.max" => Some(Arc::new(field::MaxFieldProcessor)),
-        "field.blend" => Some(Arc::new(field::BlendFieldProcessor::from_node(node))),
-        "field.length" => Some(Arc::new(field::LengthFieldProcessor)),
-        "field.angle" => Some(Arc::new(field::AngleFieldProcessor)),
-        "field.component" => Some(Arc::new(field::ComponentFieldProcessor)),
-        builtin::FIELD_COMPOSE_VEC2 => Some(Arc::new(field::ComposeFieldProcessor::new(2))),
-        builtin::FIELD_COMPOSE_VEC3 => Some(Arc::new(field::ComposeFieldProcessor::new(3))),
-        builtin::FIELD_COMPOSE_VEC4 => Some(Arc::new(field::ComposeFieldProcessor::new(4))),
-        "field.attribute" => Some(Arc::new(field::AttributeFieldProcessor::from_node(node))),
-        "field.time" => Some(Arc::new(field::TimeFieldProcessor)),
-        "field.constant" => Some(Arc::new(field::ConstantFieldProcessor)),
-        "field.apply" => match fields {
-            Some(fields) => Some(Arc::new(field::GpuApplyFieldProcessor::new(fields.clone()))),
-            None => Some(Arc::new(field::ApplyFieldProcessor::from_node(node))),
-        },
-        // Shape generators
-        "shape.rect" => Some(Arc::new(shape::RectProcessor::from_node(node))),
-        "shape.ellipse" => Some(Arc::new(shape::EllipseProcessor::from_node(node))),
-        "shape.polygon" => Some(Arc::new(shape::PolygonProcessor::from_node(node))),
-        "shape.star" => Some(Arc::new(shape::StarProcessor::from_node(node))),
-        "shape.line" => Some(Arc::new(shape::LineProcessor::from_node(node))),
-        "shape.grid" => Some(Arc::new(shape::GridProcessor::from_node(node))),
-        "shape.custom_path" => Some(Arc::new(shape::CustomPathProcessor::from_node(node))),
-        // Scatter / instance duplication
-        "mesh.box" => Some(Arc::new(mesh_primitives::BoxProcessor::from_node(node))),
-        "mesh.sphere" => Some(Arc::new(mesh_primitives::SphereProcessor::from_node(node))),
-        "mesh.cylinder" => Some(Arc::new(mesh_primitives::CylinderProcessor::from_node(
-            node,
-        ))),
-        "mesh.plane" => Some(Arc::new(mesh_primitives::PlaneProcessor::from_node(node))),
-        "scatter.grid" => Some(Arc::new(scatter::GridProcessor::from_node(node))),
-        "scatter.circular" => Some(Arc::new(scatter::CircularProcessor::from_node(node))),
-        "scatter.path_array" => Some(Arc::new(scatter::PathArrayProcessor::from_node(node))),
-        "scatter.points" => Some(Arc::new(scatter::PointsProcessor::from_node(node))),
-        "scatter.scatter" => Some(Arc::new(scatter::ScatterProcessor::from_node(node))),
-        // Particles: the one stateful node
-        "particle.simulate" => Some(ravel_core::eval::stateful_processor(
-            particle::ParticleSimulate,
-        )),
-        // Composition shell (synthetic) nodes
-        "comp.background" => Some(Arc::new(comp::CompBackgroundProcessor::from_node(node))),
-        "comp.network" => Some(Arc::new(comp::CompNetworkProcessor::from_node(node))),
-        "comp.transform" => Some(Arc::new(comp::CompTransformGpuProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        // The GPU version is the default path; `comp::CompOpacityProcessor`
-        // stays public as the CPU reference tests register explicitly.
-        "comp.opacity" => Some(Arc::new(comp::CompOpacityGpuProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        // User-placed image nodes (not shell nodes): they read nothing from
-        // the `Document`.
-        "comp.solid" => Some(Arc::new(comp::CompSolidProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        "comp.fill" => Some(Arc::new(comp::CompColorizeProcessor::new(
-            comp::ColorizeKind::Fill,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.tint" => Some(Arc::new(comp::CompColorizeProcessor::new(
-            comp::ColorizeKind::Tint,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.brightness_contrast" => Some(Arc::new(comp::CompGradeProcessor::new(
-            comp::GradeKind::BrightnessContrast,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.hue_saturation" => Some(Arc::new(comp::CompGradeProcessor::new(
-            comp::GradeKind::HueSaturation,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.levels" => Some(Arc::new(comp::CompGradeProcessor::new(
-            comp::GradeKind::Levels,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.curves" => Some(Arc::new(comp::CompGradeProcessor::new(
-            comp::GradeKind::Curves,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.lift_gamma_gain" => Some(Arc::new(comp::CompGradeProcessor::new(
-            comp::GradeKind::LiftGammaGain,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.hsl_curves" => Some(Arc::new(comp::CompGradeProcessor::new(
-            comp::GradeKind::HslCurves,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.directional_blur" => Some(Arc::new(comp::CompDistortProcessor::new(
-            comp::DistortKind::DirectionalBlur,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.radial_blur" => Some(Arc::new(comp::CompDistortProcessor::new(
-            comp::DistortKind::RadialBlur,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.sharpen" => Some(Arc::new(comp::CompDistortProcessor::new(
-            comp::DistortKind::Sharpen,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.warp" => Some(Arc::new(comp::CompDistortProcessor::new(
-            comp::DistortKind::Warp,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.lens_distortion" => Some(Arc::new(comp::CompDistortProcessor::new(
-            comp::DistortKind::LensDistortion,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.ripple" => Some(Arc::new(comp::CompDistortProcessor::new(
-            comp::DistortKind::Ripple,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.mirror" => Some(Arc::new(comp::CompTileProcessor::new(
-            comp::TileKind::Mirror,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.tile" => Some(Arc::new(comp::CompTileProcessor::new(
-            comp::TileKind::Tile,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.time_remap" => Some(Arc::new(comp::CompTimeProcessor::new(
-            comp::TimeKind::Remap,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.freeze_frame" => Some(Arc::new(comp::CompTimeProcessor::new(
-            comp::TimeKind::Freeze,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.frame_blend" => Some(Arc::new(comp::CompTimeProcessor::new(
-            comp::TimeKind::FrameBlend,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.mask" => Some(Arc::new(comp::CompMaskProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        "comp.key" => Some(Arc::new(comp::CompKeyProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.gradient" => Some(Arc::new(comp::CompGenerateProcessor::new(
-            comp::GenerateKind::Gradient,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.noise" => Some(Arc::new(comp::CompGenerateProcessor::new(
-            comp::GenerateKind::Noise,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.fractal" => Some(Arc::new(comp::CompGenerateProcessor::new(
-            comp::GenerateKind::Fractal,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.checkerboard" => Some(Arc::new(comp::CompGenerateProcessor::new(
-            comp::GenerateKind::Checkerboard,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.glow" => Some(Arc::new(comp::CompStylizeProcessor::new(
-            comp::StylizeKind::Glow,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.drop_shadow" => Some(Arc::new(comp::CompStylizeProcessor::new(
-            comp::StylizeKind::DropShadow,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.stroke" => Some(Arc::new(comp::CompStylizeProcessor::new(
-            comp::StylizeKind::Stroke,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.emboss" => Some(Arc::new(comp::CompStylizeProcessor::new(
-            comp::StylizeKind::Emboss,
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-        ))),
-        "comp.alpha" => Some(Arc::new(comp::CompAlphaProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        // Track-matte stage (CPU only; the kind is in the type key).
-        t if t.starts_with("comp.matte.") => {
-            comp::CompMatteProcessor::from_node(node).map(|p| Arc::new(p) as _)
-        }
-        // One pipeline serves every blend mode; `comp::CompMergeProcessor`
-        // stays public as the CPU reference tests register explicitly.
-        t if t.starts_with("comp.merge.") => Some(Arc::new(comp::CompMergeGpuProcessor::new(
-            ctx.clone(),
-            shaders,
-            pool.clone(),
-            node,
-        ))),
-        // Media: `video` is the pre-rename alias persisted documents may
-        // still carry in memory; loading normalizes it to `media`
-        // (Document::normalize_node_type_aliases).
-        "media" | "video" => Some(Arc::new(media::MediaProcessor::from_node(
-            node,
-            media_frames,
-        ))),
-        // Scene information (REQ-LAYER-002/005) — Document reads, no pull
-        "comp.info" => Some(Arc::new(comp_info::CompInfoProcessor::from_node(node))),
-        // Cross-layer reference (REQ-LAYER-005)
-        "layer.info" => Some(Arc::new(layer_info::LayerInfoProcessor::from_node(node))),
-        "layer.ref" => Some(Arc::new(layer_ref::LayerRefProcessor::from_node(node))),
-        // Nested network (REQ-LAYER-003)
-        "subnet" => Some(Arc::new(subnet::SubnetProcessor::from_node(node))),
-        // Network interface nodes
-        "net.in" => Some(Arc::new(net::NetInProcessor::from_node(node))),
-        "net.out" => Some(Arc::new(net::NetOutProcessor::from_node(node))),
-        _ => None,
+    let mut services = ProcessorServices {
+        ctx,
+        shaders,
+        pool,
+        fields,
+        media_frames,
     };
-    // One site decides whether a built-in carries its own transform section,
-    // and the registry answers whether it does — no consumer repeats the
-    // `type_key` match (`node-transform-section-plan.md`, TFORM-1).
-    processor.map(|inner| transform_section::wrap(node, inner))
+    builtin::builtin_catalog()
+        .processors()
+        .try_build(node, &mut services)
 }
 
 #[cfg(test)]

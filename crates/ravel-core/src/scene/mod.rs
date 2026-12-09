@@ -30,7 +30,7 @@
 //!
 //! # Structural sharing
 //!
-//! The object and camera lists are [`im::Vector`]s and the content behind an
+//! The object and camera lists are [`imbl::Vector`]s and the content behind an
 //! object is `Arc`-shared, so adding one object to a scene of a thousand
 //! copies neither the list spine nor any geometry (REQ-CORE-004).
 
@@ -189,9 +189,9 @@ pub struct FlatObject {
 /// A 3D scene flowing through the node graph ([`DataTypeId::SCENE`]).
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
-    objects: im::Vector<SceneObject>,
-    cameras: im::Vector<Camera>,
-    lights: im::Vector<Light>,
+    objects: imbl::Vector<SceneObject>,
+    cameras: imbl::Vector<Camera>,
+    lights: imbl::Vector<Light>,
 }
 
 impl Scene {
@@ -203,7 +203,7 @@ impl Scene {
     /// A scene holding one camera and nothing else — what `scene.camera`
     /// produces.
     pub fn from_camera(camera: Camera) -> Self {
-        let mut cameras = im::Vector::new();
+        let mut cameras = imbl::Vector::new();
         cameras.push_back(camera);
         Self {
             cameras,
@@ -214,7 +214,7 @@ impl Scene {
     /// A scene holding one light and nothing else — what `scene.light`
     /// produces.
     pub fn from_light(light: Light) -> Self {
-        let mut lights = im::Vector::new();
+        let mut lights = imbl::Vector::new();
         lights.push_back(light);
         Self {
             lights,
@@ -265,17 +265,17 @@ impl Scene {
     /// The objects of this scene, in insertion order. Nested scenes appear as
     /// single [`SceneContent::Scene`] objects; use [`Scene::flatten`] for the
     /// drawable leaves.
-    pub fn objects(&self) -> &im::Vector<SceneObject> {
+    pub fn objects(&self) -> &imbl::Vector<SceneObject> {
         &self.objects
     }
 
     /// The cameras of this scene, in insertion order.
-    pub fn cameras(&self) -> &im::Vector<Camera> {
+    pub fn cameras(&self) -> &imbl::Vector<Camera> {
         &self.cameras
     }
 
     /// The lights of this scene, in insertion order.
-    pub fn lights(&self) -> &im::Vector<Light> {
+    pub fn lights(&self) -> &imbl::Vector<Light> {
         &self.lights
     }
 

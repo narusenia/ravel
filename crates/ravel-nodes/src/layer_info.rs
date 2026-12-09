@@ -259,12 +259,13 @@ impl ShellReader<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builtin;
     use ravel_core::animation::channel::AnimationChannel;
     use ravel_core::composition::{Document, Layer};
     use ravel_core::eval::{Evaluator, PathSegment};
     use ravel_core::graph::{Graph, Node, ParameterValue};
     use ravel_core::id::{CompId, DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
-    use ravel_core::registry::{NodeRegistry, builtin};
+    use ravel_core::registry::NodeRegistry;
     use ravel_core::runtime::ShellScope;
     use ravel_core::types::{Color, FrameRate};
 

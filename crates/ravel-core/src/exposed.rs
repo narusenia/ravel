@@ -402,7 +402,7 @@ impl ExposedParameter {
 /// Order is data, not a derived view: it is the order a declaration was added
 /// in and the order a listing shows. Unlike
 /// [`Document::media_assets`](crate::composition::Document::media_assets) —
-/// an `im::HashMap` that has to be sorted on the way out to keep the file
+/// an `imbl::HashMap` that has to be sorted on the way out to keep the file
 /// diff-friendly — a `Vec` is already deterministic, so the persisted form is
 /// the sequence itself.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]

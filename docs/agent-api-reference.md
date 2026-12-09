@@ -9,7 +9,7 @@ the how-to checklists in `docs/dev/`.
 
 ## Cross-cutting conventions
 
-- **Immutability**: `Graph` mutations return a new `Graph` (`im` + `Arc`
+- **Immutability**: `Graph` mutations return a new `Graph` (`imbl` + `Arc`
   structural sharing). Never mutate a graph in place.
 - **Undo**: `UndoStack<T>` snapshots whole states; a graph / composition edit
   is atomic per snapshot.
@@ -35,7 +35,7 @@ Graph, evaluator, data model, runtimes. Depends on no other Ravel crate.
 | `types` | `NodeData` `DataTypeId` `FrameBuffer` `ParameterValue` | data types and the category traits |
 | `color` | colour spaces, transfer functions, the one quantiser | `CM-1`; no other code quantises pixels |
 | `cache_budget` | the memory budget authority | `CACHE-3` |
-| `graph` | `Graph` `Node` `Edge` `NodeMetadata` | immutable DAG, `im` structural sharing |
+| `graph` | `Graph` `Node` `Edge` `NodeMetadata` | immutable DAG, `imbl` structural sharing |
 | `eval` | `Evaluator` `EvalContext` | pull evaluation with dirty notification; `eval/sim.rs` is stateful simulation |
 | `animation` | `AnimationChannel` `KeyframeCurve` | channels, interpolation, blending |
 | `expression` | `Scope` `Program` | the expression language: lexer, parser, vocabulary, highlight |
@@ -48,7 +48,7 @@ Graph, evaluator, data model, runtimes. Depends on no other Ravel crate.
 | `geometry` | `Geometry` attribute container, fields | attributes, containers, field WGSL, triangulation, deform |
 | `scene` | cameras, lights, matrices | 3D scenes |
 | `text` | font resolution and layout | `REQ-MOGRAPH-004` |
-| `registry` | `NodeRegistry` `NodeTemplate` `register_builtins` | editor-facing node templates; `registry/builtin.rs` registers every built-in |
+| `registry` | `NodeRegistry` `NodeTemplate` | template model and minimal editing/migration contract (`registry/builtin.rs`) |
 | `undo` | `UndoStack` | undo/redo |
 | `media` | encode types | shared encode request types |
 | `runtime` | `EvalService` `FrameCache` render worker, playback clock | background evaluation, output-stage frame cache (`CACHE-5`), render queue, transport |
@@ -56,12 +56,13 @@ Graph, evaluator, data model, runtimes. Depends on no other Ravel crate.
 
 ## ravel-nodes
 
-Built-in node processors (CPU and GPU) and WGSL shaders. Adding one:
-`docs/dev/add-node.md`. The template side lives in
-`ravel-core/src/registry/builtin.rs`; `register_builtins` registers 142 types.
+Built-in node templates, CPU/GPU processors, and WGSL shaders. Adding one:
+`docs/dev/add-node.md`. `builtin` + `registry` register 142 types as paired
+`(NodeTemplate, ProcessorFactory)` entries alongside plugin-ready `ProcessorRegistry`.
 
 | Module | Family |
 |---|---|
+| `registry` `builtin` | `NodeCatalog`, `ProcessorRegistry`, `BuiltinNode`, `register_builtins` (142 types) |
 | `constant` `math` `vector` `color` `color_correct` `blur` `merge` `transform` `style` | scalar / vector / image basics |
 | `comp/` | layer-compositing effects (matte, key, grade, distort, stylize, tile, time, solid, ...) |
 | `shape/` `rasterize/` `scatter/` `field/` `attribute/` | procedural geometry |
@@ -131,7 +132,7 @@ Headless shell state (no GPUI).
 | `command` | `CommandId` `ToolKind` |
 | `keybindings` | `KeyBindings` `KeyChord` and the parser |
 | `menu` `panel` `preset` `layout` `layout_doc` `window` | menus, panel kinds, workspace presets, layout document, window placement |
-| `document` `invalidation` `view_state` | document handle, invalidation hints, per-view state |
+| `document` `invalidation` | document handle, invalidation hints |
 | `properties/` | property model per target (node, layer, composition, exposed, expression, media asset) |
 | `panels/` | headless panel models (timeline, viewer, outliner, media bin, render queue, attribute spreadsheet, layer selection) |
 | `node_editor` `node_search` `node_locale` | graph editor model, palette ranking, locale keys for nodes |

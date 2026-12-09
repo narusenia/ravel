@@ -55,6 +55,7 @@
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
+use crate::builtin::PARTICLE_MAX_POINTS_DEFAULT;
 use ravel_core::eval::{EvalContext, ResolvedParams, SimInputs, StatefulProcessor};
 use ravel_core::geometry::absent::absent_column;
 use ravel_core::geometry::ops::PathArcTable;
@@ -62,7 +63,6 @@ use ravel_core::geometry::{
     AttrName, AttributeArray, AttributeSet, Domain, FieldSample, FieldValue, Geometry, Primitive,
     bounds_center, element_hash, names,
 };
-use ravel_core::registry::builtin::PARTICLE_MAX_POINTS_DEFAULT;
 use ravel_core::types::{NodeData, Vec2};
 
 /// Attributes the simulation writes itself. An emitter row that carries one
@@ -856,6 +856,7 @@ impl StatefulProcessor for ParticleSimulate {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::builtin::register_builtins;
     use ravel_core::eval::Evaluator;
     use ravel_core::geometry::{
         AttributeField, ComposeField, ConstantField, DirectionToField, FalloffField, FalloffShape,
@@ -864,7 +865,6 @@ pub(crate) mod tests {
     use ravel_core::graph::{Graph, Node, ParameterValue};
     use ravel_core::id::NodeId;
     use ravel_core::registry::NodeRegistry;
-    use ravel_core::registry::builtin::register_builtins;
     use ravel_core::types::{Color, FrameRate, Vec3};
     use std::sync::Mutex;
     use tracing_subscriber::layer::SubscriberExt as _;

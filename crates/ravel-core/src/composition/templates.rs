@@ -285,11 +285,11 @@ mod tests {
     use crate::id::LayerId;
     use crate::network as net;
     use crate::registry::NodeRegistry;
-    use crate::registry::builtin::register_builtins;
+    use crate::registry::test_fixtures::register_test_builtins;
 
     fn registry() -> NodeRegistry {
         let mut reg = NodeRegistry::new();
-        register_builtins(&mut reg);
+        register_test_builtins(&mut reg);
         reg
     }
 

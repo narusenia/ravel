@@ -237,9 +237,9 @@ impl GeometricData for Shape { /* ... */ }
 
 ```rust
 struct GraphVersion {
-    nodes: im::HashMap<NodeId, Arc<Node>>,
-    edges: im::HashMap<EdgeId, Edge>,
-    // im クレートのpersistent data structureで構造共有
+    nodes: imbl::HashMap<NodeId, Arc<Node>>,
+    edges: imbl::HashMap<EdgeId, Edge>,
+    // imbl クレートの persistent data structure で構造共有
 }
 
 struct UndoStack {

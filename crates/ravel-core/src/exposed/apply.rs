@@ -1037,15 +1037,11 @@ fn find_node(document: &Document, id: NodeId) -> Option<&Arc<Node>> {
 
 /// The same search, also reporting the composition the node was found in —
 /// the frame rate and resolution [`seed_value`] samples an animated component
-/// against. `None` for the composition means the document's flat graph, which
-/// belongs to no composition.
+/// against.
 fn find_node_with_basis(
     document: &Document,
     id: NodeId,
 ) -> Option<(&Arc<Node>, Option<&Composition>)> {
-    if let Some(node) = node_in(&document.graph, id) {
-        return Some((node, None));
-    }
     document.compositions.values().find_map(|comp| {
         comp.layers
             .iter()

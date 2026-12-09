@@ -10,7 +10,7 @@ repository.workspace = true
 [dependencies]
 thiserror = { workspace = true }
 anyhow = { workspace = true }
-im = { workspace = true }
+imbl = { workspace = true }
 serde = { workspace = true }
 smol_str = { workspace = true }
 crossbeam-channel = { workspace = true }

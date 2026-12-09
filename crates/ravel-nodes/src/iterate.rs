@@ -21,6 +21,7 @@
 //! iteration, or more pieces than `max_iterations`, is an evaluation error —
 //! never a truncation.
 
+use crate::builtin::MAX_ITERATIONS_DEFAULT;
 use ravel_core::eval::{
     BindingValues, Bindings, EvalContext, EvalError, EvalScope, NodeProcessor, PathSegment, Rebind,
     ResolvedParams,
@@ -28,7 +29,6 @@ use ravel_core::eval::{
 use ravel_core::geometry::{Geometry, names, ops};
 use ravel_core::graph::Node;
 use ravel_core::network as net;
-use ravel_core::registry::builtin::MAX_ITERATIONS_DEFAULT;
 use ravel_core::types::{NodeData, PortRecord, Scalar};
 use std::sync::Arc;
 
@@ -638,7 +638,7 @@ mod tests {
         // across nested graphs, so a clash would silently swap processors.
         let (source_id, iterate_id) = (NodeId::new(900_001), NodeId::new(900_003));
         let mut registry = ravel_core::registry::NodeRegistry::new();
-        ravel_core::registry::builtin::register_builtins(&mut registry);
+        crate::builtin::register_builtins(&mut registry);
         let node = registry
             .create_node(net::ITERATE_TYPE_KEY, iterate_id)
             .expect("the iterate template is registered");

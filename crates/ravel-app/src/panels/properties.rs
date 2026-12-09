@@ -1459,10 +1459,17 @@ fn node_param_keyed(node: &Node, key: &str, local_frame: Option<u64>) -> Option<
     match &param.value {
         ParameterValue::Float(_) => Some(false),
         ParameterValue::Channel(channel) => Some(has_key(channel, local_frame)),
-        // An animatable int is the same channel with the same keys; a constant
-        // `Int` is its unkeyed spelling, so the row offers the toggle.
         ParameterValue::Int(_) => Some(false),
-        ParameterValue::IntChannel(channel) => Some(has_key(channel, local_frame)),
+        ParameterValue::IntChannel(channel) => {
+            use ravel_core::animation::int_channel::IntChannelSource;
+            Some(match (&channel.source, local_frame) {
+                (IntChannelSource::Keyframes(curve), Some(frame)) => {
+                    curve.keyframes().iter().any(|k| k.frame == frame)
+                }
+                (IntChannelSource::Keyframes(_), None) => true,
+                _ => false,
+            })
+        }
         // A step curve keeps its own keys, so it answers directly. Without a
         // local frame any key at all counts as keyed, matching the
         // keyframed-source reading above.
@@ -2112,9 +2119,11 @@ fn animated_channel(channel: &ravel_core::animation::channel::AnimationChannel) 
 /// any.
 fn animated_parameter(value: &ParameterValue) -> bool {
     match value {
-        ParameterValue::Channel(channel) | ParameterValue::IntChannel(channel) => {
-            animated_channel(channel)
-        }
+        ParameterValue::Channel(channel) => animated_channel(channel),
+        ParameterValue::IntChannel(channel) => !matches!(
+            channel.source,
+            ravel_core::animation::int_channel::IntChannelSource::Constant(_)
+        ),
         ParameterValue::Channel2(channels) => channels.iter().any(animated_channel),
         ParameterValue::Channel3(channels) => channels.iter().any(animated_channel),
         ParameterValue::Channel4(channels) => channels.iter().any(animated_channel),
@@ -5666,9 +5675,9 @@ mod tests {
     /// whether a key sits at the frame.
     #[test]
     fn int_and_string_rows_offer_the_key_toggle() {
-        use ravel_core::animation::{AnimationChannel, Interpolation, KeyframeCurve, StepCurve};
-        let mut curve = KeyframeCurve::new();
-        curve.insert(4, 6.0, Interpolation::Linear);
+        use ravel_core::animation::{IntChannel, IntKeyframeCurve, Interpolation, StepCurve};
+        let mut curve = IntKeyframeCurve::new();
+        curve.insert(4, 6, Interpolation::Linear);
         let mut steps = StepCurve::new("a".to_string());
         steps.insert(4, "b".to_string());
         let node = Node::new(NodeId::new(1), "shape.polygon")
@@ -5676,7 +5685,7 @@ mod tests {
             .with_param("label", ParameterValue::String("hi".into()))
             .with_param(
                 "keyed_sides",
-                ParameterValue::IntChannel(AnimationChannel::keyframes(curve)),
+                ParameterValue::IntChannel(IntChannel::keyframes(curve)),
             )
             .with_param("keyed_label", ParameterValue::StringSteps(steps));
 

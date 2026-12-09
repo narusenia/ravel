@@ -127,8 +127,6 @@ fn upgrade_level(graph: &Graph) -> Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::animation::channel::AnimationChannel;
-    use crate::animation::curve::KeyframeCurve;
     use crate::animation::interpolation::Interpolation;
     use crate::animation::step::StepCurve;
     use crate::graph::Node;
@@ -165,7 +163,9 @@ mod tests {
             ParameterValue::String("12".into())
         );
         assert_eq!(
-            upgraded(ParameterValue::IntChannel(AnimationChannel::constant(12.0))),
+            upgraded(ParameterValue::IntChannel(
+                crate::animation::IntChannel::constant(12)
+            )),
             ParameterValue::String("12".into()),
             "a constant channel names the layer a constant Int does"
         );
@@ -185,13 +185,13 @@ mod tests {
             ParameterValue::String(String::new())
         );
 
-        let mut curve = KeyframeCurve::new();
-        curve.insert(0, 3.0, Interpolation::Linear);
-        curve.insert(24, 9.0, Interpolation::Linear);
+        let mut curve = crate::animation::IntKeyframeCurve::new();
+        curve.insert(0, 3, Interpolation::Linear);
+        curve.insert(24, 9, Interpolation::Linear);
         assert_eq!(
-            upgraded(ParameterValue::IntChannel(AnimationChannel::keyframes(
-                curve
-            ))),
+            upgraded(ParameterValue::IntChannel(
+                crate::animation::IntChannel::keyframes(curve)
+            )),
             ParameterValue::String(String::new()),
             "an animated identifier referenced nothing before the upgrade either"
         );

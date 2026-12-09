@@ -941,8 +941,7 @@ mod tests {
     /// row naming that shape, with the layer it happened in.
     #[test]
     fn a_driven_identifier_is_reported_per_parameter() {
-        use ravel_core::animation::channel::AnimationChannel;
-        use ravel_core::animation::curve::KeyframeCurve;
+        use ravel_core::animation::int_channel::{IntChannel, IntKeyframeCurve};
         use ravel_core::animation::interpolation::Interpolation;
         use ravel_core::animation::step::StepCurve;
         use ravel_core::composition::validate::{LAYER_REF_LAYER_PARAM, LAYER_REF_TYPE_KEY};
@@ -950,9 +949,9 @@ mod tests {
         use ravel_core::graph::{Node, ParameterValue};
         use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
 
-        let mut curve = KeyframeCurve::new();
-        curve.insert(0, 11.0, Interpolation::Linear);
-        curve.insert(24, 12.0, Interpolation::Linear);
+        let mut curve = IntKeyframeCurve::new();
+        curve.insert(0, 11, Interpolation::Linear);
+        curve.insert(24, 12, Interpolation::Linear);
         let mut steps = StepCurve::new("7".to_string());
         steps.insert(0, "7".to_string());
         steps.insert(24, "8".to_string());
@@ -971,7 +970,7 @@ mod tests {
                 Node::new(NodeId::new(102), LAYER_REF_TYPE_KEY)
                     .with_param(
                         LAYER_REF_LAYER_PARAM,
-                        ParameterValue::IntChannel(AnimationChannel::keyframes(curve)),
+                        ParameterValue::IntChannel(IntChannel::keyframes(curve)),
                     )
                     .with_output("out", DataTypeId::FRAME_BUFFER),
             )
@@ -1004,10 +1003,10 @@ mod tests {
                 "Elsewhere",
                 Node::new(NodeId::new(200), LAYER_REF_TYPE_KEY).with_param(
                     LAYER_REF_LAYER_PARAM,
-                    ParameterValue::IntChannel(AnimationChannel::keyframes({
-                        let mut curve = KeyframeCurve::new();
-                        curve.insert(0, 1.0, Interpolation::Linear);
-                        curve.insert(9, 2.0, Interpolation::Linear);
+                    ParameterValue::IntChannel(IntChannel::keyframes({
+                        let mut curve = IntKeyframeCurve::new();
+                        curve.insert(0, 1, Interpolation::Linear);
+                        curve.insert(9, 2, Interpolation::Linear);
                         curve
                     })),
                 ),

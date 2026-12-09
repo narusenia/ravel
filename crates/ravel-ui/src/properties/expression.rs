@@ -90,6 +90,21 @@ pub fn source_has_expression(source: &ChannelSource) -> bool {
     first_expression(source).is_some()
 }
 
+/// Whether an integer channel source is driven by an expression, directly or
+/// through a blend.
+pub fn int_source_has_expression(
+    source: &ravel_core::animation::int_channel::IntChannelSource,
+) -> bool {
+    use ravel_core::animation::int_channel::IntChannelSource;
+    match source {
+        IntChannelSource::Expression(_) => true,
+        IntChannelSource::Blend(a, b, _, _) => {
+            int_source_has_expression(a) || int_source_has_expression(b)
+        }
+        _ => false,
+    }
+}
+
 /// The first expression in `source`, in pre-order.
 fn first_expression(source: &ChannelSource) -> Option<&ParameterExpression> {
     match source {

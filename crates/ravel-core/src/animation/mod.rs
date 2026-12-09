@@ -28,11 +28,13 @@
 pub mod blend;
 pub mod channel;
 pub mod curve;
+pub mod int_channel;
 pub mod interpolation;
 pub mod step;
 
 pub use blend::BlendMode;
 pub use channel::{AnimationChannel, AudioReactivePlaceholder, ChannelSource, ParameterExpression};
 pub use curve::{Keyframe, KeyframeCurve};
+pub use int_channel::{IntChannel, IntChannelSource, IntKeyframe, IntKeyframeCurve};
 pub use interpolation::Interpolation;
 pub use step::{StepCurve, StepKey};

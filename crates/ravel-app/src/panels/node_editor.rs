@@ -1953,21 +1953,44 @@ impl NodeEditorPanel {
                 }
                 ParameterValue::Channel4(channels)
             }
-            // Keying an `Int` re-types it to an `IntChannel` — the same
-            // channel a `Float` gets, so the curve is editable the same way —
-            // and keeps it one when the last key goes, exactly as a `Channel`
-            // stays a `Channel` holding a constant.
             ParameterValue::Int(v) => {
-                let mut channel = AnimationChannel::constant(*v as f32);
-                insert_channel_key(&mut channel, local_frame);
-                ParameterValue::IntChannel(channel)
+                use ravel_core::animation::int_channel::{IntChannel, IntKeyframeCurve};
+                use ravel_core::animation::interpolation::Interpolation;
+                let mut curve = IntKeyframeCurve::with_default(*v);
+                curve.insert(local_frame, *v, Interpolation::Linear);
+                ParameterValue::IntChannel(IntChannel::keyframes(curve))
             }
             ParameterValue::IntChannel(channel) => {
+                use ravel_core::animation::int_channel::{
+                    IntChannelSource, IntKeyframeCurve, set_int_curve_value,
+                };
+                use ravel_core::animation::interpolation::Interpolation;
                 let mut channel = channel.clone();
-                let toggled = if channel_has_key(&channel, local_frame) {
-                    remove_channel_key(&mut channel, local_frame)
-                } else {
-                    insert_channel_key(&mut channel, local_frame)
+                let toggled = match &mut channel.source {
+                    IntChannelSource::Constant(v) => {
+                        let value = *v;
+                        let mut curve = IntKeyframeCurve::with_default(value);
+                        curve.insert(local_frame, value, Interpolation::Linear);
+                        channel.source = IntChannelSource::Keyframes(curve);
+                        true
+                    }
+                    IntChannelSource::Keyframes(curve) => {
+                        if curve.keyframes().iter().any(|k| k.frame == local_frame) {
+                            if let Some(removed) = curve.remove(local_frame) {
+                                if curve.is_empty() {
+                                    channel.source = IntChannelSource::Constant(removed.value);
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        } else {
+                            let sample = curve.sample(local_frame as f64);
+                            set_int_curve_value(curve, local_frame, sample);
+                            true
+                        }
+                    }
+                    _ => false,
                 };
                 if !toggled {
                     return;
@@ -6655,11 +6678,13 @@ mod tests {
         else {
             panic!("sides re-typed to an int channel");
         };
-        let ChannelSource::Keyframes(curve) = &channel.source else {
+        let ravel_core::animation::int_channel::IntChannelSource::Keyframes(curve) =
+            &channel.source
+        else {
             panic!("keyed at the current frame: {:?}", channel.source);
         };
         assert_eq!(curve.len(), 1);
-        assert_eq!(curve.sample(0.0), 6.0, "the key holds the number it had");
+        assert_eq!(curve.sample(0.0), 6, "the key holds the number it had");
 
         // Off again: the last key goes and the value is still 6.
         window
@@ -6671,7 +6696,10 @@ mod tests {
         else {
             panic!("an unkeyed int channel stays an int channel");
         };
-        assert!(matches!(channel.source, ChannelSource::Constant(v) if v == 6.0));
+        assert!(matches!(
+            channel.source,
+            ravel_core::animation::int_channel::IntChannelSource::Constant(6)
+        ));
 
         // One click, one undo step: the first undo restores the keyed channel,
         // the second the constant `Int`.

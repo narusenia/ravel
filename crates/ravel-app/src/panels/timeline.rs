@@ -31,6 +31,7 @@ use ravel_widgets::ActiveTokens as _;
 use ravel_widgets::tokens::Colors;
 
 use super::timeline_colors;
+#[cfg(test)]
 use ravel_core::animation::channel::ChannelSource;
 use ravel_core::animation::interpolation::Interpolation;
 use ravel_core::composition::Layer;
@@ -1572,16 +1573,12 @@ impl TimelineGpuiPanel {
 
     fn keyframe_interpolation(&self, keyframe: &KeyframeRef) -> Option<Interpolation> {
         let layer = self.state.layer(keyframe.layer)?;
-        let channels = keyframes::row_channels(layer, &keyframe.row)?;
-        let channel = channels.get(keyframe.component)?;
-        let ChannelSource::Keyframes(curve) = &channel.source else {
-            return None;
-        };
-        curve
-            .keyframes()
-            .iter()
-            .find(|candidate| candidate.frame == keyframe.frame)
-            .map(|candidate| candidate.interpolation)
+        keyframes::keyframe_interpolation_at(
+            layer,
+            &keyframe.row,
+            keyframe.component,
+            keyframe.frame,
+        )
     }
 
     /// Apply one interpolation mode to the graph/diamond selection as one
@@ -1617,16 +1614,12 @@ impl TimelineGpuiPanel {
                 if layer.locked {
                     continue;
                 }
-                let current = keyframes::row_channels(layer, &keyframe.row)
-                    .and_then(|channels| channels.get(keyframe.component).copied())
-                    .and_then(|channel| match &channel.source {
-                        ChannelSource::Keyframes(curve) => curve
-                            .keyframes()
-                            .iter()
-                            .find(|candidate| candidate.frame == keyframe.frame)
-                            .map(|candidate| candidate.interpolation),
-                        _ => None,
-                    });
+                let current = keyframes::keyframe_interpolation_at(
+                    layer,
+                    &keyframe.row,
+                    keyframe.component,
+                    keyframe.frame,
+                );
                 if current.is_none() || current == Some(interpolation) {
                     continue;
                 }
@@ -6213,22 +6206,14 @@ fn selected_timeline_curves(state: &TimelinePanel) -> Vec<TimelineCurveData> {
         let Some(layer) = state.layer(selected.layer) else {
             continue;
         };
-        let Some(channels) = keyframes::row_channels(layer, &selected.row) else {
+        let Some(curve) = keyframes::row_display_curve(layer, &selected.row, selected.component)
+        else {
             continue;
         };
-        let Some(channel) = channels.get(selected.component) else {
-            continue;
-        };
-        let ChannelSource::Keyframes(curve) = &channel.source else {
-            continue;
-        };
-        if curve.is_empty() {
-            continue;
-        }
         let color = timeline_colors::ramp(series.len());
         series.push(TimelineCurveData {
             channel: selected.clone(),
-            curve: Arc::new(curve.clone()),
+            curve: Arc::new(curve),
             frame_offset: layer
                 .start_frame
                 .saturating_sub(i64::try_from(layer.in_frame).unwrap_or(i64::MAX)),
@@ -7062,17 +7047,17 @@ mod tests {
     #[test]
     fn the_graph_view_takes_int_curves_and_refuses_step_rows() {
         let layer_id = LayerId::new(7);
-        let mut curve = KeyframeCurve::new();
-        curve.insert(0, 0.0, Interpolation::Linear);
-        curve.insert(4, 2.0, Interpolation::Linear);
+        let mut curve = ravel_core::animation::IntKeyframeCurve::new();
+        curve.insert(0, 0, Interpolation::Linear);
+        curve.insert(4, 2, Interpolation::Linear);
         let mut steps = ravel_core::animation::step::StepCurve::new("a".to_string());
         steps.insert(2, "b".to_string());
         let node = ravel_core::graph::Node::new(NodeId::new(3), "repeat")
             .with_param(
                 "count",
-                ravel_core::graph::ParameterValue::IntChannel(AnimationChannel::keyframes(
-                    curve.clone(),
-                )),
+                ravel_core::graph::ParameterValue::IntChannel(
+                    ravel_core::animation::IntChannel::keyframes(curve.clone()),
+                ),
             )
             .with_param(
                 "text",
@@ -7110,7 +7095,7 @@ mod tests {
 
         let resolved = selected_timeline_curves(&state);
         assert_eq!(resolved.len(), 1, "the step row contributes no series");
-        assert_eq!(resolved[0].curve.as_ref(), &curve);
+        assert_eq!(resolved[0].curve.as_ref(), &curve.to_float_curve());
         assert!(
             resolved[0].integral,
             "an int row is drawn as the staircase evaluation resolves"

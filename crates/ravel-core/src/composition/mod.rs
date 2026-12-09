@@ -4394,16 +4394,15 @@ mod tests {
     /// the report names.
     #[test]
     fn dynamic_identifiers_list_every_shape_including_a_wire() {
-        use crate::animation::channel::AnimationChannel;
-        use crate::animation::curve::KeyframeCurve;
+        use crate::animation::int_channel::{IntChannel, IntKeyframeCurve};
         use crate::animation::interpolation::Interpolation;
         use crate::animation::step::StepCurve;
         use crate::graph::{DynamicIdentifier, Node, ParameterValue};
         use crate::id::{CompId, DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
 
-        let mut curve = KeyframeCurve::new();
-        curve.insert(0, 5.0, Interpolation::Linear);
-        curve.insert(24, 6.0, Interpolation::Linear);
+        let mut curve = IntKeyframeCurve::new();
+        curve.insert(0, 5, Interpolation::Linear);
+        curve.insert(24, 6, Interpolation::Linear);
         let mut steps = StepCurve::new("7".to_string());
         steps.insert(0, "7".to_string());
         steps.insert(12, "8".to_string());
@@ -4421,7 +4420,7 @@ mod tests {
             .add_node(
                 Node::new(NodeId::new(3), validate::LAYER_REF_TYPE_KEY).with_param(
                     validate::LAYER_REF_LAYER_PARAM,
-                    ParameterValue::IntChannel(AnimationChannel::keyframes(curve)),
+                    ParameterValue::IntChannel(IntChannel::keyframes(curve)),
                 ),
             )
             .unwrap()

@@ -104,17 +104,29 @@ impl ParameterExpression {
     /// says, and the check happens after the narrowing to `f32` so that a
     /// finite `f64` too large to represent is caught as well.
     pub fn evaluate(&self, frame: f64, ctx: &EvalContext) -> f32 {
-        let Some(program) = self.program() else {
-            return ChannelSource::DEFAULT_VALUE;
-        };
-        if program.is_empty() {
-            return ChannelSource::DEFAULT_VALUE;
-        }
-        let value = program.evaluate(&expression::parameter_values(frame, ctx)) as f32;
+        let value = self.evaluate_f64(frame, ctx) as f32;
         if value.is_finite() {
             value
         } else {
             ChannelSource::DEFAULT_VALUE
+        }
+    }
+
+    /// Evaluate at the continuous frame position `frame` in full `f64`
+    /// precision without narrowing through `f32` (used by [`super::IntChannel`]
+    /// so integer expressions past `2^24` stay exact).
+    pub fn evaluate_f64(&self, frame: f64, ctx: &EvalContext) -> f64 {
+        let Some(program) = self.program() else {
+            return f64::from(ChannelSource::DEFAULT_VALUE);
+        };
+        if program.is_empty() {
+            return f64::from(ChannelSource::DEFAULT_VALUE);
+        }
+        let value = program.evaluate(&expression::parameter_values(frame, ctx));
+        if value.is_finite() {
+            value
+        } else {
+            f64::from(ChannelSource::DEFAULT_VALUE)
         }
     }
 }

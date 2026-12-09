@@ -168,6 +168,68 @@ pub fn bezier_at(
     cubic(y0, y1, y2, y3, t)
 }
 
+/// Linearly interpolate `f64` values for `frame` between `(f0, v0)` and
+/// `(f1, v1)` without rounding through `f32` (preserves full `i32` precision).
+pub fn linear_f64(f0: u64, v0: f64, f1: u64, v1: f64, frame: f64) -> f64 {
+    debug_assert!(f1 >= f0, "keyframes must be ordered by frame");
+    if f1 == f0 {
+        return v1;
+    }
+    let t = (frame - f0 as f64) / (f1 - f0) as f64;
+    v0 + (v1 - v0) * t
+}
+
+fn cubic_f64(p0: f64, p1: f64, p2: f64, p3: f64, t: f64) -> f64 {
+    let u = 1.0 - t;
+    u * u * u * p0 + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * p3
+}
+
+fn solve_t_for_x_f64(x0: f64, x1: f64, x2: f64, x3: f64, target_x: f64) -> f64 {
+    let mut lo = 0.0_f64;
+    let mut hi = 1.0_f64;
+    let mut mid = 0.5_f64;
+    for _ in 0..60 {
+        mid = 0.5 * (lo + hi);
+        let x = cubic_f64(x0, x1, x2, x3, mid);
+        if x < target_x {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    mid
+}
+
+/// Cubic Bézier interpolation in `f64` precision between two keyframes.
+///
+/// Mirrors [`bezier`] while keeping every `i32` endpoint exact.
+#[allow(clippy::too_many_arguments)]
+pub fn bezier_f64(
+    f0: u64,
+    v0: f64,
+    tangent_out: Vec2,
+    f1: u64,
+    v1: f64,
+    tangent_in: Vec2,
+    frame: f64,
+) -> f64 {
+    debug_assert!(f1 >= f0, "keyframes must be ordered by frame");
+    if f1 == f0 {
+        return v1;
+    }
+    let x0 = f0 as f64;
+    let x3 = f1 as f64;
+    let x1 = (x0 + f64::from(tangent_out.0)).clamp(x0, x3);
+    let x2 = (x3 + f64::from(tangent_in.0)).clamp(x0, x3);
+    let y0 = v0;
+    let y1 = v0 + f64::from(tangent_out.1);
+    let y2 = v1 + f64::from(tangent_in.1);
+    let y3 = v1;
+
+    let t = solve_t_for_x_f64(x0, x1, x2, x3, frame);
+    cubic_f64(y0, y1, y2, y3, t)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

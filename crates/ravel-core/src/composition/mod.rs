@@ -11,7 +11,7 @@
 //! templates that stamp an initial network (REQ-LAYER-008).
 //!
 //! Compositions are stored in the document as
-//! `im::HashMap<CompId, Arc<Composition>>` alongside the main `Graph`,
+//! `imbl::HashMap<CompId, Arc<Composition>>` alongside the main `Graph`,
 //! enabling structural sharing for undo.
 
 pub mod asset;
@@ -690,7 +690,7 @@ pub struct Composition {
     pub resolution: (u32, u32),
     pub frame_rate: FrameRate,
     pub duration_frames: u64,
-    pub layers: im::Vector<Layer>,
+    pub layers: imbl::Vector<Layer>,
     pub background_color: Color,
     /// User-placed alignment lines, in the order they were created.
     ///
@@ -715,7 +715,7 @@ impl Composition {
             resolution,
             frame_rate,
             duration_frames,
-            layers: im::Vector::new(),
+            layers: imbl::Vector::new(),
             background_color: Color::BLACK,
             guides: Vec::new(),
         }
@@ -880,16 +880,16 @@ impl Composition {
 /// The document's media assets, by id.
 ///
 /// Named because it is a persistent map and callers hold it on its own to
-/// answer "did the asset list change?" with [`im::HashMap::ptr_eq`] — keeping
+/// answer "did the asset list change?" with [`imbl::HashMap::ptr_eq`] — keeping
 /// the whole [`Document`] for that would pin a snapshot's compositions and
-/// layer graphs alive. Crates outside `ravel-core` cannot spell `im::HashMap`
+/// layer graphs alive. Crates outside `ravel-core` cannot spell `imbl::HashMap`
 /// (it is not their dependency), so the alias is what makes that possible.
 ///
 /// Keyed by [`AssetId`] since `.ravprj` v9. The display string that used to be
 /// the key lives on [`MediaAssetEntry::name`], so renaming an asset breaks no
 /// reference and a re-imported file is a different asset rather than the same
 /// one (`docs/implementation/M2-format/asset-identity.md`).
-pub type MediaAssets = im::HashMap<AssetId, MediaAssetEntry>;
+pub type MediaAssets = imbl::HashMap<AssetId, MediaAssetEntry>;
 
 /// Unified document snapshot containing all compositions, media assets, and
 /// exposed parameters.
@@ -902,7 +902,7 @@ pub type MediaAssets = im::HashMap<AssetId, MediaAssetEntry>;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Document {
     #[serde(with = "compositions_serde")]
-    pub compositions: im::HashMap<CompId, std::sync::Arc<Composition>>,
+    pub compositions: imbl::HashMap<CompId, std::sync::Arc<Composition>>,
     pub root_comp: Option<CompId>,
     /// Media assets by id, resolved for evaluation (REQ-LAYER-008).
     #[serde(with = "media_assets_serde")]
@@ -920,7 +920,7 @@ pub struct Document {
     pub exposed_parameters: ExposedParameters,
 }
 
-/// Serde adapter for `im::HashMap<CompId, Arc<Composition>>` (same pattern as
+/// Serde adapter for `imbl::HashMap<CompId, Arc<Composition>>` (same pattern as
 /// `graph::subnet_serde`: serde's `Arc` support needs the `rc` feature).
 /// Serialized as a `CompId`-sorted `Vec<(CompId, Composition)>` so the output
 /// is deterministic and diff-friendly.
@@ -931,7 +931,7 @@ mod compositions_serde {
     use std::sync::Arc;
 
     pub fn serialize<S: Serializer>(
-        value: &im::HashMap<CompId, Arc<Composition>>,
+        value: &imbl::HashMap<CompId, Arc<Composition>>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         let mut entries: Vec<(CompId, &Composition)> = value
@@ -944,7 +944,7 @@ mod compositions_serde {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
-    ) -> Result<im::HashMap<CompId, Arc<Composition>>, D::Error> {
+    ) -> Result<imbl::HashMap<CompId, Arc<Composition>>, D::Error> {
         let entries = Vec::<(CompId, Composition)>::deserialize(deserializer)?;
         Ok(entries
             .into_iter()
@@ -967,7 +967,7 @@ mod media_assets_serde {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     pub fn serialize<S: Serializer>(
-        value: &im::HashMap<AssetId, MediaAssetEntry>,
+        value: &imbl::HashMap<AssetId, MediaAssetEntry>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         let mut entries: Vec<(AssetId, &MediaAssetEntry)> =
@@ -978,7 +978,7 @@ mod media_assets_serde {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
-    ) -> Result<im::HashMap<AssetId, MediaAssetEntry>, D::Error> {
+    ) -> Result<imbl::HashMap<AssetId, MediaAssetEntry>, D::Error> {
         let entries = Vec::<(AssetId, MediaAssetEntry)>::deserialize(deserializer)?;
         Ok(entries.into_iter().collect())
     }
@@ -1538,9 +1538,9 @@ fn check_param_ports(graph: &Graph) -> Result<(), DocumentValidationError> {
 impl Document {
     pub fn new() -> Self {
         Self {
-            compositions: im::HashMap::new(),
+            compositions: imbl::HashMap::new(),
             root_comp: None,
-            media_assets: im::HashMap::new(),
+            media_assets: imbl::HashMap::new(),
             exposed_parameters: ExposedParameters::new(),
         }
     }
@@ -3777,7 +3777,7 @@ mod tests {
             .clone();
         let node = crate::graph::Node::new(NodeId::new(10), "constant")
             .with_output("value", DataTypeId::SCALAR);
-        let new_layers: im::Vector<Layer> = comp
+        let new_layers: imbl::Vector<Layer> = comp
             .layers
             .iter()
             .map(|l| {
@@ -3837,7 +3837,7 @@ mod tests {
 
         // Edit layer 5 only, cloning the rest — every other layer keeps the
         // very same `Graph` allocation.
-        let edited: im::Vector<Layer> = comp
+        let edited: imbl::Vector<Layer> = comp
             .layers
             .iter()
             .map(|l| {
@@ -3863,7 +3863,7 @@ mod tests {
         // Rebuild layer 3's network from scratch with identical content: a
         // different allocation, so `ptr_eq` says nothing, and the deep
         // compare behind it has to say "equal".
-        let rebuilt: im::Vector<Layer> = comp
+        let rebuilt: imbl::Vector<Layer> = comp
             .layers
             .iter()
             .map(|l| {

@@ -12,7 +12,7 @@
 //! gesture-ending [`DocumentStore::commit`] records one undo step.
 //!
 //! The free functions are pure `Document → Document` transforms shared by
-//! the GPUI panels: they never mutate in place (`im` structural sharing
+//! the GPUI panels: they never mutate in place (`imbl` structural sharing
 //! keeps them cheap).
 
 use ravel_core::composition::templates::{LayerTemplate, TemplateError};

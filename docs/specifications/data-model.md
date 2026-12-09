@@ -189,13 +189,13 @@ struct Composition {
     resolution: (u32, u32),
     frame_rate: FrameRate,
     duration_frames: u64,
-    layers: im::Vector<Layer>,     // 下から上への合成順序
+    layers: imbl::Vector<Layer>,     // 下から上への合成順序
     background_color: Color,
     guides: Vec<Guide>,            // ユーザーガイド（縦/横 + コンプ空間の位置）
 }
 ```
 
-Composition はドキュメント層に `im::HashMap<CompId, Arc<Composition>>` として保持し、
+Composition はドキュメント層に `imbl::HashMap<CompId, Arc<Composition>>` として保持し、
 Graph と同様にイミュータブル操作 + 構造共有で undo 対応。
 
 `guides` はビューアの定規からドラッグして置く整列用の線で、コンプ所有にする
@@ -419,7 +419,7 @@ solo / mute はマージチェーンのみに作用し、Layer Ref の解決に�
 実行時にも遮断する。
 
 **メディアアセット**（REQ-LAYER-008 / REQ-PROJ-001）: `Document.media_assets:
-im::HashMap<AssetId, MediaAssetEntry>` が評価時のアセット表
+imbl::HashMap<AssetId, MediaAssetEntry>` が評価時のアセット表
 （`ravel-core::composition::asset`）。キーは採番される `AssetId` で、
 表示名（`MediaAssetEntry::name`）とは別物 — 参照は ID なので MediaBin から
 自由に改名でき、同名の素材が 2 つあってもよい

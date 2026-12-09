@@ -1371,7 +1371,7 @@ impl ProjectState {
     }
 
     /// Save the current document as a `.ravprj` at `path` (File ▸ Save /
-    /// Save As). The document snapshot is cloned cheaply (`im` structural
+    /// Save As). The document snapshot is cloned cheaply (`imbl` structural
     /// sharing) **at request time** and travels with the request, so a
     /// queued save writes the document the user asked about, not whatever
     /// is current when it starts. RON encoding, zip packing, and the file

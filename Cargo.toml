@@ -102,7 +102,7 @@ rubato = { version = "5.1", default-features = false }
 # Shared dependencies
 thiserror = "2"
 anyhow = "1"
-im = { version = "15", features = ["serde"] }
+imbl = { version = "7.0", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 smol_str = "0.3"
 zeno = "0.3"

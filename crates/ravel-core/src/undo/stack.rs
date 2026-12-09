@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 
 /// Linear undo/redo stack.
 ///
-/// Each push stores a clone of the snapshot. When `T` uses `im` persistent
+/// Each push stores a clone of the snapshot. When `T` uses `imbl` persistent
 /// data structures (like `Graph` or `Document`), snapshots that share
 /// structure only pay for the changed entries.
 pub struct UndoStack<T: Clone> {

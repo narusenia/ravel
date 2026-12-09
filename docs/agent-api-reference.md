@@ -9,7 +9,7 @@ the how-to checklists in `docs/dev/`.
 
 ## Cross-cutting conventions
 
-- **Immutability**: `Graph` mutations return a new `Graph` (`im` + `Arc`
+- **Immutability**: `Graph` mutations return a new `Graph` (`imbl` + `Arc`
   structural sharing). Never mutate a graph in place.
 - **Undo**: `UndoStack<T>` snapshots whole states; a graph / composition edit
   is atomic per snapshot.
@@ -35,7 +35,7 @@ Graph, evaluator, data model, runtimes. Depends on no other Ravel crate.
 | `types` | `NodeData` `DataTypeId` `FrameBuffer` `ParameterValue` | data types and the category traits |
 | `color` | colour spaces, transfer functions, the one quantiser | `CM-1`; no other code quantises pixels |
 | `cache_budget` | the memory budget authority | `CACHE-3` |
-| `graph` | `Graph` `Node` `Edge` `NodeMetadata` | immutable DAG, `im` structural sharing |
+| `graph` | `Graph` `Node` `Edge` `NodeMetadata` | immutable DAG, `imbl` structural sharing |
 | `eval` | `Evaluator` `EvalContext` | pull evaluation with dirty notification; `eval/sim.rs` is stateful simulation |
 | `animation` | `AnimationChannel` `KeyframeCurve` | channels, interpolation, blending |
 | `expression` | `Scope` `Program` | the expression language: lexer, parser, vocabulary, highlight |

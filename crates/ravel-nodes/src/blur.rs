@@ -29,7 +29,15 @@ struct Params {
     radius: i32,
     horizontal: u32,
     sigma: f32,
-    _pad: f32,
+    edge_mode: u32,
+}
+
+fn edge_mode_to_u32(mode: &str) -> u32 {
+    match mode {
+        "transparent" => 1,
+        "repeat" => 2,
+        _ => 0,
+    }
 }
 
 pub struct BlurProcessor {
@@ -68,21 +76,9 @@ impl BlurProcessor {
         &self,
         input: &TextureBinding,
         output: &TextureBinding,
-        width: u32,
-        height: u32,
-        horizontal: bool,
-        radius: f32,
+        size: (u32, u32),
+        params: Params,
     ) {
-        let radius = sanitized_radius(radius);
-        let radius_int = radius.round() as i32;
-        let sigma = radius.max(0.001) / 3.0;
-
-        let params = Params {
-            radius: radius_int,
-            horizontal: if horizontal { 1 } else { 0 },
-            sigma,
-            _pad: 0.0,
-        };
         // Both passes record into the frame's shared encoder: one blur submits
         // once with the rest of the frame, not twice.
         self.ctx.dispatch_compute(&ComputeDispatch {
@@ -91,8 +87,8 @@ impl BlurProcessor {
             inputs: std::slice::from_ref(input),
             output,
             uniform: bytemuck::bytes_of(&params),
-            width,
-            height,
+            width: size.0,
+            height: size.1,
         });
     }
 }
@@ -109,7 +105,7 @@ impl NodeProcessor for BlurProcessor {
     fn process(
         &self,
         _node: &Node,
-        _ctx: &EvalContext,
+        ctx: &EvalContext,
         inputs: &[Option<Arc<dyn NodeData>>],
         params: &ResolvedParams,
         _scope: &mut dyn EvalScope,
@@ -117,9 +113,9 @@ impl NodeProcessor for BlurProcessor {
         let input = inputs
             .first()
             .and_then(|i| i.clone())
-            .ok_or_else(|| anyhow::anyhow!("blur: expected FrameBuffer input"))?;
+            .ok_or_else(|| anyhow::anyhow!("image.blur: expected FrameBuffer input"))?;
         let image = gpu_util::ensure_gpu(&self.ctx, &self.pool, input.as_ref())
-            .map_err(|e| anyhow::anyhow!("blur: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("image.blur: {e}"))?;
         let (width, height) = image.size();
 
         let (intermediate, output_tex) = {
@@ -128,29 +124,51 @@ impl NodeProcessor for BlurProcessor {
             (pool.acquire(key), pool.acquire(key))
         };
 
-        let radius = params.f32_or("radius", 5.0);
+        // Resolution-independent radius in composition pixels (LOW-GPU-06):
+        // scale by the geometric mean of composition_scale so Half/Quarter
+        // preview matches Full-resolution output.
+        let (sx, sy) = crate::composition_scale(ctx);
+        let scale = (sx * sy).sqrt() as f32;
+        let base_radius = params.f32_or("radius", 5.0);
+        let aspect = {
+            let a = params.f32_or("aspect", 1.0);
+            if a.is_finite() {
+                a.clamp(0.0, 10.0)
+            } else {
+                1.0
+            }
+        };
+        let radius_x = base_radius * scale * aspect;
+        let radius_y = base_radius * scale;
+        let edge_mode = edge_mode_to_u32(params.str_or("edge_mode", "clamp"));
 
         let input_binding = image.binding();
         let intermediate_binding = intermediate.binding();
         let output_binding = output_tex.binding();
 
+        let pass_params = |radius: f32, horizontal: bool| {
+            let radius = sanitized_radius(radius);
+            Params {
+                radius: radius.round() as i32,
+                horizontal: u32::from(horizontal),
+                sigma: radius.max(0.001) / 3.0,
+                edge_mode,
+            }
+        };
+
         // Pass 1: horizontal
         self.dispatch_pass(
             &input_binding,
             &intermediate_binding,
-            width,
-            height,
-            true,
-            radius,
+            (width, height),
+            pass_params(radius_x, true),
         );
         // Pass 2: vertical
         self.dispatch_pass(
             &intermediate_binding,
             &output_binding,
-            width,
-            height,
-            false,
-            radius,
+            (width, height),
+            pass_params(radius_y, false),
         );
 
         // Return temporaries to the pool; the pool keeps them out of
@@ -346,5 +364,128 @@ mod tests {
                 "pixel mismatch at index {i}"
             );
         }
+    }
+
+    fn run_blur_with_params(
+        params: &[(&str, ParameterValue)],
+        input: FrameBuffer,
+        eval_ctx: EvalContext,
+    ) -> FrameBuffer {
+        let gpu = GpuContext::new_blocking().expect("GPU required");
+        let mut shaders = ShaderManager::new(gpu.clone());
+        let pool = crate::shared_texture_pool(&gpu);
+
+        let mut node = Node::new(NodeId::new(1), "image.blur")
+            .with_input("image", &[DataTypeId::FRAME_BUFFER])
+            .with_output("output", DataTypeId::FRAME_BUFFER);
+        for (k, v) in params {
+            node = node.with_param(*k, v.clone());
+        }
+        let source =
+            Node::new(NodeId::new(2), "test.source").with_output("out", DataTypeId::FRAME_BUFFER);
+        let graph = Graph::new()
+            .add_node(source)
+            .unwrap()
+            .add_node(node.clone())
+            .unwrap()
+            .add_edge(
+                EdgeId::new(1),
+                NodeId::new(2),
+                OutputPortIndex(0),
+                NodeId::new(1),
+                InputPortIndex(0),
+            )
+            .unwrap();
+        let mut ev = Evaluator::new();
+        ev.register(NodeId::new(2), Arc::new(FbSource(input)));
+        ev.register(
+            NodeId::new(1),
+            Arc::new(BlurProcessor::new(gpu, &mut shaders, pool, &node)),
+        );
+        let out = ev.evaluate(&graph, NodeId::new(1), &eval_ctx).unwrap();
+        readback(out.as_ref())
+    }
+
+    /// Issue LOW-GPU-06: `radius` is in composition pixels, so blurring at
+    /// half preview resolution spreads across the same fraction of the frame
+    /// as at full resolution rather than twice as far.
+    #[test]
+    fn blur_radius_scales_with_preview_resolution() {
+        let full = run_blur_with_params(
+            &[("radius", ParameterValue::Float(4.0))],
+            half_opaque_fb(32, 4),
+            EvalContext::new(0, FrameRate::new(30, 1), (32, 4)),
+        );
+        let half = run_blur_with_params(
+            &[("radius", ParameterValue::Float(4.0))],
+            half_opaque_fb(16, 2),
+            EvalContext::new(0, FrameRate::new(30, 1), (16, 2)).with_comp_resolution((32, 4)),
+        );
+        // Sample at the same normalized distance past the midline (x/W = 0.625):
+        // full x = 20 (4 px past midline), half x = 10 (2 px past midline).
+        let a_full = full.as_f32()[((2 * 32 + 20) * 4 + 3) as usize];
+        let a_half = half.as_f32()[((16 + 10) * 4 + 3) as usize];
+        assert!(
+            (a_full - a_half).abs() < 0.08,
+            "full alpha={a_full} vs half alpha={a_half} should match at equal normalized distance"
+        );
+    }
+
+    #[test]
+    fn blur_edge_mode_transparent_fades_border_unlike_clamp() {
+        let solid = FrameBuffer::from_f32(8, 8, vec![1.0; 8 * 8 * 4]);
+        let eval_ctx = EvalContext::new(0, FrameRate::new(30, 1), (8, 8));
+        let clamped = run_blur_with_params(
+            &[
+                ("radius", ParameterValue::Float(3.0)),
+                ("edge_mode", ParameterValue::String("clamp".into())),
+            ],
+            solid.clone(),
+            eval_ctx,
+        );
+        let transparent = run_blur_with_params(
+            &[
+                ("radius", ParameterValue::Float(3.0)),
+                ("edge_mode", ParameterValue::String("transparent".into())),
+            ],
+            solid,
+            eval_ctx,
+        );
+        assert!((clamped.as_f32()[3] - 1.0).abs() < 1e-4);
+        assert!(
+            transparent.as_f32()[3] < 0.85,
+            "transparent edge mode should fade corner alpha, got {}",
+            transparent.as_f32()[3]
+        );
+    }
+
+    #[test]
+    fn blur_aspect_controls_horizontal_vs_vertical_spread() {
+        // Single white pixel at center (8, 8) in a 17x17 black opaque frame.
+        let mut data = vec![0.0f32; 17 * 17 * 4];
+        for i in 0..(17 * 17) {
+            data[i * 4 + 3] = 1.0;
+        }
+        let c = (8 * 17 + 8) * 4;
+        data[c] = 1.0;
+        data[c + 1] = 1.0;
+        data[c + 2] = 1.0;
+        let impulse = FrameBuffer::from_f32(17, 17, data);
+        let out = run_blur_with_params(
+            &[
+                ("radius", ParameterValue::Float(2.0)),
+                ("aspect", ParameterValue::Float(3.0)),
+            ],
+            impulse,
+            EvalContext::new(0, FrameRate::new(30, 1), (17, 17)),
+        );
+        // 4 pixels horizontally from center vs 4 pixels vertically from center:
+        // horizontal spread (radius_x = 6) must be much stronger than vertical (radius_y = 2).
+        let horiz = out.as_f32()[(8 * 17 + 12) * 4];
+        let vert = out.as_f32()[(12 * 17 + 8) * 4];
+        assert!(
+            horiz > vert * 4.0 && horiz > 0.005,
+            "expected stronger horizontal blur: horiz={horiz}, vert={vert}"
+        );
     }
 }

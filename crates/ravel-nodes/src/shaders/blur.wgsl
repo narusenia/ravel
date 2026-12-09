@@ -17,7 +17,7 @@ struct Params {
     radius:     i32,
     horizontal: u32,   // 1 = horizontal, 0 = vertical
     sigma:      f32,
-    _pad:       f32,
+    edge_mode:  u32,   // 0 = clamp, 1 = transparent, 2 = repeat
 }
 
 @group(0) @binding(0) var input_tex:  texture_2d<f32>;
@@ -29,6 +29,27 @@ fn gaussian_weight(x: i32, sigma: f32) -> f32 {
     return exp(-(xf * xf) / (2.0 * sigma * sigma));
 }
 
+fn load_edge(x: i32, y: i32, dims: vec2<i32>, horizontal: bool) -> vec4<f32> {
+    var sx = x;
+    var sy = y;
+    if (params.edge_mode == 1u) {
+        if (sx < 0 || sx >= dims.x || sy < 0 || sy >= dims.y) {
+            return vec4<f32>(0.0);
+        }
+    } else if (params.edge_mode == 2u) {
+        sx = ((sx % dims.x) + dims.x) % dims.x;
+        sy = ((sy % dims.y) + dims.y) % dims.y;
+    } else {
+        sx = clamp(sx, 0, dims.x - 1);
+        sy = clamp(sy, 0, dims.y - 1);
+    }
+    var texel = textureLoad(input_tex, vec2<i32>(sx, sy), 0);
+    if (horizontal) {
+        texel = premultiply(texel);
+    }
+    return texel;
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let dims = textureDimensions(input_tex);
@@ -37,6 +58,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     let coord = vec2<i32>(i32(gid.x), i32(gid.y));
+    let idims = vec2<i32>(dims);
     let r = params.radius;
     let sigma = params.sigma;
     let horizontal = params.horizontal == 1u;
@@ -45,19 +67,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     var weight_sum: f32 = 0.0;
 
     for (var i: i32 = -r; i <= r; i = i + 1) {
-        var sample_coord: vec2<i32>;
-        if (horizontal) {
-            sample_coord = vec2<i32>(clamp(coord.x + i, 0, i32(dims.x) - 1), coord.y);
-        } else {
-            sample_coord = vec2<i32>(coord.x, clamp(coord.y + i, 0, i32(dims.y) - 1));
-        }
+        let sx = select(coord.x, coord.x + i, horizontal);
+        let sy = select(coord.y + i, coord.y, horizontal);
         let w = gaussian_weight(i, sigma);
-        // The horizontal pass reads straight alpha and premultiplies; the
-        // vertical pass reads the already-premultiplied intermediate.
-        var texel = textureLoad(input_tex, sample_coord, 0);
-        if (horizontal) {
-            texel = premultiply(texel);
-        }
+        let texel = load_edge(sx, sy, idims, horizontal);
         total = total + texel * w;
         weight_sum = weight_sum + w;
     }

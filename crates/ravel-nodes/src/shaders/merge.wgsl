@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
 // Alpha compositing blend modes: over, add, multiply.
+// Prepend `premultiplied.wgsl` before compiling.
 
 struct Params {
     operation: u32,  // 0 = over, 1 = add, 2 = multiply
@@ -52,8 +53,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    // Mix between B (original) and result.
-    result = mix(b, result, params.mix_val);
+    // Mix between B (original) and result in premultiplied alpha so a
+    // transparent operand's RGB never darkens the opaque one (LOW-GPU-02).
+    result = un_premultiply(mix(premultiply(b), premultiply(result), params.mix_val));
 
     textureStore(output_tex, coord, result);
 }

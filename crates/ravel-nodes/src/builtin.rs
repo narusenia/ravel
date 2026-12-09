@@ -2349,6 +2349,10 @@ fn geometry_blast() -> NodeTemplate {
             key: "invert".into(),
             value: ParameterValue::Bool(false),
         })
+        .with_param(Parameter {
+            key: "remove_unused_points".into(),
+            value: ParameterValue::Bool(true),
+        })
 }
 
 /// `geometry.measure`: write one geometric quantity as an attribute.
@@ -2609,6 +2613,9 @@ fn scene_render() -> NodeTemplate {
         .with_param_range("stroke_width", 0.0..=1000.0, 0.0..=20.0)
 }
 
+/// The `edge_mode` dropdown options of `image.blur`.
+pub const BLUR_EDGE_MODES: [&str; 3] = ["clamp", "transparent", "repeat"];
+
 fn blur() -> NodeTemplate {
     NodeTemplate::new("image.blur", "Blur", NodeCategory::Image)
         .with_input(InputPort {
@@ -2625,7 +2632,11 @@ fn blur() -> NodeTemplate {
             key: "radius".into(),
             value: ParameterValue::Float(5.0),
         })
+        .with_param(float_parameter("aspect", 1.0))
+        .with_param(string_parameter("edge_mode", "clamp"))
+        .with_param_options("edge_mode", BLUR_EDGE_MODES)
         .with_param_range("radius", 0.0..=MAX_BLUR_RADIUS, 0.0..=50.0)
+        .with_param_range("aspect", 0.0..=10.0, 0.1..=4.0)
 }
 
 fn transform() -> NodeTemplate {
@@ -3083,16 +3094,23 @@ fn comp_mirror() -> NodeTemplate {
         .with_param_options("mode", COMP_MIRROR_MODES)
 }
 
-/// `comp.tile`: repeats the image `columns` x `rows` times; 1 x 1 is the input.
-/// The counts are rounded to integers by the processor.
+/// `image.tile`: repeats the image `columns` x `rows` times; 1 x 1 is the input.
+/// `offset` shifts the tiling in fractions of a frame; `mirror` flips alternate
+/// tiles so boundaries stay continuous.
 fn comp_tile() -> NodeTemplate {
     NodeTemplate::new("image.tile", "Tile", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(int_parameter("columns", 1))
         .with_param(int_parameter("rows", 1))
+        .with_param(channel2_parameter("offset", 0.0, 0.0))
+        .with_param(Parameter {
+            key: "mirror".into(),
+            value: ParameterValue::Bool(false),
+        })
         .with_param_range("columns", 1.0..=256.0, 1.0..=16.0)
         .with_param_range("rows", 1.0..=256.0, 1.0..=16.0)
+        .with_param_range("offset", -100.0..=100.0, -1.0..=1.0)
 }
 
 /// `comp.mask`: keeps the image where the geometry covers it. The geometry is
@@ -3254,23 +3272,28 @@ fn comp_checkerboard() -> NodeTemplate {
         .with_param_range("offset", -1e6..=1e6, -200.0..=200.0)
 }
 
-/// `comp.glow`: adds a blurred copy of the image back onto it. `radius` is in
-/// composition pixels; `intensity` is a plain number (not a colour) so it can
-/// pass 1, `color` only tints the glow.
+/// `image.glow`: extracts highlights above `threshold` (feathered by
+/// `soft_knee`), blurs them by `radius` composition pixels, and adds the
+/// tinted result back onto the image.
 fn comp_glow() -> NodeTemplate {
     NodeTemplate::new("image.glow", "Glow", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(float_parameter("radius", 20.0))
         .with_param(float_parameter("intensity", 1.0))
+        .with_param(float_parameter("threshold", 0.6))
+        .with_param(float_parameter("soft_knee", 0.2))
         .with_param(color_parameter("color", [1.0, 1.0, 1.0, 1.0]))
         .with_color_param("color")
         .with_param_range("radius", 0.0..=MAX_BLUR_RADIUS, 0.0..=50.0)
         .with_param_range("intensity", 0.0..=20.0, 0.0..=4.0)
+        .with_param_range("threshold", 0.0..=10.0, 0.0..=2.0)
+        .with_param_range("soft_knee", 0.0..=1.0, 0.0..=1.0)
 }
 
-/// `comp.drop_shadow`: the image's alpha, blurred and shifted, drawn behind
-/// it. `offset` and `softness` are composition pixels.
+/// `image.drop_shadow`: the image's alpha, blurred and shifted, drawn behind
+/// it (or alone when `shadow_only` is set). `offset` and `softness` are
+/// composition pixels.
 fn comp_drop_shadow() -> NodeTemplate {
     NodeTemplate::new("image.drop_shadow", "Drop Shadow", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
@@ -3279,6 +3302,10 @@ fn comp_drop_shadow() -> NodeTemplate {
         .with_param(float_parameter("opacity", 0.75))
         .with_param(channel2_parameter("offset", 5.0, 5.0))
         .with_param(float_parameter("softness", 5.0))
+        .with_param(Parameter {
+            key: "shadow_only".into(),
+            value: ParameterValue::Bool(false),
+        })
         .with_color_param("color")
         .with_param_range("opacity", 0.0..=1.0, 0.0..=1.0)
         .with_param_range("offset", -10_000.0..=10_000.0, -100.0..=100.0)

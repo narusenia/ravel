@@ -15,7 +15,7 @@ use ravel_core::geometry::rotation::Quat;
 use ravel_core::geometry::{
     AttributeArray, AttributeSet, ConnectInterpolation, ConnectMode, Domain, Geometry,
     GeometryOpError, InstanceColumns, InstanceColumns3, InstanceImage, InstancePlacement3,
-    InstanceSource, InstanceTransform, Measure, Primitive, SortMode, blast, bounds_center, connect,
+    InstanceSource, InstanceTransform, Measure, Primitive, SortMode, bounds_center, connect,
     group_selection, measure, names, resample, sort,
 };
 use ravel_core::graph::Node;
@@ -842,11 +842,12 @@ impl NodeProcessor for GeometryBlastProcessor {
     ) -> anyhow::Result<Arc<dyn NodeData>> {
         let geometry = geometry_input(inputs, 0, "geometry.blast")?;
         let domain = crate::attribute::domain_param(params, "domain", Domain::Point);
-        Ok(Arc::new(blast(
+        Ok(Arc::new(ravel_core::geometry::blast_with_options(
             geometry,
             domain,
             params.str_or("group", ""),
             params.bool_or("invert", false),
+            params.bool_or("remove_unused_points", true),
         )?))
     }
 }
@@ -3144,6 +3145,60 @@ mod tests {
         );
         assert_eq!(counts(&[]), (4, 3), "no group, no deletion");
         assert_eq!(counts(&[("group", text("missing"))]), (4, 3));
+    }
+
+    #[test]
+    fn blast_primitive_removes_unused_points_when_enabled() {
+        let mut geo = Geometry::from_points(vec![
+            Vec2(0.0, 0.0),
+            Vec2(1.0, 0.0),
+            Vec2(1.0, 1.0),
+            Vec2(10.0, 10.0),
+            Vec2(11.0, 10.0),
+            Vec2(11.0, 11.0),
+            Vec2(99.0, 99.0), // unreferenced loose point — must survive
+        ]);
+        geo.push_primitive(Primitive::Path {
+            verts: 0..3,
+            closed: true,
+        });
+        geo.push_primitive(Primitive::Path {
+            verts: 3..6,
+            closed: true,
+        });
+        geo.primitive_attrs_mut()
+            .insert("doomed", AttributeArray::Bool(vec![true, false]))
+            .unwrap();
+        let geo = Arc::new(geo);
+
+        let cleaned = eval_blast(
+            &[
+                ("domain", text("primitive")),
+                ("group", text("doomed")),
+                ("remove_unused_points", ParameterValue::Bool(true)),
+            ],
+            geo.clone(),
+        );
+        assert_eq!(cleaned.primitive_count(), 1);
+        assert_eq!(cleaned.point_count(), 4); // 3 kept-primitive + 1 loose point
+        assert_eq!(
+            cleaned.primitives(),
+            &[Primitive::Path {
+                verts: 0..3,
+                closed: true,
+            }]
+        );
+
+        let kept = eval_blast(
+            &[
+                ("domain", text("primitive")),
+                ("group", text("doomed")),
+                ("remove_unused_points", ParameterValue::Bool(false)),
+            ],
+            geo,
+        );
+        assert_eq!(kept.primitive_count(), 1);
+        assert_eq!(kept.point_count(), 7);
     }
 
     #[test]

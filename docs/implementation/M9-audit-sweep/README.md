@@ -67,7 +67,7 @@
 | SWEEP-3-02 | 組み込みテンプレートをプロセッサの隣へ | — | PLUG-1 | ✅ | #668 |
 | SWEEP-3-03 | ravel-core の分割の実施（lock） | — | SWEEP-3-01, SWEEP-3-02 | ⬜ | — |
 | SWEEP-3-04 | 移行処理を ravel-project へ寄せる | — | SWEEP-3-03 | ⬜ | — |
-| SWEEP-3-05 | 整数チャネルの精度（フォーマット変更） | — | SWEEP-3-04 | ⬜ | — |
+| SWEEP-3-05 | 整数チャネルの精度（フォーマット変更） | — | SWEEP-3-04 | ✅ | #669 |
 | SWEEP-3-06 | Composition.layers と Graph の索引 | — | SWEEP-3-05 | ⬜ | — |
 | SWEEP-3-07 | ravel-project から ravel-ui への依存を切る（lock） | — | SWEEP-3-06 | ⬜ | — |
 | SWEEP-3-08 | 選択状態の統合（設計） | — | 波 2 | ⬜ | — |

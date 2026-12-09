@@ -51,6 +51,8 @@ unsupported」が原因と推測。原因メッセージは表示されないの
 
 **修正方針**: マイグレーション専用モジュール（またはクレート）へ 3,358 LOC のアップグレード処理を移し、`thread_local!` ではなく `DeserializeSeed` / 明示コンテキストで旧 ID を解決する。`ParameterValue` の整数チャネル表現も整理する。
 
+**部分解決 (#669)**: `IntChannel` を `i32` ベースの専用チャネル（`IntChannel` / `IntKeyframeCurve` / `f64` 補間・式・ブレンド + `.ravprj` v14 移行）へ置き換え、`ParameterValue` の対称ヘルパーも追加済み。残りはレガシーアップグレードの `ravel-project` 移設と `thread_local!` 廃止（`OVERHAUL-1-03`）。
+
 ## MED-CORE-18 | arch | `ravel-project` が UI 型 4 個のためだけに `ravel-ui`（2.6 万行）へ依存し、ヘッドレス `ravel-cli` に UI 層を引き込んでいる
 
 **該当**: `crates/ravel-project/Cargo.toml:11`, `crates/ravel-project/src/{lib.rs:80,113, ui_state.rs:28-29, settings.rs:22}`, `crates/ravel-cli/Cargo.toml:29`

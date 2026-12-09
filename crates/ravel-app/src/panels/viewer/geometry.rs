@@ -62,7 +62,7 @@ pub fn as_geometry(value: &Arc<dyn NodeData>) -> Option<&Geometry> {
     value.downcast_ref::<Geometry>()
 }
 
-/// What [`ravel_core::geometry::ops::drawn_bounds`] measured, in the Viewer's
+/// What [`ravel_geometry::ops::drawn_bounds`] measured, in the Viewer's
 /// own rectangle type.
 ///
 /// Nothing is decided here. The core answers "how big is this geometry" — the
@@ -79,7 +79,7 @@ pub fn as_geometry(value: &Arc<dyn NodeData>) -> Option<&Geometry> {
 /// rectangle, and a zero-sized one at the origin would be a lie drawn on
 /// screen.
 pub fn geometry_bounds(geometry: &Geometry) -> Option<CompRect> {
-    let bounds = ravel_core::geometry::drawn_bounds(geometry)?;
+    let bounds = ravel_geometry::drawn_bounds(geometry)?;
     Some(CompRect {
         x: bounds.x,
         y: bounds.y,

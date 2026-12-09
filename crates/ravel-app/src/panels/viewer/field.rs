@@ -24,9 +24,10 @@
 use gpui::Hsla;
 use ravel_core::composition::transform::Affine;
 use ravel_core::eval::EvalContext;
-use ravel_core::geometry::{AttributeArray, AttributeType, FieldSample, FieldValue};
+use ravel_core::geometry::{AttributeArray, AttributeType};
 use ravel_core::id::{DataTypeId, NodeId, OutputPortIndex};
 use ravel_core::types::{Vec2, magnitude};
+use ravel_geometry::{FieldSample, FieldValue};
 use ravel_ui::document::NetworkPath;
 
 use super::CompRect;
@@ -576,7 +577,7 @@ mod tests {
     /// this test can predict at any point.
     struct RampField;
 
-    impl ravel_core::geometry::Field for RampField {
+    impl ravel_geometry::Field for RampField {
         fn sample(&self, input: &FieldSample<'_>) -> AttributeArray {
             AttributeArray::F32(input.positions.iter().map(|p| p.0).collect())
         }
@@ -592,7 +593,7 @@ mod tests {
     /// `ExpressionField` reading `res.width` would see it.
     struct WidthField;
 
-    impl ravel_core::geometry::Field for WidthField {
+    impl ravel_geometry::Field for WidthField {
         fn sample(&self, input: &FieldSample<'_>) -> AttributeArray {
             WIDTH_SEEN.store(input.ctx.resolution.0, std::sync::atomic::Ordering::SeqCst);
             AttributeArray::F32(input.positions.iter().map(|p| p.0).collect())
@@ -606,7 +607,7 @@ mod tests {
     /// A constant planar field, for the arrow mode.
     struct EastField;
 
-    impl ravel_core::geometry::Field for EastField {
+    impl ravel_geometry::Field for EastField {
         fn sample(&self, input: &FieldSample<'_>) -> AttributeArray {
             AttributeArray::Vec2(input.positions.iter().map(|_| Vec2(2.0, 0.0)).collect())
         }

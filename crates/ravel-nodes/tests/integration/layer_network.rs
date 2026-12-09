@@ -46,7 +46,7 @@ impl NodeProcessor for FbSource {
 }
 
 /// Emits a fixed Geometry regardless of inputs (test source node).
-struct GeoSource(ravel_core::geometry::Geometry);
+struct GeoSource(ravel_geometry::Geometry);
 
 impl NodeProcessor for GeoSource {
     fn process(
@@ -1153,8 +1153,8 @@ fn shape_template_layer_rasterizes_rect() {
 #[test]
 fn solid_template_rect_carries_the_layers_own_size() {
     use ravel_core::composition::templates::builtin_layer_template;
-    use ravel_core::geometry::Geometry;
     use ravel_core::types::GeometricData;
+    use ravel_geometry::Geometry;
 
     let reg = builtin_registry();
     let network = builtin_layer_template("solid")
@@ -1865,8 +1865,8 @@ fn shell_timing_edit_invalidates_boundary_at_same_frame() {
 /// that asked for one, which is the whole path the requirement names.
 #[test]
 fn layer_ref_reads_a_custom_out_port() {
-    use ravel_core::geometry::Geometry;
     use ravel_core::types::Vec2;
+    use ravel_geometry::Geometry;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Records the point count of the geometry it receives, and answers a

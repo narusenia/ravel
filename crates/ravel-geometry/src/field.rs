@@ -8,16 +8,18 @@ use std::sync::{Arc, OnceLock};
 
 use thiserror::Error;
 
-use super::absent::{Absent, absent, absent_column};
-use super::field_wgsl::{FieldWgsl, WgslFn, arity, is_field_type, lanes};
-use super::{AttributeArray, AttributeSet, AttributeType, Domain, Geometry, GeometryError, names};
-use crate::animation::interpolation::Interpolation;
-use crate::eval::EvalContext;
-use crate::expression::{self, Component, ExpressionError, Program, Scope};
-use crate::id::DataTypeId;
-use crate::param_curve::CurveParam;
-use crate::param_ramp::{RampInterpolation, RampParam};
-use crate::types::{Color, NodeData, Vec2, Vec3, Vec4, magnitude};
+use crate::absent::{Absent, absent, absent_column};
+use crate::field_wgsl::{FieldWgsl, WgslFn, arity, is_field_type, lanes};
+use ravel_core::animation::interpolation::Interpolation;
+use ravel_core::eval::EvalContext;
+use ravel_core::expression::{self, Component, ExpressionError, Program, Scope};
+use ravel_core::geometry::{
+    AttributeArray, AttributeSet, AttributeType, Domain, Geometry, GeometryError, names,
+};
+use ravel_core::id::DataTypeId;
+use ravel_core::param_curve::CurveParam;
+use ravel_core::param_ramp::{RampInterpolation, RampParam};
+use ravel_core::types::{Color, NodeData, Vec2, Vec3, Vec4, magnitude};
 
 /// Everything a [`Field`] may read when it is evaluated.
 ///
@@ -2784,7 +2786,7 @@ fn fbm_noise_2d(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::FrameRate;
+    use ravel_core::types::FrameRate;
 
     struct XField;
 
@@ -3101,7 +3103,7 @@ mod tests {
     /// stored program untouched and pass.
     #[test]
     fn sampling_never_parses() {
-        use crate::expression::compile_calls;
+        use ravel_core::expression::compile_calls;
 
         let before = compile_calls();
         let field = ExpressionField::new("@P.x + 1", 0.0);
@@ -3131,7 +3133,7 @@ mod tests {
     /// retried on every sample either.
     #[test]
     fn sampling_a_broken_expression_never_parses_either() {
-        use crate::expression::compile_calls;
+        use ravel_core::expression::compile_calls;
 
         let field = ExpressionField::new("@P.x +", 1.0);
         assert!(field.error().is_some());
@@ -4920,7 +4922,7 @@ mod tests {
     fn a_created_point_colour_starts_from_its_path() {
         let blue = Color::new(0.0, 0.0, 1.0, 1.0);
         let mut geometry = Geometry::from_points(vec![Vec2(0.0, 0.0); 3]);
-        geometry.push_primitive(super::super::Primitive::Path {
+        geometry.push_primitive(ravel_core::geometry::Primitive::Path {
             verts: 0..2,
             closed: false,
         });

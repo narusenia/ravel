@@ -23,7 +23,7 @@ use std::sync::Arc;
 ///
 /// Subnets are rewritten before their owning node so that replacing the outer
 /// node afterwards cannot discard the inner rewrite.
-pub(crate) fn map_subnets(graph: &Graph, upgrade: &dyn Fn(&Graph) -> Graph) -> Graph {
+pub fn map_subnets(graph: &Graph, upgrade: &dyn Fn(&Graph) -> Graph) -> Graph {
     let mut mapped = graph.clone();
     for id in mapped.node_ids().collect::<Vec<_>>() {
         let Some(node) = mapped.node(id) else {

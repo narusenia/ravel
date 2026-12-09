@@ -38,8 +38,8 @@ use std::fmt;
 
 use earcut::Earcut;
 
-use super::attribute::GeometryError;
-use crate::types::Vec2;
+use ravel_core::geometry::GeometryError;
+use ravel_core::types::Vec2;
 
 /// Triangulates polygons with holes, reusing its buffers between calls.
 ///
@@ -49,7 +49,7 @@ use crate::types::Vec2;
 /// out (usually straight into `push_mesh`) before the next call.
 ///
 /// ```
-/// use ravel_core::geometry::{Geometry, Triangulator};
+/// use ravel_geometry::{Geometry, Triangulator};
 /// use ravel_core::types::Vec2;
 ///
 /// let ring = vec![

@@ -20,12 +20,12 @@
 
 use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::{AttributeArray, Domain, Geometry, names, ops};
 use ravel_core::graph::Node;
-use ravel_core::text::{
-    self, Align, FontQuery, FontRef, LayoutParams, VerticalAnchor, WritingMode,
-};
 use ravel_core::types::NodeData;
+use ravel_geometry::{AttributeArray, Domain, Geometry, names, ops};
+use ravel_text::{
+    self as text, Align, FontQuery, FontRef, LayoutParams, VerticalAnchor, WritingMode,
+};
 use std::sync::Arc;
 
 /// Resolves the node's `family` / `weight` / `style` parameters to a face.
@@ -363,12 +363,12 @@ mod tests {
     use crate::builtin::register_builtins;
     use ravel_core::animation::{AnimationChannel, Interpolation, KeyframeCurve};
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{Geometry, Primitive, names};
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::registry::NodeRegistry;
-    use ravel_core::text::DEFAULT_FAMILY;
     use ravel_core::types::{FrameRate, Vec2};
+    use ravel_geometry::{Geometry, Primitive, names};
+    use ravel_text::DEFAULT_FAMILY;
 
     fn ctx() -> EvalContext {
         EvalContext::new(0, FrameRate::new(30, 1), (1920, 1080))
@@ -667,7 +667,7 @@ mod tests {
     /// width and height at the new place.
     #[test]
     fn the_position_parameter_moves_the_drawn_bounds_by_exactly_that_offset() {
-        use ravel_core::geometry::drawn_bounds;
+        use ravel_geometry::drawn_bounds;
 
         let origin =
             drawn_bounds(&laid_out_at("Ravel", 0, |_| {})).expect("a layout has an extent");
@@ -835,7 +835,7 @@ mod tests {
     /// one node changed how big the text was.
     #[test]
     fn a_layouts_bbox_is_the_bbox_of_the_same_text_converted_to_paths() {
-        use ravel_core::geometry::drawn_bounds;
+        use ravel_geometry::drawn_bounds;
 
         let font = font_node(DEFAULT_FAMILY);
         let layout = layout_node(2, "Ravel");
@@ -988,7 +988,7 @@ mod tests {
     /// applied — away entirely.
     #[test]
     fn the_layouts_position_survives_the_conversion_to_paths() {
-        use ravel_core::geometry::drawn_bounds;
+        use ravel_geometry::drawn_bounds;
 
         let converted = |x: f32, y: f32| {
             let mut layout = layout_node(1, "Ravel");

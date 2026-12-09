@@ -18,7 +18,10 @@ use std::sync::{Arc, Mutex};
 
 use ravel_core::animation::interpolation::Interpolation;
 use ravel_core::eval::EvalContext;
-use ravel_core::geometry::{
+use ravel_core::param_curve::{CurveParam, CurvePoint};
+use ravel_core::param_ramp::{RampInterpolation, RampParam};
+use ravel_core::types::{Color, FrameRate, Vec2, Vec3, Vec4};
+use ravel_geometry::{
     AddField, AngleField, ApplyKernelSpec, AttributeArray, AttributeField, AttributeSet,
     AttributeType, BlendField, CombineMode, ComponentField, ComponentMask, ComposeField,
     ConstantField, CurlNoiseField, CurveRemapField, DirectionToField, Domain, ExpressionField,
@@ -26,9 +29,6 @@ use ravel_core::geometry::{
     GradientField, LengthField, MaxField, MultiplyField, NoiseField, NoiseType, RadialField,
     RampField, TimeField, TimeMode, apply_field, apply_kernel,
 };
-use ravel_core::param_curve::{CurveParam, CurvePoint};
-use ravel_core::param_ramp::{RampInterpolation, RampParam};
-use ravel_core::types::{Color, FrameRate, Vec2, Vec3, Vec4};
 use ravel_gpu::{BufferPool, GpuContext, GpuGeometry, validate_wgsl};
 use ravel_nodes::field::GpuFieldBackend;
 
@@ -217,7 +217,7 @@ fn field_type(field: &FieldValue, geometry: &Geometry) -> AttributeType {
         .collect();
     let ctx = ctx();
     field
-        .sample(&ravel_core::geometry::FieldSample::new(
+        .sample(&ravel_geometry::FieldSample::new(
             &positions,
             geometry.points(),
             &ctx,
@@ -1432,11 +1432,11 @@ fn a_missing_target_is_created_the_way_the_cpu_creates_it() {
 fn a_created_point_colour_follows_its_path_on_both_representations() {
     let Some(gpu) = adapter() else { return };
     let mut path = Geometry::from_points((0..8).map(|i| Vec2(i as f32, 0.0)).collect());
-    path.push_primitive(ravel_core::geometry::Primitive::Path {
+    path.push_primitive(ravel_geometry::Primitive::Path {
         verts: 0..4,
         closed: false,
     });
-    path.push_primitive(ravel_core::geometry::Primitive::Path {
+    path.push_primitive(ravel_geometry::Primitive::Path {
         verts: 4..8,
         closed: false,
     });

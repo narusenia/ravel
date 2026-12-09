@@ -75,13 +75,13 @@ fn ramp_position(value: f32, in_min: f32, in_max: f32) -> f32 {
 mod tests {
     use super::*;
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{
-        AttributeArray, ConstantField, Field, FieldSample, FieldValue, RampField,
-    };
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::param_ramp::RampParam;
     use ravel_core::types::{Color, FrameRate, Vec2};
+    use ravel_geometry::{
+        AttributeArray, ConstantField, Field, FieldSample, FieldValue, RampField,
+    };
 
     const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
     const BLUE: Color = Color::new(0.0, 0.0, 1.0, 1.0);

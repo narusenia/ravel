@@ -45,8 +45,9 @@
 
 use std::fmt::Write as _;
 
-use super::{AttributeSet, AttributeType, CombineMode, Field};
-use crate::eval::EvalContext;
+use crate::{CombineMode, Field};
+use ravel_core::eval::EvalContext;
+use ravel_core::geometry::{AttributeSet, AttributeType, wgsl_element_type};
 
 /// The WGSL helper functions every field function may call.
 const PRELUDE: &str = include_str!("field_prelude.wgsl");
@@ -58,23 +59,6 @@ const PRELUDE: &str = include_str!("field_prelude.wgsl");
 /// the target's old and new values, the group, the program's parameters), so
 /// three are left. A tree that needs more is sampled on the CPU.
 pub const MAX_FIELD_ATTRIBUTES: usize = 3;
-
-/// The WGSL type an attribute column of `ty` is declared as, or `None` for
-/// `Str`. A column is a tightly packed `array<T>` of it.
-///
-/// `Vec3` is `vec3<f32>`, whose array stride is 16 bytes; `Color` and `Vec4`
-/// are both `vec4<f32>`, so the type alone does not tell them apart.
-pub const fn wgsl_element_type(ty: AttributeType) -> Option<&'static str> {
-    match ty {
-        AttributeType::F32 => Some("f32"),
-        AttributeType::Vec2 => Some("vec2<f32>"),
-        AttributeType::Vec3 => Some("vec3<f32>"),
-        AttributeType::Vec4 | AttributeType::Color => Some("vec4<f32>"),
-        AttributeType::I32 => Some("i32"),
-        AttributeType::Bool => Some("u32"),
-        AttributeType::Str => None,
-    }
-}
 
 /// What a field function answers: a type that modulation can carry.
 pub(super) fn is_field_type(ty: AttributeType) -> bool {
@@ -526,10 +510,9 @@ fn sample_lane(root: AttributeType, slot: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::{
-        AddField, AttributeArray, AttributeField, ConstantField, FieldValue, NoiseField,
-    };
-    use crate::types::FrameRate;
+    use crate::{AddField, AttributeField, ConstantField, FieldValue, NoiseField};
+    use ravel_core::geometry::AttributeArray;
+    use ravel_core::types::FrameRate;
 
     fn ctx() -> EvalContext {
         EvalContext::new(0, FrameRate::new(30, 1), (100, 100))

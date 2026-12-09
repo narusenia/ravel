@@ -57,13 +57,13 @@ use std::sync::Arc;
 
 use crate::builtin::PARTICLE_MAX_POINTS_DEFAULT;
 use ravel_core::eval::{EvalContext, ResolvedParams, SimInputs, StatefulProcessor};
-use ravel_core::geometry::absent::absent_column;
-use ravel_core::geometry::ops::PathArcTable;
-use ravel_core::geometry::{
+use ravel_core::types::{NodeData, Vec2};
+use ravel_geometry::absent::absent_column;
+use ravel_geometry::ops::PathArcTable;
+use ravel_geometry::{
     AttrName, AttributeArray, AttributeSet, Domain, FieldSample, FieldValue, Geometry, Primitive,
     bounds_center, element_hash, names,
 };
-use ravel_core::types::{NodeData, Vec2};
 
 /// Attributes the simulation writes itself. An emitter row that carries one
 /// does not pass it on: `P` is where the particle is, `index` is the array
@@ -858,14 +858,14 @@ pub(crate) mod tests {
     use super::*;
     use crate::builtin::register_builtins;
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{
-        AttributeField, ComposeField, ConstantField, DirectionToField, FalloffField, FalloffShape,
-        MultiplyField, NoiseField, Primitive,
-    };
     use ravel_core::graph::{Graph, Node, ParameterValue};
     use ravel_core::id::NodeId;
     use ravel_core::registry::NodeRegistry;
     use ravel_core::types::{Color, FrameRate, Vec3};
+    use ravel_geometry::{
+        AttributeField, ComposeField, ConstantField, DirectionToField, FalloffField, FalloffShape,
+        MultiplyField, NoiseField, Primitive,
+    };
     use std::sync::Mutex;
     use tracing_subscriber::layer::SubscriberExt as _;
 
@@ -1718,7 +1718,7 @@ pub(crate) mod tests {
 
     #[test]
     fn size_and_color_follow_the_life_of_a_particle_through_field_apply() {
-        use ravel_core::geometry::{ExpressionField, FieldApply, apply_field};
+        use ravel_geometry::{ExpressionField, FieldApply, apply_field};
         let params = [("rate", float(90.0)), ("life", float(10.0))];
         let (graph, mut ev) = with_forces(&params, None, Vec::new());
         let out = geometry_at(&mut ev, &graph, 12);

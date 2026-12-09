@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! `.ravprj` v8 → v9: point every asset reference at an
-//! [`AssetId`](crate::id::AssetId) instead of a display string.
+//! [`AssetId`](ravel_core::id::AssetId) instead of a display string.
 //!
 //! Before v9 an asset *was* its name: the key of
 //! [`Document::media_assets`](super::Document) and the value each of the three
@@ -38,7 +38,7 @@
 //! A pre-v9 document can already hold a reference to an asset its table does
 //! not contain — that is what deleting an asset left behind. Such a reference
 //! **is not carried over as a string**: it becomes
-//! [`AssetId::UNSET`](crate::id::AssetId::UNSET), the id no asset ever has.
+//! [`AssetId::UNSET`](ravel_core::id::AssetId::UNSET), the id no asset ever has.
 //! Leaving the name would make it a reference that resolves again the moment
 //! somebody imports a file with that name, which is the bug this version
 //! removes; and a `media` node holding an unresolvable id is not an error but
@@ -59,13 +59,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::graph::{Graph, ParameterValue};
-use crate::id::AssetId;
-
-use crate::exposed::apply::EXPOSED_ASSET_NAME_PREFIX;
+use ravel_core::composition::asset::{MEDIA_ASSET_PARAM_KEY, MEDIA_TYPE_KEYS};
+use ravel_core::composition::{Document, graph_walk};
+use ravel_core::exposed::apply::EXPOSED_ASSET_NAME_PREFIX;
+use ravel_core::graph::{Graph, ParameterValue};
+use ravel_core::id::AssetId;
 
 use super::asset_legacy::LegacyAssetKeys;
-use super::{Document, MEDIA_ASSET_PARAM_KEY, MEDIA_TYPE_KEYS};
 
 /// Apply the v8 → v9 asset reference upgrade to `document`.
 ///
@@ -154,7 +154,7 @@ pub(super) fn upgrade(mut document: Document, legacy: &LegacyAssetKeys) -> Docum
 /// Rewrite every `media` node's asset reference in `graph`, descending into
 /// subnets.
 fn upgrade_graph(graph: &Graph, by_name: &HashMap<&str, AssetId>) -> Graph {
-    super::graph_walk::map_subnets(graph, &|graph| upgrade_level(graph, by_name))
+    graph_walk::map_subnets(graph, &|graph| upgrade_level(graph, by_name))
 }
 
 /// Rewrite one graph's own nodes, ignoring its subnets — the shared walk

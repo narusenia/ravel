@@ -25,9 +25,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use anyhow::Context as _;
-use ravel_core::geometry::Geometry;
 use ravel_core::scene::Mat4;
 use ravel_core::types::NodeData;
+use ravel_geometry::Geometry;
 use ravel_gpu::{
     BufferPool, ComputeDispatch, ComputePipeline, DepthBuffer, DrawClass, GpuContext,
     GpuFrameBuffer, MeshBuffers, MeshVertex, PooledTexture, QuadBatch, RasterPipeline, SceneCall,

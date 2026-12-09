@@ -10,13 +10,13 @@ use std::sync::Arc;
 
 use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::Geometry;
-use ravel_core::geometry::deform::{DeformAxis, DeformSpec, Deformer, deform};
-use ravel_core::geometry::distribute::{DistributeAxis, DistributeMode, distribute};
-use ravel_core::geometry::index_group::group_index;
-use ravel_core::geometry::repeat::{repeat, repeat_step};
 use ravel_core::graph::Node;
 use ravel_core::types::{NodeData, Vec2};
+use ravel_geometry::Geometry;
+use ravel_geometry::deform::{DeformAxis, DeformSpec, Deformer, deform};
+use ravel_geometry::distribute::{DistributeAxis, DistributeMode, distribute};
+use ravel_geometry::index_group::group_index;
+use ravel_geometry::repeat::{repeat, repeat_step};
 
 fn geometry_input<'a>(
     inputs: &'a [Option<Arc<dyn NodeData>>],
@@ -55,7 +55,7 @@ impl NodeProcessor for GeometryGroupIndexProcessor {
         anyhow::ensure!(!name.is_empty(), "geometry.group_index: `name` is empty");
         Ok(Arc::new(group_index(
             geometry,
-            crate::attribute::domain_param(params, "domain", ravel_core::geometry::Domain::Point),
+            crate::attribute::domain_param(params, "domain", ravel_geometry::Domain::Point),
             params.str_or("range", "0"),
             name,
             params.bool_or("invert", false),
@@ -186,8 +186,8 @@ mod tests {
     use super::*;
     use crate::field::ApplyFieldProcessor;
     use ravel_core::eval::{Evaluator, ResolvedValue};
-    use ravel_core::geometry::{AttributeArray, ConstantField, Domain, FieldValue};
     use ravel_core::types::FrameRate;
+    use ravel_geometry::{AttributeArray, ConstantField, Domain, FieldValue};
 
     pub(super) fn ctx() -> EvalContext {
         EvalContext::new(0, FrameRate::new(30, 1), (64, 64))
@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn distribute_node_reads_axis_and_mode() {
-        use ravel_core::geometry::Primitive;
+        use ravel_geometry::Primitive;
         let mut g = Geometry::from_points(vec![
             Vec2(0.0, 0.0),
             Vec2(10.0, 0.0),

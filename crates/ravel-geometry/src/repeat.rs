@@ -11,8 +11,8 @@
 
 use std::sync::Arc;
 
-use super::{AttributeArray, Geometry, GeometryError, InstanceTransform, names};
-use crate::types::Vec2;
+use ravel_core::geometry::{AttributeArray, Geometry, GeometryError, InstanceTransform, names};
+use ravel_core::types::Vec2;
 
 /// Most copies one repeat makes. A parameter is user-typed, and an
 /// unbounded `count` is an allocation the user did not mean to ask for.

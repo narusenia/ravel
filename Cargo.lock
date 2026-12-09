@@ -6041,6 +6041,7 @@ dependencies = [
  "ravel-cli",
  "ravel-core",
  "ravel-dock",
+ "ravel-geometry",
  "ravel-gpu",
  "ravel-i18n",
  "ravel-media",
@@ -6111,12 +6112,10 @@ dependencies = [
  "bytemuck",
  "criterion",
  "crossbeam-channel",
- "earcut",
  "imbl",
  "log",
  "ravel-core",
  "ron",
- "rustybuzz",
  "serde",
  "serde_json",
  "smol_str",
@@ -6126,9 +6125,6 @@ dependencies = [
  "tracing-appender",
  "tracing-log",
  "tracing-subscriber",
- "ttf-parser",
- "unicode-bidi",
- "unicode-linebreak",
 ]
 
 [[package]]
@@ -6142,6 +6138,16 @@ dependencies = [
  "ravel-i18n",
  "ravel-ui",
  "ravel-widgets",
+]
+
+[[package]]
+name = "ravel-geometry"
+version = "0.1.0"
+dependencies = [
+ "earcut",
+ "ravel-core",
+ "thiserror 2.0.19",
+ "tracing",
 ]
 
 [[package]]
@@ -6200,8 +6206,10 @@ dependencies = [
  "gltf",
  "percent-encoding",
  "ravel-core",
+ "ravel-geometry",
  "ravel-gpu",
  "ravel-media",
+ "ravel-text",
  "rayon",
  "tempfile",
  "tobj",
@@ -6228,6 +6236,20 @@ dependencies = [
  "tracing-subscriber",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "ravel-text"
+version = "0.1.0"
+dependencies = [
+ "ravel-core",
+ "rustybuzz",
+ "tempfile",
+ "thiserror 2.0.19",
+ "tracing",
+ "ttf-parser",
+ "unicode-bidi",
+ "unicode-linebreak",
 ]
 
 [[package]]

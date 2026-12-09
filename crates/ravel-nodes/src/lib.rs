@@ -269,10 +269,10 @@ pub fn processor_for_node_with_fields(
 mod tests {
     use super::*;
     use ravel_core::eval::{EvalContext, Evaluator};
-    use ravel_core::geometry::Geometry;
     use ravel_core::graph::{Node, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::types::{FrameBuffer, FrameRate, Scalar};
+    use ravel_geometry::Geometry;
 
     fn ctx() -> EvalContext {
         EvalContext::new(0, FrameRate::new(30, 1), (4, 4))

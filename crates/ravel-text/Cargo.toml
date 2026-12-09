@@ -1,0 +1,20 @@
+[package]
+name = "ravel-text"
+description = "Pure-Rust font library and text shaping/layout engine for Ravel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ravel-core = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+ttf-parser = { workspace = true }
+rustybuzz = { workspace = true }
+unicode-bidi = { workspace = true }
+unicode-linebreak = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

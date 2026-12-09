@@ -26,15 +26,15 @@ use std::sync::Arc;
 
 use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::ops::{attach_piece_attributes, instance_pieces};
-use ravel_core::geometry::rotation::Quat;
-use ravel_core::geometry::{
-    AttributeArray, AttributeSet, Domain, Geometry, InstanceSource, Positions, Primitive,
-    bounds_center, element_hash as hash, names,
-};
 use ravel_core::graph::Node;
 use ravel_core::registry::{PIECE_MODE_INSTANCES, PIECE_MODE_PARAM, PIECE_MODE_WHOLE};
 use ravel_core::types::{NodeData, Vec2, Vec3};
+use ravel_geometry::ops::{attach_piece_attributes, instance_pieces};
+use ravel_geometry::rotation::Quat;
+use ravel_geometry::{
+    AttributeArray, AttributeSet, Domain, Geometry, InstanceSource, Positions, Primitive,
+    bounds_center, element_hash as hash, names,
+};
 
 mod points;
 pub use points::PointsProcessor;
@@ -789,7 +789,7 @@ mod tests {
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::types::{FrameRate, Vec3};
 
-    use ravel_core::geometry::InstanceSource;
+    use ravel_geometry::InstanceSource;
 
     /// The fallback this module answers with when a node does not carry
     /// `center_input` is the value the registry declares. Two answers to one
@@ -2162,7 +2162,7 @@ mod tests {
 
     // ----- 3D duplication (REQ-3D-009) --------------------------------------
 
-    use ravel_core::geometry::{
+    use ravel_geometry::{
         AttributeField, CombineMode, ComponentMask, FieldApply, InstanceColumns3,
         InstancePlacement3, apply_field,
     };
@@ -2676,7 +2676,7 @@ mod tests {
             ],
             &[cube],
         );
-        let flat = ravel_core::geometry::expand_instances(&grid).unwrap();
+        let flat = ravel_geometry::expand_instances(&grid).unwrap();
         assert_eq!(flat.point_count(), 27 * 24);
         assert_eq!(flat.indices().len(), 27 * 12 * 3);
         assert_eq!(flat.primitives().len(), 27);
@@ -2720,7 +2720,7 @@ mod tests {
             &[("count", int(4)), ("radius", float(100.0))],
             &[cube],
         );
-        let flat = ravel_core::geometry::expand_instances(&ring).unwrap();
+        let flat = ravel_geometry::expand_instances(&ring).unwrap();
         let normals = flat
             .points()
             .get(names::N)

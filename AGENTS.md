@@ -20,8 +20,12 @@ One line per crate: what lives there. The invariants each crate must keep are
 in `.agents/rules/` (see **Path-specific rules**), not here.
 
 - `crates/ravel-core`: immutable graph, evaluator, data types, animation,
-  Composition/Layer model, geometry (attributes, container, fields), undo,
-  and runtimes
+  Composition/Layer model, geometry containers, undo, and runtimes
+- `crates/ravel-geometry`: procedural geometry kernels (`ops`, `deform`,
+  `distribute`, `repeat`, `triangulate` / `earcut`), fields, and WGSL field
+  codegen
+- `crates/ravel-text`: pure-Rust font library and text shaping/layout engine
+  (`ttf-parser`, `rustybuzz`, `unicode-bidi`, `unicode-linebreak`)
 - `crates/ravel-nodes`: built-in CPU/GPU node processors and WGSL shaders,
   directly under `src/` with a module directory only where one node family
   needs several files (`shape/`, `rasterize/`, `scatter/`, `field/`,
@@ -45,8 +49,8 @@ in `.agents/rules/` (see **Path-specific rules**), not here.
   (`tokens.rs`), the parameter editors and curve-editor geometry, and `fonts.rs`.
   `docs/dev/add-widget.md` is the checklist for adding one; `examples/gallery`
   renders every widget and token in both palettes without the application
-- `crates/ravel-project`: the `.ravprj` container, format migration, the
-  settings layers, UI state, and atomic writes
+- `crates/ravel-project`: the `.ravprj` container, format migration and legacy
+  document upgrades, the settings layers, UI state, and atomic writes
 - `crates/ravel-app`: GPUI host, windows and docking, concrete panels, the
   widgets that still borrow from gpui-component, and the entry point
 - `crates/ravel-cli`: the `ravel-cli` binary — headless rendering

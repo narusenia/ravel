@@ -29,9 +29,9 @@ mod obj;
 pub use node::MeshImportProcessor;
 
 use anyhow::{Context as _, bail};
-use ravel_core::geometry::{AttributeArray, Geometry, Primitive, names};
 use ravel_core::scene::{Mat4, Scene};
 use ravel_core::types::Vec3;
+use ravel_geometry::{AttributeArray, Geometry, Primitive, names};
 use std::ops::Range;
 use std::path::Path;
 

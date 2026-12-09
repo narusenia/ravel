@@ -10,12 +10,12 @@
 //! above all — therefore modulates the look like any other attribute.
 
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::absent::{DEFAULT_COLOR, DEFAULT_FILL, DEFAULT_STROKE_WIDTH};
-use ravel_core::geometry::{
-    AttributeValue, Domain, Geometry, attribute_set, attribute_set_in_group, names,
-};
 use ravel_core::graph::Node;
 use ravel_core::types::{Color, NodeData};
+use ravel_geometry::absent::{DEFAULT_COLOR, DEFAULT_FILL, DEFAULT_STROKE_WIDTH};
+use ravel_geometry::{
+    AttributeValue, Domain, Geometry, attribute_set, attribute_set_in_group, names,
+};
 use std::sync::Arc;
 
 use crate::attribute::{domain_param, geometry_input};
@@ -259,10 +259,10 @@ fn color_param(params: &ResolvedParams) -> Color {
 mod tests {
     use super::*;
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{AttributeArray, Geometry, Primitive};
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::types::{FrameRate, Vec2};
+    use ravel_geometry::{AttributeArray, Geometry, Primitive};
 
     /// Emits a fixed Geometry; stands in for the upstream shape.
     struct GeoSource(Geometry);

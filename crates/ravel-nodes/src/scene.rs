@@ -11,13 +11,13 @@
 
 use anyhow::{Context as _, bail};
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::Geometry;
 use ravel_core::graph::Node;
 use ravel_core::id::DataTypeId;
 use ravel_core::scene::camera::{PROJECTION_ORTHOGRAPHIC, PROJECTION_PERSPECTIVE};
 use ravel_core::scene::light::{self, LIGHT_AMBIENT, LIGHT_POINT};
 use ravel_core::scene::{Camera, Light, LightKind, Projection, Scene, SceneContent, Transform3D};
 use ravel_core::types::NodeData;
+use ravel_geometry::Geometry;
 use std::sync::Arc;
 
 /// Wrap an evaluated input value as scene content.

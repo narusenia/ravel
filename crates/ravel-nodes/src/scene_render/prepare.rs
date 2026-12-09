@@ -33,14 +33,14 @@ use std::sync::{Arc, OnceLock};
 
 use anyhow::Context as _;
 use ravel_core::eval::EvalContext;
-use ravel_core::geometry::absent::DEFAULT_COLOR;
-use ravel_core::geometry::{
-    AttributeArray, Domain, Geometry, InstanceTransform, Positions, Primitive, names,
-};
 use ravel_core::scene::camera::aspect_ratio;
 use ravel_core::scene::light::MIN_RADIUS;
 use ravel_core::scene::{Camera, Light, LightKind, Mat4, Scene};
 use ravel_core::types::{Color, NodeData, Vec2, Vec3};
+use ravel_geometry::absent::DEFAULT_COLOR;
+use ravel_geometry::{
+    AttributeArray, Domain, Geometry, InstanceTransform, Positions, Primitive, names,
+};
 use ravel_gpu::MeshVertex;
 
 use crate::rasterize::{self, PathPaint};
@@ -1186,7 +1186,7 @@ pub(super) fn prepare(
         let has_geometry_source = geometry.sources().iter().any(|s| s.geometry().is_some());
         let flat: Arc<Geometry> = if has_geometry_source {
             Arc::new(
-                ravel_core::geometry::expand_instances(geometry)
+                ravel_geometry::expand_instances(geometry)
                     .context("scene.render: expanding the instances of an object")?,
             )
         } else {

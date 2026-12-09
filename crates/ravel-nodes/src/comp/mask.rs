@@ -106,9 +106,9 @@ mod tests {
     use super::super::fx_test_util::*;
     use super::*;
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{Geometry, Primitive};
     use ravel_core::id::NodeId;
     use ravel_core::types::{FrameBuffer, Vec2};
+    use ravel_geometry::{Geometry, Primitive};
 
     /// A closed square from `(4, 4)` to `(12, 12)`: pixel edges, so coverage is
     /// exactly 1 inside and 0 outside.

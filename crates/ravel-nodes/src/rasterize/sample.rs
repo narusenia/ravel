@@ -73,8 +73,8 @@ impl StrokeAlign {
     /// unset attribute means.
     pub(super) fn from_attribute(value: Option<i32>) -> Self {
         match value {
-            Some(ravel_core::geometry::names::STROKE_ALIGN_INSIDE) => Self::Inside,
-            Some(ravel_core::geometry::names::STROKE_ALIGN_OUTSIDE) => Self::Outside,
+            Some(ravel_geometry::names::STROKE_ALIGN_INSIDE) => Self::Inside,
+            Some(ravel_geometry::names::STROKE_ALIGN_OUTSIDE) => Self::Outside,
             _ => Self::Center,
         }
     }
@@ -88,7 +88,7 @@ impl StrokeAlign {
         }
     }
 
-    /// The width whose [`stroke_reach`](ravel_core::geometry::stroke_reach)
+    /// The width whose [`stroke_reach`](ravel_geometry::stroke_reach)
     /// bounds a stroke of `width` so aligned: outside it reaches the whole
     /// width past the path rather than half.
     pub(super) fn reach_width(self, width: f32) -> f32 {

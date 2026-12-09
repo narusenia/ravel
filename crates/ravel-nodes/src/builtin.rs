@@ -1078,7 +1078,7 @@ fn attribute_curveu() -> NodeTemplate {
 
 /// The `noise_type` dropdown options shared by `generate.noise`, `field.noise`,
 /// and `field.curl_noise` (`OVERHAUL-2-02`).
-pub const NOISE_TYPES: [&str; 5] = ravel_core::geometry::NoiseType::ALL_NAMES;
+pub const NOISE_TYPES: [&str; 5] = ravel_geometry::NoiseType::ALL_NAMES;
 
 fn field_noise() -> NodeTemplate {
     NodeTemplate::new("field.noise", "Noise Field", NodeCategory::Field)
@@ -1301,7 +1301,7 @@ fn field_attribute() -> NodeTemplate {
 }
 
 /// Readings of the evaluation clock offered by `field.time`.
-/// Mirrors [`ravel_core::geometry::TimeMode`].
+/// Mirrors [`ravel_geometry::TimeMode`].
 pub const FIELD_TIME_MODES: [&str; 3] = ["frame", "seconds", "normalized"];
 
 /// `field.time`: the evaluation clock as a field.
@@ -1342,7 +1342,7 @@ fn field_constant() -> NodeTemplate {
 pub const FIELD_APPLY_DOMAINS: [&str; 3] = ["point", "instance", "detail"];
 
 /// How `field.apply` combines a sampled value with the existing one.
-/// Mirrors [`ravel_core::geometry::CombineMode`].
+/// Mirrors [`ravel_geometry::CombineMode`].
 pub const FIELD_COMBINE_MODES: [&str; 5] = ["set", "add", "multiply", "min", "max"];
 
 fn field_apply() -> NodeTemplate {
@@ -1939,10 +1939,7 @@ fn geometry_iterate() -> NodeTemplate {
     )
     .with_input(geometry_input("geometry"))
     .with_output(geometry_output())
-    .with_param(string_parameter(
-        "attribute",
-        ravel_core::geometry::names::PIECE,
-    ))
+    .with_param(string_parameter("attribute", ravel_geometry::names::PIECE))
     .with_param(int_parameter("max_iterations", MAX_ITERATIONS_DEFAULT))
     .with_param_range("max_iterations", 1.0..=100_000.0, 1.0..=1000.0)
 }
@@ -3786,11 +3783,11 @@ fn text_font() -> NodeTemplate {
             name: "font".into(),
             data_type: DataTypeId::FONT,
         })
-        .with_param(string_parameter("family", ravel_core::text::DEFAULT_FAMILY))
+        .with_param(string_parameter("family", ravel_text::DEFAULT_FAMILY))
         .with_param(string_parameter("weight", "regular"))
-        .with_param_options("weight", ravel_core::text::FONT_WEIGHTS)
+        .with_param_options("weight", ravel_text::FONT_WEIGHTS)
         .with_param(string_parameter("style", "normal"))
-        .with_param_options("style", ravel_core::text::FONT_STYLES)
+        .with_param_options("style", ravel_text::FONT_STYLES)
 }
 
 /// `text.layout`: a string and a face become one instance per character.
@@ -3816,29 +3813,26 @@ fn text_layout() -> NodeTemplate {
         })
         .with_output(geometry_output())
         .with_param(string_parameter("text", ""))
-        .with_param(float_parameter("size", ravel_core::text::DEFAULT_SIZE))
+        .with_param(float_parameter("size", ravel_text::DEFAULT_SIZE))
         .with_param(float_parameter("tracking", 0.0))
         // Zero is not "no leading": it means the face's own
         // `ascender - descender + line_gap`, which is the only default that
         // stays right when the font changes.
         .with_param(float_parameter("leading", 0.0))
-        .with_param(string_parameter("align", ravel_core::text::TEXT_ALIGNS[0]))
-        .with_param_options("align", ravel_core::text::TEXT_ALIGNS)
+        .with_param(string_parameter("align", ravel_text::TEXT_ALIGNS[0]))
+        .with_param_options("align", ravel_text::TEXT_ALIGNS)
         // Zero disables wrapping, so a title breaks only where its string does.
         .with_param(float_parameter("wrap_width", 0.0))
-        .with_param(string_parameter(
-            "anchor",
-            ravel_core::text::TEXT_ANCHORS[0],
-        ))
-        .with_param_options("anchor", ravel_core::text::TEXT_ANCHORS)
+        .with_param(string_parameter("anchor", ravel_text::TEXT_ANCHORS[0]))
+        .with_param_options("anchor", ravel_text::TEXT_ANCHORS)
         // Vertical is `vertical-rl`, and it re-reads `align` / `anchor` /
         // `wrap_width` against the swapped axes rather than adding
-        // parameters of its own (`ravel_core::text::WritingMode`).
+        // parameters of its own (`ravel_text::WritingMode`).
         .with_param(string_parameter(
             "writing_mode",
-            ravel_core::text::TEXT_WRITING_MODES[0],
+            ravel_text::TEXT_WRITING_MODES[0],
         ))
-        .with_param_options("writing_mode", ravel_core::text::TEXT_WRITING_MODES)
+        .with_param_options("writing_mode", ravel_text::TEXT_WRITING_MODES)
         // `position`, not `center`: `anchor` and `align` decide how the block
         // is placed *against* this point, so it is the layout's origin rather
         // than the middle of anything (a `center`-anchored block does put its

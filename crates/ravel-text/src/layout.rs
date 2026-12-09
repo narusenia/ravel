@@ -32,10 +32,10 @@ use ttf_parser::{GlyphId, OutlineBuilder};
 use unicode_bidi::ParagraphBidiInfo;
 use unicode_linebreak::BreakOpportunity;
 
-use crate::geometry::{AttributeArray, Geometry, GeometryError, Primitive, names};
-use crate::types::Vec2;
+use ravel_core::geometry::{AttributeArray, Geometry, GeometryError, Primitive, names};
+use ravel_core::types::Vec2;
 
-use super::font::FontRef;
+use crate::font::FontRef;
 
 /// One glyph of a shaped cluster: which glyph, and where it sits relative to
 /// the cluster's pen position, in font units.
@@ -1030,12 +1030,12 @@ mod tests {
     /// The bundled Latin face, read from the repository rather than embedded
     /// again: `font.rs` compiles this one into the binary already, and the
     /// tests here need a second, Japanese face beside it.
-    pub(super) const GEIST: &[u8] = include_bytes!("../../../../assets/fonts/Geist-Regular.ttf");
+    pub(super) const GEIST: &[u8] = include_bytes!("../../../assets/fonts/Geist-Regular.ttf");
     /// The bundled Japanese face. Its combining voiced-sound mark is what makes
     /// "characters ≠ codepoints" demonstrable on a face that ships with Ravel
     /// rather than one the host happens to have installed.
     pub(super) const NOTO_JP: &[u8] =
-        include_bytes!("../../../../assets/fonts/NotoSansJP-Regular.otf");
+        include_bytes!("../../../assets/fonts/NotoSansJP-Regular.otf");
 
     pub(super) fn face(data: &'static [u8]) -> rustybuzz::Face<'static> {
         rustybuzz::Face::from_slice(data, 0).expect("a bundled face parses")
@@ -1259,7 +1259,7 @@ mod tests {
 mod layout_tests {
     use super::tests::{GEIST, NOTO_JP, face};
     use super::*;
-    use crate::geometry::Domain;
+    use ravel_core::geometry::Domain;
 
     /// A `FontRef` over a bundled face. Built by hand rather than through
     /// `FontLibrary`: layout has no interest in how a face was selected, and

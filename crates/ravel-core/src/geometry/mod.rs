@@ -2,45 +2,39 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Column-oriented geometry attributes with copy-on-write structural sharing.
+//!
+//! Procedural geometry operations, fields, WGSL field codegen, and polygon
+//! triangulation live in the `ravel-geometry` crate so lightweight consumers
+//! (`ravel-gpu`, `ravel-ui`, `ravel-project`) can inspect geometry without
+//! compiling procedural kernels or depending on `earcut`.
 
-pub mod absent;
 mod attribute;
+mod bounds;
 mod container;
-pub mod deform;
-pub mod distribute;
-mod field;
-mod field_wgsl;
-pub mod index_group;
 pub mod names;
-pub mod ops;
-pub mod repeat;
 pub mod rotation;
-pub mod triangulate;
 
 pub use attribute::{AttrName, AttributeArray, AttributeSet, AttributeType, GeometryError};
+pub use bounds::{drawn_bounds, instance_extents, stroke_reach};
 pub use container::{
     Domain, Geometry, GeometrySummary, InstanceColumns, InstanceColumns3, InstanceImage,
     InstancePlacement3, InstanceSource, InstanceTransform, MAX_INSTANCE_DEPTH, Positions,
     Primitive,
 };
-pub use field::{
-    AddField, AngleField, AttributeField, BlendField, CombineMode, ComponentField, ComponentMask,
-    ComposeField, ConstantField, CurlNoiseField, CurveRemapField, DirectionToField, DivideField,
-    ExpressionField, FalloffField, FalloffShape, Field, FieldApply, FieldError,
-    FieldExpressionError, FieldSample, FieldValue, GradientField, ImageSamplerField, LengthField,
-    MaxField, MinField, MultiplyField, NoiseField, NoiseType, RadialField, RampField,
-    SubtractField, TimeField, TimeMode, apply_field, component_index, created_column,
-    created_column_type, group_selection,
-};
-pub use field_wgsl::{
-    APPLY_ROW_WIDTH, APPLY_WORKGROUP, ApplyKernelSpec, AttributeLookup, FieldProgram, FieldWgsl,
-    MAX_FIELD_ATTRIBUTES, WgslFn, apply_kernel, wgsl_element_type,
-};
-pub use ops::{
-    AggregateMode, AttributeValue, ConnectInterpolation, ConnectMode, CurveUMode, GeometryOpError,
-    Measure, PathArcTable, PathSample, SortMode, TransferMode, attribute_delete, attribute_set,
-    attribute_set_in_group, attribute_transfer, blast, blast_with_options, bounds_center, connect,
-    curve_u, drawn_bounds, element_hash, expand_instances, measure, path_sample, promote_attribute,
-    promote_attribute_in_group, resample, sort, split_by_piece, stroke_reach,
-};
-pub use triangulate::Triangulator;
+
+/// The WGSL type an attribute column of `ty` is declared as, or `None` for
+/// `Str`. A column is a tightly packed `array<T>` of it.
+///
+/// `Vec3` is `vec3<f32>`, whose array stride is 16 bytes; `Color` and `Vec4`
+/// are both `vec4<f32>`, so the type alone does not tell them apart.
+pub const fn wgsl_element_type(ty: AttributeType) -> Option<&'static str> {
+    match ty {
+        AttributeType::F32 => Some("f32"),
+        AttributeType::Vec2 => Some("vec2<f32>"),
+        AttributeType::Vec3 => Some("vec3<f32>"),
+        AttributeType::Vec4 | AttributeType::Color => Some("vec4<f32>"),
+        AttributeType::I32 => Some("i32"),
+        AttributeType::Bool => Some("u32"),
+        AttributeType::Str => None,
+    }
+}

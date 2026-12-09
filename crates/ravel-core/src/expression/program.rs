@@ -343,7 +343,7 @@ impl Program {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-utils"))]
 thread_local! {
     /// How many times this thread has entered [`compile`].
     ///
@@ -359,8 +359,9 @@ thread_local! {
 }
 
 /// Compilations performed on this thread so far (tests only).
-#[cfg(test)]
-pub(crate) fn compile_calls() -> usize {
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub fn compile_calls() -> usize {
     COMPILE_CALLS.with(std::cell::Cell::get)
 }
 
@@ -370,7 +371,7 @@ pub(super) fn compile(
     scope: &Scope,
     options: CompileOptions,
 ) -> Result<Program, ExpressionError> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-utils"))]
     COMPILE_CALLS.with(|calls| calls.set(calls.get() + 1));
 
     if source.trim().is_empty() {

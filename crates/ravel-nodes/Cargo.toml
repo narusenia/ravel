@@ -14,6 +14,8 @@ ffmpeg = ["ravel-media/ffmpeg"]
 
 [dependencies]
 ravel-core = { workspace = true }
+ravel-geometry = { workspace = true }
+ravel-text = { workspace = true }
 ravel-gpu = { workspace = true }
 ravel-media = { workspace = true }
 anyhow = { workspace = true }

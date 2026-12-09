@@ -21,7 +21,6 @@ use ravel_core::composition::{BlendMode, Composition, Document, Layer as Composi
 use ravel_core::eval::{
     EvalContext, Evaluator, NodeProcessor, PathSegment, ProcessorRegistry as _,
 };
-use ravel_core::geometry::{AttributeArray, Domain, Geometry, TransferMode, attribute_transfer};
 use ravel_core::graph::{Graph, Node, ParameterValue};
 use ravel_core::id::{
     CompId, DataTypeId, EdgeId, InputPortIndex, LayerId, NodeId, OutputPortIndex,
@@ -32,6 +31,7 @@ use ravel_core::runtime::{
     EvalRequest, EvalService, EvalWorkerHooks, InvalidationHint, ProcessorSync,
 };
 use ravel_core::types::{FrameBuffer, FrameRate, NodeData, Scalar, Vec2};
+use ravel_geometry::{AttributeArray, Domain, Geometry, TransferMode, attribute_transfer};
 use ravel_gpu::{GpuContext, ShaderManager, TexturePool};
 use ravel_nodes::builtin::register_builtins;
 use ravel_nodes::rasterize::RasterizeProcessor;
@@ -610,7 +610,7 @@ fn geo_graph(registry: &NodeRegistry, count: usize, stage: GeoStage) -> Graph {
     set_node_float(&mut falloff, "outer_radius", 500.0);
     let mut apply = registry.create_node("field.apply", nid(APPLY)).unwrap();
     set_str_param(&mut apply, "domain", "instance");
-    set_str_param(&mut apply, "target", ravel_core::geometry::names::P);
+    set_str_param(&mut apply, "target", ravel_geometry::names::P);
     set_str_param(&mut apply, "combine", "add");
 
     graph = graph
@@ -635,7 +635,7 @@ fn geo_graph(registry: &NodeRegistry, count: usize, stage: GeoStage) -> Graph {
         let mut attribute = registry
             .create_node("field.attribute", nid(ATTR_FIELD))
             .unwrap();
-        set_str_param(&mut attribute, "name", ravel_core::geometry::names::INDEX);
+        set_str_param(&mut attribute, "name", ravel_geometry::names::INDEX);
         set_bool_param(&mut attribute, "normalize", true);
         let mut add = registry.create_node("field.math", nid(FIELD_ADD)).unwrap();
         set_str_param(&mut add, "op", "add");
@@ -935,9 +935,7 @@ fn adhoc_rasterize(
     data: &dyn NodeData,
     ctx: &EvalContext,
 ) -> Option<FrameBuffer> {
-    let geo = data
-        .downcast_ref::<ravel_core::geometry::Geometry>()?
-        .clone();
+    let geo = data.downcast_ref::<ravel_geometry::Geometry>()?.clone();
     let rast_node = adhoc_node();
     let input: Arc<dyn NodeData> = Arc::new(geo);
     let mut scope = ravel_core::eval::Evaluator::new();
@@ -1121,7 +1119,7 @@ impl ParticleState {
         geometry
             .points_mut()
             .insert(
-                ravel_core::geometry::names::PSCALE,
+                ravel_geometry::names::PSCALE,
                 AttributeArray::F32(vec![1.5; count]),
             )
             .expect("pscale column matches the point count");
@@ -1139,9 +1137,9 @@ impl ParticleState {
         let positions = self
             .geometry
             .points_mut()
-            .make_mut(ravel_core::geometry::names::P)
+            .make_mut(ravel_geometry::names::P)
             .expect("P column exists")
-            .as_vec2_mut(ravel_core::geometry::names::P)
+            .as_vec2_mut(ravel_geometry::names::P)
             .expect("P is Vec2");
         for (position, velocity) in positions.iter_mut().zip(self.velocity.iter_mut()) {
             let force = particle_force(*position, time);
@@ -1159,9 +1157,9 @@ impl ParticleState {
         let positions = self
             .geometry
             .points_mut()
-            .make_mut(ravel_core::geometry::names::P)
+            .make_mut(ravel_geometry::names::P)
             .expect("P column exists")
-            .as_vec2_mut(ravel_core::geometry::names::P)
+            .as_vec2_mut(ravel_geometry::names::P)
             .expect("P is Vec2");
         positions
             .par_iter_mut()

@@ -19,16 +19,14 @@ tracing-subscriber = { workspace = true, optional = true }
 tracing-appender = { workspace = true, optional = true }
 ron = { workspace = true }
 bytemuck = { workspace = true }
-earcut = { workspace = true }
-ttf-parser = { workspace = true }
-rustybuzz = { workspace = true }
-unicode-bidi = { workspace = true }
-unicode-linebreak = { workspace = true }
 
 [features]
 # Subscriber setup (`logging::init_logging`). Off by default so library
 # crates do not pull `tracing-subscriber`; only the binaries enable it.
 logging = ["dep:tracing-subscriber", "dep:tracing-appender"]
+# Exposes lightweight thread-local instrumentation (e.g. expression compile
+# counters) for cross-crate tests in `ravel-geometry`.
+test-utils = []
 
 [dev-dependencies]
 serde_json = { workspace = true }

@@ -159,7 +159,7 @@ fn fill(
         }
         GenerateKind::Noise => {
             let noise_type =
-                ravel_core::geometry::NoiseType::from_str_name(p.str_or("noise_type", "perlin"))?;
+                ravel_geometry::NoiseType::from_str_name(p.str_or("noise_type", "perlin"))?;
             let offset = finite2(p.vec2_or("offset", [0.0, 0.0]));
             let evolution = finite(p.f32_or("evolution", 0.0));
             let phase = (evolution - evolution.floor()) * std::f32::consts::TAU;
@@ -704,10 +704,10 @@ mod tests {
 
     #[test]
     fn noise_evolution_loops_period_one_and_matches_field_noise_cpu() {
-        use ravel_core::geometry::{
+        use ravel_core::types::Vec2;
+        use ravel_geometry::{
             AttributeArray, AttributeSet, Field, FieldSample, NoiseField, NoiseType,
         };
-        use ravel_core::types::Vec2;
 
         let Some(gpu) = gpu_or_skip() else { return };
         for noise_type in NoiseType::ALL {

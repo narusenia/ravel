@@ -15,12 +15,12 @@
 
 use ravel_core::composition::{Document, MediaAssetEntry};
 use ravel_core::eval::{EvalContext, Evaluator, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::{AttributeArray, Geometry, Primitive, names};
 use ravel_core::graph::{Graph, Node, ParameterValue};
 use ravel_core::id::{AssetId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
 use ravel_core::registry::NodeRegistry;
 use ravel_core::scene::{Camera, Projection, Scene, SceneContent, SceneObject, Transform3D};
 use ravel_core::types::{FrameBuffer, FrameRate, NodeData, PortRecord};
+use ravel_geometry::{AttributeArray, Geometry, Primitive, names};
 use ravel_nodes::builtin::register_builtins;
 use ravel_nodes::model::{self, MeshImportProcessor};
 use ravel_nodes::scene_render::SceneRenderProcessor;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! `.ravprj` v12 → v13: hold a `layer.ref` target as the decimal
-//! [`LayerId`](crate::id::LayerId) in a [`ParameterValue::String`] instead of
+//! [`LayerId`](ravel_core::id::LayerId) in a [`ParameterValue::String`] instead of
 //! an [`ParameterValue::Int`].
 //!
 //! # Why the type changed
@@ -11,7 +11,7 @@
 //! something anybody knows, and the Properties row that can carry candidates
 //! with labels is the string row (`PropertyField::Enum`). So the template
 //! declares `string_parameter("layer", "")` plus
-//! [`ContextualKind::SiblingLayer`](crate::registry::ContextualKind), and the
+//! [`ContextualKind::SiblingLayer`](ravel_core::registry::ContextualKind), and the
 //! stored value keeps the decimal id — which makes this upgrade one type
 //! change rather than a rename of every reference.
 //!
@@ -41,19 +41,19 @@
 //! already owns: a port must never declare types that cannot flow through it.
 //! Nothing is lost that was doing anything — the evaluator has always ignored
 //! a wire into an identifier parameter
-//! ([`ParameterValue::identifier`](crate::graph::ParameterValue::identifier)),
+//! ([`ParameterValue::identifier`](ravel_core::graph::ParameterValue::identifier)),
 //! so the edge fed a value no reference could ever take.
 //!
-//! [`ParameterValue::port_accepted_types`]: crate::graph::ParameterValue::port_accepted_types
+//! [`ParameterValue::port_accepted_types`]: ravel_core::graph::ParameterValue::port_accepted_types
 
-use crate::graph::{Graph, Parameter, ParameterValue};
-use crate::id::NodeId;
-
-use super::validate::{LAYER_REF_LAYER_PARAM, LAYER_REF_TYPE_KEY};
+use ravel_core::composition::graph_walk;
+use ravel_core::composition::validate::{LAYER_REF_LAYER_PARAM, LAYER_REF_TYPE_KEY};
+use ravel_core::graph::{Graph, Parameter, ParameterValue};
+use ravel_core::id::NodeId;
 
 /// Upgrade every `layer.ref` target in `graph`, descending into subnets.
 pub(super) fn upgrade_graph(graph: &Graph) -> Graph {
-    super::graph_walk::map_subnets(graph, &upgrade_level)
+    graph_walk::map_subnets(graph, &upgrade_level)
 }
 
 /// The v13 spelling of a v12 `layer` value, or `None` when there is nothing
@@ -127,10 +127,10 @@ fn upgrade_level(graph: &Graph) -> Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::animation::interpolation::Interpolation;
-    use crate::animation::step::StepCurve;
-    use crate::graph::Node;
-    use crate::id::{DataTypeId, EdgeId, InputPortIndex, OutputPortIndex};
+    use ravel_core::animation::interpolation::Interpolation;
+    use ravel_core::animation::step::StepCurve;
+    use ravel_core::graph::Node;
+    use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, OutputPortIndex};
 
     fn layer_ref(id: u64, value: ParameterValue) -> Node {
         Node::new(NodeId::new(id), LAYER_REF_TYPE_KEY)
@@ -164,7 +164,7 @@ mod tests {
         );
         assert_eq!(
             upgraded(ParameterValue::IntChannel(
-                crate::animation::IntChannel::constant(12)
+                ravel_core::animation::IntChannel::constant(12)
             )),
             ParameterValue::String("12".into()),
             "a constant channel names the layer a constant Int does"
@@ -185,12 +185,12 @@ mod tests {
             ParameterValue::String(String::new())
         );
 
-        let mut curve = crate::animation::IntKeyframeCurve::new();
+        let mut curve = ravel_core::animation::IntKeyframeCurve::new();
         curve.insert(0, 3, Interpolation::Linear);
         curve.insert(24, 9, Interpolation::Linear);
         assert_eq!(
             upgraded(ParameterValue::IntChannel(
-                crate::animation::IntChannel::keyframes(curve)
+                ravel_core::animation::IntChannel::keyframes(curve)
             )),
             ParameterValue::String(String::new()),
             "an animated identifier referenced nothing before the upgrade either"
@@ -215,11 +215,11 @@ mod tests {
         let inner = Graph::new()
             .add_node(layer_ref(3, ParameterValue::Int(5)))
             .unwrap();
-        let mut outer_node = Node::new(NodeId::new(2), crate::network::SUBNET_TYPE_KEY);
+        let mut outer_node = Node::new(NodeId::new(2), ravel_core::network::SUBNET_TYPE_KEY);
         outer_node.subnet = Some(std::sync::Arc::new(
             Graph::new()
                 .add_node({
-                    let mut mid = Node::new(NodeId::new(4), crate::network::SUBNET_TYPE_KEY);
+                    let mut mid = Node::new(NodeId::new(4), ravel_core::network::SUBNET_TYPE_KEY);
                     mid.subnet = Some(std::sync::Arc::new(inner));
                     mid
                 })

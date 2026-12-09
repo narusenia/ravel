@@ -20,11 +20,11 @@
 use ravel_core::cache_budget::SharedCacheBudget;
 use ravel_core::composition::Document;
 use ravel_core::eval::{EvalContext, NodeProcessor as _, ProcessorRegistry as _};
-use ravel_core::geometry::Geometry;
 use ravel_core::graph::{Graph, Node};
 use ravel_core::id::NodeId;
 use ravel_core::runtime::{EvalWorkerHooks, InvalidationHint, ProcessorSync};
 use ravel_core::types::NodeData;
+use ravel_geometry::Geometry;
 use ravel_gpu::{GpuContext, GpuDeviceState, GpuFrameBuffer, ShaderManager, TexturePool};
 
 use crate::display::DisplayTransform;

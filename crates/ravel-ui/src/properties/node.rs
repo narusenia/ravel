@@ -812,7 +812,24 @@ mod tests {
     fn only_a_declared_colour_draws_a_swatch() {
         let reg = registry();
         let colour = reg.create_node("color.constant", NodeId::new(1)).unwrap();
-        let vector = reg.create_node("value.vec4", NodeId::new(2)).unwrap();
+        let mut vector = reg.create_node("value.constant", NodeId::new(2)).unwrap();
+        vector
+            .parameters
+            .iter_mut()
+            .find(|p| p.key == "type")
+            .unwrap()
+            .value = ParameterValue::String("vec4".into());
+        vector
+            .parameters
+            .iter_mut()
+            .find(|p| p.key == "value")
+            .unwrap()
+            .value = ParameterValue::Channel4([
+            AnimationChannel::constant(0.0),
+            AnimationChannel::constant(0.0),
+            AnimationChannel::constant(0.0),
+            AnimationChannel::constant(0.0),
+        ]);
 
         let fields = node_params_fields(&colour, &reg, 0, &eval(), &[]);
         assert!(

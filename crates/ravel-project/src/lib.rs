@@ -874,6 +874,7 @@ mod tests {
                     // declares, the same reason the In node below carries
                     // `f`: without it the load-time backfill would add one
                     // and the roundtrip would no longer be exact.
+                    .with_param("type", ParameterValue::String("scalar".into()))
                     .with_param("value", ParameterValue::Float(0.0)),
             )
             .unwrap()
@@ -1095,6 +1096,7 @@ mod tests {
             .add_node(
                 Node::new(NodeId::new(200), "value.constant")
                     .with_output("value", DataTypeId::SCALAR)
+                    .with_param("type", ParameterValue::String("scalar".into()))
                     .with_param("value", ParameterValue::Float(0.0)),
             )
             .unwrap()
@@ -2551,7 +2553,7 @@ mod tests {
             .network;
         let construct = network
             .nodes()
-            .find(|node| node.type_key == ravel_core::registry::builtin::VECTOR_CONSTRUCT_VEC2)
+            .find(|node| node.type_key == ravel_core::registry::builtin::VECTOR_CONSTRUCT)
             .expect("construct inserted");
         assert!(
             construct.id != NodeId::new(500) && network.node_count() == 7,
@@ -2695,7 +2697,7 @@ mod tests {
                 .network;
             let construct = network
                 .nodes()
-                .find(|node| node.type_key == ravel_core::registry::builtin::VECTOR_CONSTRUCT_VEC4)
+                .find(|node| node.type_key == ravel_core::registry::builtin::VECTOR_CONSTRUCT)
                 .unwrap_or_else(|| panic!("{type_name}: vec4 construct inserted"));
 
             // Every original driver still reaches the same component.

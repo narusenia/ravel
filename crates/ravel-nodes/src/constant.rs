@@ -18,15 +18,42 @@ impl ConstantProcessor {
 }
 
 impl NodeProcessor for ConstantProcessor {
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
     fn process(
         &self,
-        _node: &Node,
+        node: &Node,
         _ctx: &EvalContext,
         _inputs: &[Option<Arc<dyn NodeData>>],
         params: &ResolvedParams,
         _scope: &mut dyn EvalScope,
     ) -> anyhow::Result<Arc<dyn NodeData>> {
-        Ok(Arc::new(Scalar(params.f32_or("value", 0.0))))
+        let kind = params.str_or(
+            "type",
+            match node.outputs.first().map(|o| o.data_type) {
+                Some(DataTypeId::VEC2) => "vec2",
+                Some(DataTypeId::VEC3) => "vec3",
+                Some(DataTypeId::VEC4) => "vec4",
+                _ => "scalar",
+            },
+        );
+        Ok(match kind {
+            "vec2" => {
+                let [x, y] = params.vec2_or("value", [0.0, 0.0]);
+                Arc::new(Vec2(x, y)) as Arc<dyn NodeData>
+            }
+            "vec3" => {
+                let [x, y, z] = params.vec3_or("value", [0.0, 0.0, 0.0]);
+                Arc::new(Vec3(x, y, z))
+            }
+            "vec4" => {
+                let [x, y, z, w] = params.vec4_or("value", [0.0, 0.0, 0.0, 0.0]);
+                Arc::new(Vec4(x, y, z, w))
+            }
+            _ => Arc::new(Scalar(params.f32_or("value", 0.0))),
+        })
     }
 }
 

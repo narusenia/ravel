@@ -12,11 +12,23 @@
 use crate::animation::channel::AnimationChannel;
 use crate::composition::Composition;
 use crate::graph::{Node, Parameter, ParameterValue, PortRetype};
+use crate::id::DataTypeId;
 
-pub const VECTOR_CONSTRUCT_VEC2: &str = "vector.construct.vec2";
-pub const VECTOR_CONSTRUCT_VEC3: &str = "vector.construct.vec3";
-pub const VECTOR_CONSTRUCT_VEC4: &str = "vector.construct.vec4";
+pub const VALUE_CONSTANT: &str = "value.constant";
+pub const VALUE_CONSTANT_TYPES: [&str; 4] = ["scalar", "vec2", "vec3", "vec4"];
+
+pub const VECTOR_CONSTRUCT: &str = "vector.construct";
+pub const VECTOR_SPLIT: &str = "vector.split";
+pub const VECTOR_SWIZZLE: &str = "vector.swizzle";
+pub const VECTOR_NORMALIZE: &str = "vector.normalize";
+pub const VECTOR_CROSS: &str = "vector.cross";
+pub const VECTOR_DIMS: [&str; 3] = ["vec2", "vec3", "vec4"];
+pub const VECTOR_CROSS_DIMS: [&str; 2] = ["vec2", "vec3"];
 pub const VECTOR_COMPONENT_KEYS: [&str; 4] = ["x", "y", "z", "w"];
+
+pub const FIELD_COMPOSE: &str = "field.compose";
+pub const FIELD_MATH: &str = "field.math";
+pub const FIELD_MATH_OPS: [&str; 6] = ["add", "subtract", "multiply", "divide", "min", "max"];
 
 /// Attribute types `attribute.set` can write.
 pub const ATTRIBUTE_SET_TYPES: [&str; 8] = [
@@ -78,11 +90,12 @@ pub fn attribute_set_value_for_type(
 /// self-consistent, so one command writes both (the Document snapshot is the
 /// undo unit — a half-applied change must never be committable).
 ///
-/// The only such dependency today is `attribute.set`'s `value`, whose arity
-/// follows its `type`. `Graph::set_params` applies the result and re-types the
-/// affected parameter port.
+/// Covers `attribute.set` and `value.constant`, whose `value` arity follows
+/// `type`. `Graph::set_params` applies the result and re-types the affected
+/// parameter port.
 pub fn dependent_param_updates(node: &Node, changed: &Parameter) -> Vec<Parameter> {
-    if node.type_key != "attribute.set" || changed.key != "type" {
+    if !matches!(node.type_key.as_str(), "attribute.set" | VALUE_CONSTANT) || changed.key != "type"
+    {
         return Vec::new();
     }
     let Some(type_name) = changed.value.as_str() else {
@@ -100,22 +113,34 @@ pub fn dependent_param_updates(node: &Node, changed: &Parameter) -> Vec<Paramete
     }
 }
 
+/// Map a dimension selector (`"scalar"`, `"vec2"`, `"vec3"`, `"vec4"`) to its
+/// wire [`DataTypeId`].
+fn dim_data_type(dim: &str) -> Option<DataTypeId> {
+    match dim {
+        "scalar" => Some(DataTypeId::SCALAR),
+        "vec2" => Some(DataTypeId::VEC2),
+        "vec3" => Some(DataTypeId::VEC3),
+        "vec4" => Some(DataTypeId::VEC4),
+        _ => None,
+    }
+}
+
 /// Output port types that must follow `changed` for `node` to stop lying
 /// about what it produces, so one command writes the value and the type
 /// together (the Document snapshot is the undo unit).
 ///
-/// The only such dependency today is `layer.ref`, whose output carries
-/// whatever the referenced port carries: `port` names it and `layer` says
-/// which layer's `net.out` it belongs to, so **either** parameter decides the
-/// type. The parameter not being edited is read off `node`.
+/// Covers:
+/// - `layer.ref` (`layer` / `port` → referenced `net.out` port type)
+/// - `value.constant` (`type` → `SCALAR` / `VEC2` / `VEC3` / `VEC4`)
+/// - `vector.construct`, `vector.normalize` (`dim` → `VEC2` / `VEC3` / `VEC4`)
+/// - `vector.swizzle` (`pattern` length 2..=4 → `VEC2` / `VEC3` / `VEC4`)
+/// - `vector.cross` (`dim` → `SCALAR` for `vec2`, `VEC3` for `vec3`)
 ///
 /// **An unresolvable reference changes nothing.** No layer picked yet, a
 /// target this composition does not hold, a network with no `net.out`, a port
-/// the target does not have, a `comp` the caller could not supply: each
-/// answers with no retype, so the declared type stays as it is. Falling back
-/// to the default instead would drop every edge the output feeds the moment a
-/// reference broke — and a broken reference is usually a step in the middle
-/// of an edit, not an end state.
+/// the target does not have, a `comp` the caller could not supply, or an
+/// invalid swizzle length: each answers with no retype, so the declared type
+/// stays as it is.
 ///
 /// [`Graph::set_params_and_output_types`] applies the result.
 ///
@@ -125,9 +150,70 @@ pub fn dependent_port_updates(
     changed: &Parameter,
     comp: Option<&Composition>,
 ) -> Vec<PortRetype> {
-    if node.type_key != "layer.ref" || !matches!(changed.key.as_str(), "layer" | "port") {
-        return Vec::new();
+    let retype_first = |data_type: DataTypeId| {
+        node.outputs
+            .first()
+            .filter(|out| out.data_type != data_type)
+            .map(|out| {
+                vec![PortRetype {
+                    port: out.name.clone(),
+                    data_type,
+                }]
+            })
+            .unwrap_or_default()
+    };
+
+    match (node.type_key.as_str(), changed.key.as_str()) {
+        (VALUE_CONSTANT, "type") => {
+            return changed
+                .value
+                .as_str()
+                .and_then(dim_data_type)
+                .map(retype_first)
+                .unwrap_or_default();
+        }
+        (VECTOR_CONSTRUCT | VECTOR_NORMALIZE, "dim") => {
+            return changed
+                .value
+                .as_str()
+                .and_then(|d| match d {
+                    "vec2" => Some(DataTypeId::VEC2),
+                    "vec3" => Some(DataTypeId::VEC3),
+                    "vec4" => Some(DataTypeId::VEC4),
+                    _ => None,
+                })
+                .map(retype_first)
+                .unwrap_or_default();
+        }
+        (VECTOR_CROSS, "dim") => {
+            return changed
+                .value
+                .as_str()
+                .and_then(|d| match d {
+                    "vec2" => Some(DataTypeId::SCALAR),
+                    "vec3" => Some(DataTypeId::VEC3),
+                    _ => None,
+                })
+                .map(retype_first)
+                .unwrap_or_default();
+        }
+        (VECTOR_SWIZZLE, "pattern") => {
+            return changed
+                .value
+                .as_str()
+                .and_then(|p| match p.chars().count() {
+                    2 => Some(DataTypeId::VEC2),
+                    3 => Some(DataTypeId::VEC3),
+                    4 => Some(DataTypeId::VEC4),
+                    _ => None,
+                })
+                .map(retype_first)
+                .unwrap_or_default();
+        }
+        ("layer.ref", "layer" | "port") => {}
+        _ => return Vec::new(),
     }
+
     let effective = |key: &str| {
         if changed.key == key {
             Some(changed.value.clone())

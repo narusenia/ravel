@@ -515,9 +515,6 @@ impl RavelIcon {
         match type_key {
             "value.constant" => Self::NodeConstant,
             "color.constant" => Self::NodeConstantColor,
-            "value.vec2" => Self::NodeConstantVec2,
-            "value.vec3" => Self::NodeConstantVec3,
-            "value.vec4" => Self::NodeConstantVec4,
             "image.media" => Self::NodeMedia,
             "layer.ref" => Self::NodeLayerRef,
             "layer.info" => Self::NodeLayerInfo,
@@ -527,23 +524,13 @@ impl RavelIcon {
             "math.scalar" => Self::NodeMathScalar,
             "math.remap" => Self::NodeMathRemap,
             "math.curve" => Self::NodeMathCurve,
-            "vector.construct.vec2" => Self::NodeVectorConstructVec2,
-            "vector.construct.vec3" => Self::NodeVectorConstructVec3,
-            "vector.construct.vec4" => Self::NodeVectorConstructVec4,
-            // One icon per family: the arity is in the label, and the node
-            // shape (output count) already reads as different.
-            "vector.split.vec2" | "vector.split.vec3" | "vector.split.vec4" => {
-                Self::NodeVectorSplit
-            }
-            "vector.swizzle.vec2" | "vector.swizzle.vec3" | "vector.swizzle.vec4" => {
-                Self::NodeVectorSwizzle
-            }
+            "vector.construct" => Self::NodeVectorConstructVec2,
+            "vector.split" => Self::NodeVectorSplit,
+            "vector.swizzle" => Self::NodeVectorSwizzle,
             "vector.length" => Self::NodeVectorLength,
-            "vector.normalize.vec2" | "vector.normalize.vec3" | "vector.normalize.vec4" => {
-                Self::NodeVectorNormalize
-            }
+            "vector.normalize" => Self::NodeVectorNormalize,
             "vector.dot" => Self::NodeVectorDot,
-            "vector.cross.vec2" | "vector.cross.vec3" => Self::NodeVectorCross,
+            "vector.cross" => Self::NodeVectorCross,
             "geometry.transform" => Self::NodeGeometryTransform,
             "geometry.merge" => Self::NodeGeometryMerge,
             "geometry.connect" => Self::NodeGeometryConnect,
@@ -637,9 +624,7 @@ impl RavelIcon {
             "field.curve_remap" => Self::NodeFieldCurveRemap,
             "field.ramp" | "color.ramp" => Self::NodeFieldRamp,
             "field.expression" => Self::NodeFieldExpression,
-            "field.add" => Self::NodeFieldAdd,
-            "field.multiply" => Self::NodeFieldMultiply,
-            "field.max" => Self::NodeFieldMax,
+            "field.math" => Self::NodeFieldAdd,
             "field.blend" => Self::NodeFieldBlend,
             // The field transforms share the glyphs of their value-domain
             // twins: `field.length` does to a column what `vector.length`
@@ -647,9 +632,7 @@ impl RavelIcon {
             "field.length" => Self::NodeFieldLength,
             "field.angle" => Self::NodeFieldAngle,
             "field.component" => Self::NodeFieldComponent,
-            "field.compose.vec2" => Self::NodeFieldComposeVec2,
-            "field.compose.vec3" => Self::NodeFieldComposeVec3,
-            "field.compose.vec4" => Self::NodeFieldComposeVec4,
+            "field.compose" => Self::NodeFieldComposeVec2,
             "field.attribute" => Self::NodeFieldAttribute,
             "field.time" => Self::NodeFieldTime,
             "field.constant" => Self::NodeFieldConstant,

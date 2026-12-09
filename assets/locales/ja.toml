@@ -851,8 +851,9 @@ confirm = "この内容で書き出しますか？\n  {command}\n開始"
 
 [node."value.constant"]
 label = "定数"
-description = "固定のスカラー値を出力する。"
+description = "固定のスカラーまたはベクトル値を出力する。"
 [node."value.constant".params]
+type = "出力する値の型（scalar / vec2 / vec3 / vec4）。"
 value = "出力する値。"
 
 [node."color.constant"]
@@ -860,24 +861,6 @@ label = "RGB カラー"
 description = "固定の RGBA カラーを出力する。"
 [node."color.constant".params]
 color = "出力するカラー。"
-
-[node."value.vec2"]
-label = "定数 Vec2"
-description = "固定の 2 成分ベクトルを出力する。"
-[node."value.vec2".params]
-value = "出力するベクトル値。"
-
-[node."value.vec3"]
-label = "定数 Vec3"
-description = "固定の 3 成分ベクトルを出力する。"
-[node."value.vec3".params]
-value = "出力するベクトル値。"
-
-[node."value.vec4"]
-label = "定数 Vec4"
-description = "固定の 4 成分ベクトルを出力する。"
-[node."value.vec4".params]
-value = "出力するベクトル値。"
 
 [node."image.media"]
 label = "メディア"
@@ -953,87 +936,45 @@ input = "入力"
 output = "出力"
 curve = "カーブ"
 
-[node."vector.construct.vec2"]
-label = "Vec2 構築"
-description = "スカラー成分から 2 成分ベクトルを組み立てる。"
-[node."vector.construct.vec2".params]
+[node."vector.construct"]
+label = "ベクトル構築"
+description = "スカラー成分から 2 / 3 / 4 成分ベクトルを組み立てる。"
+[node."vector.construct".params]
+dim = "出力ベクトルの成分数（vec2 / vec3 / vec4）。"
 x = "X 成分。"
 y = "Y 成分。"
+z = "Z 成分（vec3・vec4 で使用）。"
+w = "W 成分（vec4 で使用）。"
 
-[node."vector.construct.vec3"]
-label = "Vec3 構築"
-description = "スカラー成分から 3 成分ベクトルを組み立てる。"
-[node."vector.construct.vec3".params]
-x = "X 成分。"
-y = "Y 成分。"
-z = "Z 成分。"
+[node."vector.split"]
+label = "ベクトル分解"
+description = "任意のベクトルを x / y / z / w のスカラー出力に分解する（存在しない上位成分は 0）。"
 
-[node."vector.construct.vec4"]
-label = "Vec4 構築"
-description = "スカラー成分から 4 成分ベクトルを組み立てる。"
-[node."vector.construct.vec4".params]
-x = "X 成分。"
-y = "Y 成分。"
-z = "Z 成分。"
-w = "W 成分。"
-
-[node."vector.split.vec2"]
-label = "Vec2 分解"
-description = "2 成分ベクトルを成分ごとのスカラー出力に分解する。"
-
-[node."vector.split.vec3"]
-label = "Vec3 分解"
-description = "3 成分ベクトルを成分ごとのスカラー出力に分解する。"
-
-[node."vector.split.vec4"]
-label = "Vec4 分解"
-description = "4 成分ベクトルを成分ごとのスカラー出力に分解する。"
-
-[node."vector.swizzle.vec2"]
-label = "Vec2 スウィズル"
-description = "入力ベクトルの成分を並べ替え・複製して 2 成分ベクトルにする。"
-[node."vector.swizzle.vec2".params]
-pattern = "出力成分ごとに読む成分名（例: xy、yx）。"
-
-[node."vector.swizzle.vec3"]
-label = "Vec3 スウィズル"
-description = "入力ベクトルの成分を並べ替え・複製して 3 成分ベクトルにする。"
-[node."vector.swizzle.vec3".params]
-pattern = "出力成分ごとに読む成分名（例: xyz、zyx）。"
-
-[node."vector.swizzle.vec4"]
-label = "Vec4 スウィズル"
-description = "入力ベクトルの成分を並べ替え・複製して 4 成分ベクトルにする。"
-[node."vector.swizzle.vec4".params]
-pattern = "出力成分ごとに読む成分名（例: xyzw、xxxx）。"
+[node."vector.swizzle"]
+label = "ベクトル スウィズル"
+description = "入力ベクトルの成分を並べ替え・複製する。パターンの長さ（2〜4 文字）が出力ベクトルの型を決める。"
+[node."vector.swizzle".params]
+pattern = "出力成分ごとに読む成分名（例: xy、zyx、xxxx）。"
 
 [node."vector.length"]
 label = "ベクトル長"
 description = "入力ベクトルの大きさを出力する。"
 
-[node."vector.normalize.vec2"]
-label = "Vec2 正規化"
-description = "2 成分ベクトルを長さ 1 に正規化する。ゼロベクトルはゼロのまま。"
-
-[node."vector.normalize.vec3"]
-label = "Vec3 正規化"
-description = "3 成分ベクトルを長さ 1 に正規化する。ゼロベクトルはゼロのまま。"
-
-[node."vector.normalize.vec4"]
-label = "Vec4 正規化"
-description = "4 成分ベクトルを長さ 1 に正規化する。ゼロベクトルはゼロのまま。"
+[node."vector.normalize"]
+label = "ベクトル正規化"
+description = "ベクトルを長さ 1 に正規化する。ゼロベクトルはゼロのまま。"
+[node."vector.normalize".params]
+dim = "ベクトルの成分数（vec2 / vec3 / vec4）。"
 
 [node."vector.dot"]
 label = "ベクトル内積"
 description = "同じアリティのベクトル 2 つの内積を出力する。"
 
-[node."vector.cross.vec2"]
-label = "Vec2 外積"
-description = "2 成分ベクトル 2 つの外積（スカラー）を出力する。"
-
-[node."vector.cross.vec3"]
-label = "Vec3 外積"
-description = "3 成分ベクトル 2 つの外積（ベクトル）を出力する。"
+[node."vector.cross"]
+label = "ベクトル外積"
+description = "2D 外積（vec2、スカラー出力）または 3D 外積（vec3、Vec3 出力）を計算する。"
+[node."vector.cross".params]
+dim = "ベクトルの成分数（vec2 でスカラー、vec3 で Vec3 を出力）。"
 
 [node."geometry.transform"]
 label = "ジオメトリ変換"
@@ -2056,17 +1997,11 @@ description = "テキスト式で定義するフィールド。各サンプル�
 expression = "式のテキスト。`@P` がサンプル位置、`@name` がジオメトリのアトリビュートを指す。"
 default = "式が答えられない場合に返す値。ソースがコンパイルできないとき、およびサンプル対象のジオメトリがそのアトリビュートを持たないときに使う。"
 
-[node."field.add"]
-label = "フィールド加算"
-description = "2 つのフィールドをサンプルごとに加算する。"
-
-[node."field.multiply"]
-label = "フィールド乗算"
-description = "2 つのフィールドをサンプルごとに乗算する。"
-
-[node."field.max"]
-label = "フィールド最大値"
-description = "2 つのフィールドの大きい方をサンプルごとに取る。"
+[node."field.math"]
+label = "フィールド演算"
+description = "2 つのフィールドをサンプルごとに加減乗除・最小・最大で合成する。"
+[node."field.math".params]
+op = "演算種別（add / subtract / multiply / divide / min / max）。ゼロ除算は 0。"
 
 [node."field.blend"]
 label = "フィールドブレンド"
@@ -2088,17 +2023,11 @@ description = "ベクトル場の 1 成分をスカラー場として読む。"
 [node."field.component".params]
 component = "読む成分（x / y / z / w）。フィールドが持たない成分は 0。"
 
-[node."field.compose.vec2"]
-label = "フィールド合成 Vec2"
-description = "スカラー場 2 本から 2 成分のベクトル場を作る。"
-
-[node."field.compose.vec3"]
-label = "フィールド合成 Vec3"
-description = "スカラー場 3 本から 3 成分のベクトル場を作る。"
-
-[node."field.compose.vec4"]
-label = "フィールド合成 Vec4"
-description = "スカラー場 4 本から 4 成分のベクトル場を作る。"
+[node."field.compose"]
+label = "フィールド合成"
+description = "スカラー場から 2 / 3 / 4 成分のベクトル場を作る。"
+[node."field.compose".params]
+dim = "出力ベクトル場の成分数（vec2 / vec3 / vec4）。"
 
 [node."field.attribute"]
 label = "アトリビュートフィールド"

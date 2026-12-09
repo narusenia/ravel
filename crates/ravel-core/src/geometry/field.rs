@@ -1929,7 +1929,14 @@ macro_rules! binary_field {
 }
 
 binary_field!(AddField, |left, right| left + right, "l + r");
+binary_field!(SubtractField, |left, right| left - right, "l - r");
 binary_field!(MultiplyField, |left, right| left * right, "l * r");
+binary_field!(
+    DivideField,
+    |left, right| if right == 0.0 { 0.0 } else { left / right },
+    "select(l / r, vec4<f32>(0.0), r == vec4<f32>(0.0))"
+);
+binary_field!(MinField, |left, right| left.min(right), "min(l, r)");
 binary_field!(MaxField, |left, right| left.max(right), "max(l, r)");
 
 /// Linear interpolation between two fields.

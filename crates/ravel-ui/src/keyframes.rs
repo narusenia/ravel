@@ -1924,11 +1924,36 @@ mod tests {
     #[test]
     fn an_undeclared_vector_is_named_by_its_axes() {
         let reg = registry();
-        for (type_key, key, expected) in [
-            ("value.vec3", "value", vec!["X", "Y", "Z"]),
-            ("value.vec4", "value", vec!["X", "Y", "Z", "W"]),
+        for (dim, value, expected) in [
+            (
+                "vec3",
+                ParameterValue::vec3(0.0, 0.0, 0.0),
+                vec!["X", "Y", "Z"],
+            ),
+            (
+                "vec4",
+                ParameterValue::Channel4([
+                    AnimationChannel::constant(0.0),
+                    AnimationChannel::constant(0.0),
+                    AnimationChannel::constant(0.0),
+                    AnimationChannel::constant(0.0),
+                ]),
+                vec!["X", "Y", "Z", "W"],
+            ),
         ] {
-            let mut node = reg.create_node(type_key, NodeId::new(31)).unwrap();
+            let mut node = reg.create_node("value.constant", NodeId::new(31)).unwrap();
+            node.parameters
+                .iter_mut()
+                .find(|p| p.key == "type")
+                .unwrap()
+                .value = ParameterValue::String(dim.into());
+            node.parameters
+                .iter_mut()
+                .find(|p| p.key == "value")
+                .unwrap()
+                .value = value;
+            let key = "value";
+            let type_key = "value.constant";
             for param in &mut node.parameters {
                 if param.key == key {
                     let Some(channels) = param.value.channels() else {

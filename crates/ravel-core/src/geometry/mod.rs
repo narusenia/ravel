@@ -25,11 +25,12 @@ pub use container::{
 };
 pub use field::{
     AddField, AngleField, AttributeField, BlendField, CombineMode, ComponentField, ComponentMask,
-    ComposeField, ConstantField, CurlNoiseField, CurveRemapField, DirectionToField,
+    ComposeField, ConstantField, CurlNoiseField, CurveRemapField, DirectionToField, DivideField,
     ExpressionField, FalloffField, FalloffShape, Field, FieldApply, FieldError,
     FieldExpressionError, FieldSample, FieldValue, GradientField, ImageSamplerField, LengthField,
-    MaxField, MultiplyField, NoiseField, NoiseType, RadialField, RampField, TimeField, TimeMode,
-    apply_field, component_index, created_column, created_column_type, group_selection,
+    MaxField, MinField, MultiplyField, NoiseField, NoiseType, RadialField, RampField,
+    SubtractField, TimeField, TimeMode, apply_field, component_index, created_column,
+    created_column_type, group_selection,
 };
 pub use field_wgsl::{
     APPLY_ROW_WIDTH, APPLY_WORKGROUP, ApplyKernelSpec, AttributeLookup, FieldProgram, FieldWgsl,

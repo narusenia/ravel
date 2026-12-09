@@ -15,10 +15,11 @@ use ravel_core::registry::{
 use ravel_core::scene::{camera, light};
 
 pub use ravel_core::registry::builtin::{
-    ATTRIBUTE_SET_DEFAULT_TYPE, ATTRIBUTE_SET_TYPES, VECTOR_COMPONENT_KEYS, VECTOR_CONSTRUCT_VEC2,
-    VECTOR_CONSTRUCT_VEC3, VECTOR_CONSTRUCT_VEC4, attribute_set_value_arity,
-    attribute_set_value_defaults, attribute_set_value_for_type, dependent_param_updates,
-    dependent_port_updates,
+    ATTRIBUTE_SET_DEFAULT_TYPE, ATTRIBUTE_SET_TYPES, FIELD_COMPOSE, FIELD_MATH, FIELD_MATH_OPS,
+    VALUE_CONSTANT, VALUE_CONSTANT_TYPES, VECTOR_COMPONENT_KEYS, VECTOR_CONSTRUCT, VECTOR_CROSS,
+    VECTOR_CROSS_DIMS, VECTOR_DIMS, VECTOR_NORMALIZE, VECTOR_SPLIT, VECTOR_SWIZZLE,
+    attribute_set_value_arity, attribute_set_value_defaults, attribute_set_value_for_type,
+    dependent_param_updates, dependent_port_updates,
 };
 
 /// Direct separable blur loop budget. Larger visual radii need a future
@@ -117,38 +118,6 @@ pub fn register_builtin_catalog(catalog: &mut NodeCatalog) {
     catalog.register(constant_color(), |node, _| {
         Arc::new(constant::ColorConstantProcessor::from_node(node))
     });
-    catalog.register(
-        constant_vector(
-            CONSTANT_VEC2,
-            "Constant Vec2",
-            DataTypeId::VEC2,
-            ParameterValue::vec2(0.0, 0.0),
-        ),
-        |_, _| Arc::new(constant::VectorConstantProcessor::new(DataTypeId::VEC2)),
-    );
-    catalog.register(
-        constant_vector(
-            CONSTANT_VEC3,
-            "Constant Vec3",
-            DataTypeId::VEC3,
-            ParameterValue::vec3(0.0, 0.0, 0.0),
-        ),
-        |_, _| Arc::new(constant::VectorConstantProcessor::new(DataTypeId::VEC3)),
-    );
-    catalog.register(
-        constant_vector(
-            CONSTANT_VEC4,
-            "Constant Vec4",
-            DataTypeId::VEC4,
-            ParameterValue::Channel4([
-                AnimationChannel::constant(0.0),
-                AnimationChannel::constant(0.0),
-                AnimationChannel::constant(0.0),
-                AnimationChannel::constant(0.0),
-            ]),
-        ),
-        |_, _| Arc::new(constant::VectorConstantProcessor::new(DataTypeId::VEC4)),
-    );
 
     // --- Media, references & graph structure ---
     catalog.register(media(), |node, svc| {
@@ -177,114 +146,25 @@ pub fn register_builtin_catalog(catalog: &mut NodeCatalog) {
     catalog.register(math_curve(), |node, _| {
         Arc::new(math::MathCurveProcessor::from_node(node))
     });
-    catalog.register(
-        vector_construct(VECTOR_CONSTRUCT_VEC2, "Construct Vec2", DataTypeId::VEC2, 2),
-        |_, _| {
-            Arc::new(vector::VectorConstructProcessor::new(
-                vector::VectorArity::Vec2,
-            ))
-        },
-    );
-    catalog.register(
-        vector_construct(VECTOR_CONSTRUCT_VEC3, "Construct Vec3", DataTypeId::VEC3, 3),
-        |_, _| {
-            Arc::new(vector::VectorConstructProcessor::new(
-                vector::VectorArity::Vec3,
-            ))
-        },
-    );
-    catalog.register(
-        vector_construct(VECTOR_CONSTRUCT_VEC4, "Construct Vec4", DataTypeId::VEC4, 4),
-        |_, _| {
-            Arc::new(vector::VectorConstructProcessor::new(
-                vector::VectorArity::Vec4,
-            ))
-        },
-    );
-    catalog.register(
-        vector_split(VECTOR_SPLIT_VEC2, "Split Vec2", DataTypeId::VEC2, 2),
-        |_, _| Arc::new(vector::VectorSplitProcessor::new(vector::VectorArity::Vec2)),
-    );
-    catalog.register(
-        vector_split(VECTOR_SPLIT_VEC3, "Split Vec3", DataTypeId::VEC3, 3),
-        |_, _| Arc::new(vector::VectorSplitProcessor::new(vector::VectorArity::Vec3)),
-    );
-    catalog.register(
-        vector_split(VECTOR_SPLIT_VEC4, "Split Vec4", DataTypeId::VEC4, 4),
-        |_, _| Arc::new(vector::VectorSplitProcessor::new(vector::VectorArity::Vec4)),
-    );
-    catalog.register(
-        vector_swizzle(VECTOR_SWIZZLE_VEC2, "Swizzle Vec2", DataTypeId::VEC2, 2),
-        |_, _| {
-            Arc::new(vector::VectorSwizzleProcessor::new(
-                vector::VectorArity::Vec2,
-            ))
-        },
-    );
-    catalog.register(
-        vector_swizzle(VECTOR_SWIZZLE_VEC3, "Swizzle Vec3", DataTypeId::VEC3, 3),
-        |_, _| {
-            Arc::new(vector::VectorSwizzleProcessor::new(
-                vector::VectorArity::Vec3,
-            ))
-        },
-    );
-    catalog.register(
-        vector_swizzle(VECTOR_SWIZZLE_VEC4, "Swizzle Vec4", DataTypeId::VEC4, 4),
-        |_, _| {
-            Arc::new(vector::VectorSwizzleProcessor::new(
-                vector::VectorArity::Vec4,
-            ))
-        },
-    );
+    catalog.register(vector_construct(), |_, _| {
+        Arc::new(vector::VectorConstructProcessor::polymorphic())
+    });
+    catalog.register(vector_split(), |_, _| {
+        Arc::new(vector::VectorSplitProcessor::polymorphic())
+    });
+    catalog.register(vector_swizzle(), |_, _| {
+        Arc::new(vector::VectorSwizzleProcessor::polymorphic())
+    });
     catalog.register(vector_length(), |_, _| {
         Arc::new(vector::VectorLengthProcessor)
     });
-    catalog.register(
-        vector_normalize(VECTOR_NORMALIZE_VEC2, "Normalize Vec2", DataTypeId::VEC2),
-        |_, _| {
-            Arc::new(vector::VectorNormalizeProcessor::new(
-                vector::VectorArity::Vec2,
-            ))
-        },
-    );
-    catalog.register(
-        vector_normalize(VECTOR_NORMALIZE_VEC3, "Normalize Vec3", DataTypeId::VEC3),
-        |_, _| {
-            Arc::new(vector::VectorNormalizeProcessor::new(
-                vector::VectorArity::Vec3,
-            ))
-        },
-    );
-    catalog.register(
-        vector_normalize(VECTOR_NORMALIZE_VEC4, "Normalize Vec4", DataTypeId::VEC4),
-        |_, _| {
-            Arc::new(vector::VectorNormalizeProcessor::new(
-                vector::VectorArity::Vec4,
-            ))
-        },
-    );
+    catalog.register(vector_normalize(), |_, _| {
+        Arc::new(vector::VectorNormalizeProcessor::polymorphic())
+    });
     catalog.register(vector_dot(), |_, _| Arc::new(vector::VectorDotProcessor));
-    catalog.register(
-        vector_cross(
-            VECTOR_CROSS_VEC2,
-            "Cross Vec2",
-            DataTypeId::VEC2,
-            "cross",
-            DataTypeId::SCALAR,
-        ),
-        |_, _| Arc::new(vector::VectorCrossProcessor::new(vector::VectorArity::Vec2)),
-    );
-    catalog.register(
-        vector_cross(
-            VECTOR_CROSS_VEC3,
-            "Cross Vec3",
-            DataTypeId::VEC3,
-            "vector",
-            DataTypeId::VEC3,
-        ),
-        |_, _| Arc::new(vector::VectorCrossProcessor::new(vector::VectorArity::Vec3)),
-    );
+    catalog.register(vector_cross(), |_, _| {
+        Arc::new(vector::VectorCrossProcessor::polymorphic())
+    });
 
     // --- Geometry & particles ---
     catalog.register(geometry_transform(), |node, _| {
@@ -765,15 +645,7 @@ pub fn register_builtin_catalog(catalog: &mut NodeCatalog) {
     catalog.register(field_expression(), |node, _| {
         Arc::new(field::ExpressionFieldProcessor::from_node(node))
     });
-    catalog.register(field_binary("field.add", "Field Add"), |_, _| {
-        Arc::new(field::AddFieldProcessor)
-    });
-    catalog.register(field_binary("field.multiply", "Field Multiply"), |_, _| {
-        Arc::new(field::MultiplyFieldProcessor)
-    });
-    catalog.register(field_binary("field.max", "Field Max"), |_, _| {
-        Arc::new(field::MaxFieldProcessor)
-    });
+    catalog.register(field_math(), |_, _| Arc::new(field::MathFieldProcessor));
     catalog.register(field_blend(), |node, _| {
         Arc::new(field::BlendFieldProcessor::from_node(node))
     });
@@ -782,18 +654,9 @@ pub fn register_builtin_catalog(catalog: &mut NodeCatalog) {
     catalog.register(field_component(), |_, _| {
         Arc::new(field::ComponentFieldProcessor)
     });
-    catalog.register(
-        field_compose(FIELD_COMPOSE_VEC2, "Field Compose Vec2", 2),
-        |_, _| Arc::new(field::ComposeFieldProcessor::new(2)),
-    );
-    catalog.register(
-        field_compose(FIELD_COMPOSE_VEC3, "Field Compose Vec3", 3),
-        |_, _| Arc::new(field::ComposeFieldProcessor::new(3)),
-    );
-    catalog.register(
-        field_compose(FIELD_COMPOSE_VEC4, "Field Compose Vec4", 4),
-        |_, _| Arc::new(field::ComposeFieldProcessor::new(4)),
-    );
+    catalog.register(field_compose(), |_, _| {
+        Arc::new(field::ComposeFieldProcessor::polymorphic())
+    });
     catalog.register(field_attribute(), |node, _| {
         Arc::new(field::AttributeFieldProcessor::from_node(node))
     });
@@ -1360,6 +1223,12 @@ fn field_binary(type_key: &str, label: &str) -> NodeTemplate {
         .with_output(field_output())
 }
 
+fn field_math() -> NodeTemplate {
+    field_binary(FIELD_MATH, "Field Math")
+        .with_param(string_parameter("op", "add"))
+        .with_param_options("op", FIELD_MATH_OPS)
+}
+
 fn field_blend() -> NodeTemplate {
     field_binary("field.blend", "Field Blend")
         .with_param(float_parameter("amount", 0.5))
@@ -1370,13 +1239,6 @@ fn field_blend() -> NodeTemplate {
 /// `field.component`, which double as the input port names of
 /// `field.compose`.
 pub const FIELD_COMPONENTS: [&str; 4] = ["x", "y", "z", "w"];
-
-/// `type_key` of the 2-component `field.compose` template.
-pub const FIELD_COMPOSE_VEC2: &str = "field.compose.vec2";
-/// `type_key` of the 3-component `field.compose` template.
-pub const FIELD_COMPOSE_VEC3: &str = "field.compose.vec3";
-/// `type_key` of the 4-component `field.compose` template.
-pub const FIELD_COMPOSE_VEC4: &str = "field.compose.vec4";
 
 /// `field.length`: a vector field's magnitude, as a scalar field.
 ///
@@ -1410,16 +1272,15 @@ fn field_component() -> NodeTemplate {
         .with_param_options("component", FIELD_COMPONENTS)
 }
 
-/// One arity of `field.compose`: scalar fields in, a vector field out.
-///
-/// Arity is a separate `type_key` because the **number of input ports**
-/// follows it and port lists live on the node instance — the same reason
-/// `vector.split` splits, only on the input side. The output port is `FIELD`
-/// either way, so nothing about the wire type forces the split.
-fn field_compose(type_key: &str, label: &str, components: usize) -> NodeTemplate {
-    let mut template =
-        NodeTemplate::new(type_key, label, NodeCategory::Field).with_output(field_output());
-    for key in &FIELD_COMPONENTS[..components] {
+/// `field.compose`: combines up to four scalar fields (`x`, `y`, `z`, `w`)
+/// into a vector field whose arity follows `dim` (`"vec2"` / `"vec3"` /
+/// `"vec4"`).
+fn field_compose() -> NodeTemplate {
+    let mut template = NodeTemplate::new(FIELD_COMPOSE, "Field Compose", NodeCategory::Field)
+        .with_output(field_output())
+        .with_param(string_parameter("dim", "vec2"))
+        .with_param_options("dim", VECTOR_DIMS);
+    for key in FIELD_COMPONENTS {
         template = template.with_input(field_input(key));
     }
     template
@@ -1559,12 +1420,18 @@ fn rasterize() -> NodeTemplate {
         .with_param_range("stroke_width", 0.0..=1000.0, 0.0..=20.0)
 }
 
+/// `value.constant`: polymorphic animatable constant (`scalar` / `vec2` /
+/// `vec3` / `vec4`). Switching `type` reshapes `value` via
+/// [`dependent_param_updates`] and retypes the output port via
+/// [`dependent_port_updates`].
 fn constant() -> NodeTemplate {
-    NodeTemplate::new("value.constant", "Constant", NodeCategory::Utility)
+    NodeTemplate::new(VALUE_CONSTANT, "Constant", NodeCategory::Utility)
         .with_output(OutputPort {
             name: "value".into(),
             data_type: DataTypeId::SCALAR,
         })
+        .with_param(string_parameter("type", "scalar"))
+        .with_param_options("type", VALUE_CONSTANT_TYPES)
         .with_param(Parameter {
             key: "value".into(),
             value: ParameterValue::Float(0.0),
@@ -1572,82 +1439,26 @@ fn constant() -> NodeTemplate {
         .with_param_range("value", -1e9..=1e9, -10.0..=10.0)
 }
 
-/// `type_key` of the 2-component vector constant template.
-pub const CONSTANT_VEC2: &str = "value.vec2";
-/// `type_key` of the 3-component vector constant template.
-pub const CONSTANT_VEC3: &str = "value.vec3";
-/// `type_key` of the 4-component vector constant template.
-pub const CONSTANT_VEC4: &str = "value.vec4";
-
-/// One animatable vector constant. The arity is part of the type key because
-/// the output port type is stored on each node instance.
-fn constant_vector(
-    type_key: &str,
-    label: &str,
-    data_type: DataTypeId,
-    value: ParameterValue,
-) -> NodeTemplate {
-    NodeTemplate::new(type_key, label, NodeCategory::Utility)
-        .with_output(OutputPort {
-            name: "value".into(),
-            data_type,
-        })
-        .with_param(Parameter {
-            key: "value".into(),
-            value,
-        })
-        .with_param_range("value", -1e9..=1e9, -10.0..=10.0)
-}
-
-/// One arity of `vector.construct`: Scalar components in, one vector out.
-///
-/// Arity is a separate `type_key` rather than a `type` parameter because port
-/// types are stored on the node instance, so switching arity in place would
-/// have to retype the output port and reconcile its edges. That machinery
-/// belongs to network-interface editing; the vector constant nodes split by
-/// arity for the same reason.
-fn vector_construct(
-    type_key: &str,
-    label: &str,
-    data_type: DataTypeId,
-    components: usize,
-) -> NodeTemplate {
+/// `vector.construct`: combines Scalar components (`x`, `y`, `z`, `w`) into a
+/// `Vec2`, `Vec3`, or `Vec4` selected by `dim`.
+fn vector_construct() -> NodeTemplate {
     let mut template =
-        NodeTemplate::new(type_key, label, NodeCategory::Utility).with_output(OutputPort {
-            name: "vector".into(),
-            data_type,
-        });
-    // Components are Float parameters with no fixed input ports, like
-    // `math.scalar`: editable in Properties while unconnected and drivable
-    // through an exposed parameter port once connected.
-    for key in &VECTOR_COMPONENT_KEYS[..components] {
+        NodeTemplate::new(VECTOR_CONSTRUCT, "Construct Vector", NodeCategory::Utility)
+            .with_output(OutputPort {
+                name: "vector".into(),
+                data_type: DataTypeId::VEC2,
+            })
+            .with_param(string_parameter("dim", "vec2"))
+            .with_param_options("dim", VECTOR_DIMS);
+    for key in VECTOR_COMPONENT_KEYS {
         template = template
             .with_param(float_parameter(key, 0.0))
-            .with_param_range(*key, -1e9..=1e9, -10.0..=10.0);
+            .with_param_range(key, -1e9..=1e9, -10.0..=10.0);
     }
     template
 }
 
-/// `type_key` of the 2-component `vector.split` template.
-pub const VECTOR_SPLIT_VEC2: &str = "vector.split.vec2";
-/// `type_key` of the 3-component `vector.split` template.
-pub const VECTOR_SPLIT_VEC3: &str = "vector.split.vec3";
-/// `type_key` of the 4-component `vector.split` template.
-pub const VECTOR_SPLIT_VEC4: &str = "vector.split.vec4";
-
-/// An input port that accepts exactly one value-domain vector arity.
-fn vector_input(name: &str, data_type: DataTypeId) -> InputPort {
-    InputPort {
-        name: name.into(),
-        accepted_types: vec![data_type],
-        is_param: false,
-        is_variadic: false,
-    }
-}
-
-/// An input port that accepts any value-domain vector arity. Used where the
-/// output type does not depend on the input arity (`vector.length`) or where
-/// the node reports a mismatch itself (`vector.dot`, `vector.swizzle`).
+/// An input port that accepts any value-domain vector arity.
 fn any_vector_input(name: &str) -> InputPort {
     InputPort {
         name: name.into(),
@@ -1657,90 +1468,42 @@ fn any_vector_input(name: &str) -> InputPort {
     }
 }
 
-/// One arity of `vector.split`: one vector in, its components out as
-/// separate Scalar ports (a multi-output node, so its value is a
-/// [`ravel_core::types::PortRecord`] in port order).
-///
-/// Arity is a separate `type_key` for the same reason as `vector.construct`,
-/// only more so: here the *number of output ports* follows the arity, and
-/// port lists live on the node instance. Changing arity in place would have
-/// to add or remove output ports and re-index the edges behind them
-/// (`Graph::insert_output_port` / `remove_output_port`), which is
-/// network-interface editing, not a parameter edit.
-fn vector_split(
-    type_key: &str,
-    label: &str,
-    data_type: DataTypeId,
-    components: usize,
-) -> NodeTemplate {
-    let mut template = NodeTemplate::new(type_key, label, NodeCategory::Utility)
-        .with_input(vector_input("vector", data_type));
-    for key in &VECTOR_COMPONENT_KEYS[..components] {
+/// `vector.split`: splits any `Vec2` / `Vec3` / `Vec4` into `x`, `y`, `z`, `w`
+/// Scalar ports (unset higher components read `0.0`).
+fn vector_split() -> NodeTemplate {
+    let mut template = NodeTemplate::new(VECTOR_SPLIT, "Split Vector", NodeCategory::Utility)
+        .with_input(any_vector_input("vector"));
+    for key in VECTOR_COMPONENT_KEYS {
         template = template.with_output(OutputPort {
-            name: (*key).into(),
+            name: key.into(),
             data_type: DataTypeId::SCALAR,
         });
     }
     template
 }
 
-/// `type_key` of the 2-component `vector.swizzle` template.
-pub const VECTOR_SWIZZLE_VEC2: &str = "vector.swizzle.vec2";
-/// `type_key` of the 3-component `vector.swizzle` template.
-pub const VECTOR_SWIZZLE_VEC3: &str = "vector.swizzle.vec3";
-/// `type_key` of the 4-component `vector.swizzle` template.
-pub const VECTOR_SWIZZLE_VEC4: &str = "vector.swizzle.vec4";
-
 /// Parameter key of the `vector.swizzle` component pattern.
 pub const VECTOR_SWIZZLE_PATTERN: &str = "pattern";
 
-/// One *output* arity of `vector.swizzle`: any vector in, a reordered vector
-/// of this template's arity out.
-///
-/// The pattern is a free string (`"xy"`, `"zyx"`, `"xxx"`), so its length
-/// would otherwise decide the output type — but the output port's type lives
-/// on the node instance, so the arity has to be fixed by the `type_key` and
-/// the pattern has to match it. The input accepts every arity because the
-/// *input* type is not what the port declaration pins down; a pattern naming
-/// a component the wired vector does not have is an evaluation error.
-fn vector_swizzle(
-    type_key: &str,
-    label: &str,
-    data_type: DataTypeId,
-    components: usize,
-) -> NodeTemplate {
-    NodeTemplate::new(type_key, label, NodeCategory::Utility)
+/// `vector.swizzle`: reorders/repeats components of any vector according to
+/// `pattern` (length 2..=4 determines the output vector type via
+/// [`dependent_port_updates`]).
+fn vector_swizzle() -> NodeTemplate {
+    NodeTemplate::new(VECTOR_SWIZZLE, "Swizzle Vector", NodeCategory::Utility)
         .with_input(any_vector_input("vector"))
         .with_output(OutputPort {
             name: "vector".into(),
-            data_type,
+            data_type: DataTypeId::VEC2,
         })
-        .with_param(string_parameter(
-            VECTOR_SWIZZLE_PATTERN,
-            &VECTOR_COMPONENT_KEYS[..components].concat(),
-        ))
+        .with_param(string_parameter(VECTOR_SWIZZLE_PATTERN, "xy"))
 }
 
 /// `type_key` of the vector magnitude template.
 pub const VECTOR_LENGTH: &str = "vector.length";
-/// `type_key` of the 2-component `vector.normalize` template.
-pub const VECTOR_NORMALIZE_VEC2: &str = "vector.normalize.vec2";
-/// `type_key` of the 3-component `vector.normalize` template.
-pub const VECTOR_NORMALIZE_VEC3: &str = "vector.normalize.vec3";
-/// `type_key` of the 4-component `vector.normalize` template.
-pub const VECTOR_NORMALIZE_VEC4: &str = "vector.normalize.vec4";
 /// `type_key` of the dot-product template.
 pub const VECTOR_DOT: &str = "vector.dot";
-/// `type_key` of the 2D cross-product template (a scalar).
-pub const VECTOR_CROSS_VEC2: &str = "vector.cross.vec2";
-/// `type_key` of the 3D cross-product template (a vector).
-pub const VECTOR_CROSS_VEC3: &str = "vector.cross.vec3";
 
 /// `vector.length`: magnitude of a vector of any arity.
-///
-/// One `type_key` covers every arity because the output is a Scalar whatever
-/// goes in — the arity split the other vector nodes need exists only where
-/// the *output* port type follows the input.
 fn vector_length() -> NodeTemplate {
     NodeTemplate::new(VECTOR_LENGTH, "Vector Length", NodeCategory::Utility)
         .with_input(any_vector_input("vector"))
@@ -1750,25 +1513,20 @@ fn vector_length() -> NodeTemplate {
         })
 }
 
-/// One arity of `vector.normalize`: the input scaled to unit length.
-///
-/// The output arity is the input arity, so the port declares exactly one type
-/// and the node editor offers no mismatched connection. The processor still
-/// reports one, because `Graph::add_edge` itself does not type-check.
-fn vector_normalize(type_key: &str, label: &str, data_type: DataTypeId) -> NodeTemplate {
-    NodeTemplate::new(type_key, label, NodeCategory::Utility)
-        .with_input(vector_input("vector", data_type))
+/// `vector.normalize`: scales a vector to unit length, with output type
+/// following `dim` (`"vec2"` / `"vec3"` / `"vec4"`).
+fn vector_normalize() -> NodeTemplate {
+    NodeTemplate::new(VECTOR_NORMALIZE, "Normalize Vector", NodeCategory::Utility)
+        .with_input(any_vector_input("vector"))
         .with_output(OutputPort {
             name: "vector".into(),
-            data_type,
+            data_type: DataTypeId::VEC2,
         })
+        .with_param(string_parameter("dim", "vec2"))
+        .with_param_options("dim", VECTOR_DIMS)
 }
 
 /// `vector.dot`: the dot product of two vectors of the same arity.
-///
-/// Both inputs accept every arity — the output is a Scalar regardless — so
-/// mixing arities is a connection the editor allows, and the processor
-/// reports it when the node evaluates.
 fn vector_dot() -> NodeTemplate {
     NodeTemplate::new(VECTOR_DOT, "Vector Dot", NodeCategory::Utility)
         .with_input(any_vector_input("a"))
@@ -1779,24 +1537,28 @@ fn vector_dot() -> NodeTemplate {
         })
 }
 
-/// One arity of `vector.cross`. The output type differs per arity — the 2D
-/// cross product is the scalar `ax·by - ay·bx`, the 3D one a vector — so the
-/// two are separate templates rather than one polymorphic node, and there is
-/// no 4-component cross product to declare.
-fn vector_cross(
-    type_key: &str,
-    label: &str,
-    data_type: DataTypeId,
-    output: &str,
-    output_type: DataTypeId,
-) -> NodeTemplate {
-    NodeTemplate::new(type_key, label, NodeCategory::Utility)
-        .with_input(vector_input("a", data_type))
-        .with_input(vector_input("b", data_type))
-        .with_output(OutputPort {
-            name: output.into(),
-            data_type: output_type,
+/// `vector.cross`: 2D scalar wedge (`dim = "vec2"`) or 3D cross product
+/// (`dim = "vec3"`), with output port retyped via [`dependent_port_updates`].
+fn vector_cross() -> NodeTemplate {
+    NodeTemplate::new(VECTOR_CROSS, "Cross Product", NodeCategory::Utility)
+        .with_input(InputPort {
+            name: "a".into(),
+            accepted_types: vec![DataTypeId::VEC2, DataTypeId::VEC3],
+            is_param: false,
+            is_variadic: false,
         })
+        .with_input(InputPort {
+            name: "b".into(),
+            accepted_types: vec![DataTypeId::VEC2, DataTypeId::VEC3],
+            is_param: false,
+            is_variadic: false,
+        })
+        .with_output(OutputPort {
+            name: "result".into(),
+            data_type: DataTypeId::VEC3,
+        })
+        .with_param(string_parameter("dim", "vec3"))
+        .with_param_options("dim", VECTOR_CROSS_DIMS)
 }
 
 fn media() -> NodeTemplate {
@@ -4405,7 +4167,7 @@ mod tests {
     fn register_all_builtins() {
         let mut reg = NodeRegistry::new();
         register_builtins(&mut reg);
-        assert_eq!(reg.all_templates().count(), 142);
+        assert_eq!(reg.all_templates().count(), 126);
     }
 
     #[test]
@@ -4414,35 +4176,31 @@ mod tests {
         register_builtins(&mut reg);
         assert_eq!(reg.list_by_category(NodeCategory::Geometry).len(), 47);
         assert_eq!(reg.list_by_category(NodeCategory::Scene).len(), 5);
-        assert_eq!(reg.list_by_category(NodeCategory::Field).len(), 23);
+        assert_eq!(reg.list_by_category(NodeCategory::Field).len(), 19);
         assert_eq!(reg.list_by_category(NodeCategory::Image).len(), 25);
         assert_eq!(reg.list_by_category(NodeCategory::Color).len(), 11);
         assert_eq!(reg.list_by_category(NodeCategory::Time).len(), 3);
-        assert_eq!(reg.list_by_category(NodeCategory::Utility).len(), 28);
+        assert_eq!(reg.list_by_category(NodeCategory::Utility).len(), 16);
     }
 
-    /// Each `field.compose` arity declares one `FIELD` input per component,
-    /// named after it, and one `FIELD` output. The port *count* is what the
-    /// arity decides here — a Vec2 compose reading three inputs would build a
-    /// Vec2 out of two of them and silently drop the third.
+    /// `field.compose` declares all four scalar-field inputs (`x`, `y`, `z`,
+    /// `w`), a `dim` selector, and one `FIELD` output.
     #[test]
     fn field_compose_arities_declare_one_input_per_component() {
         let mut reg = NodeRegistry::new();
         register_builtins(&mut reg);
-        for (type_key, components) in [
-            (FIELD_COMPOSE_VEC2, 2),
-            (FIELD_COMPOSE_VEC3, 3),
-            (FIELD_COMPOSE_VEC4, 4),
-        ] {
-            let t = reg.get(type_key).unwrap_or_else(|| panic!("{type_key}"));
-            let names: Vec<&str> = t.inputs.iter().map(|p| p.name.as_str()).collect();
-            assert_eq!(names, FIELD_COMPONENTS[..components], "{type_key}");
-            for port in &t.inputs {
-                assert_eq!(port.accepted_types, [DataTypeId::FIELD], "{type_key}");
-            }
-            assert_eq!(t.outputs.len(), 1, "{type_key}");
-            assert_eq!(t.outputs[0].data_type, DataTypeId::FIELD, "{type_key}");
+        let t = reg.get(FIELD_COMPOSE).expect(FIELD_COMPOSE);
+        let names: Vec<&str> = t.inputs.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, FIELD_COMPONENTS);
+        for port in &t.inputs {
+            assert_eq!(port.accepted_types, [DataTypeId::FIELD]);
         }
+        assert_eq!(t.outputs.len(), 1);
+        assert_eq!(t.outputs[0].data_type, DataTypeId::FIELD);
+        assert_eq!(
+            t.param_option_values("dim"),
+            Some(&VECTOR_DIMS.map(String::from)[..])
+        );
     }
 
     /// The scalar-answering transforms take one field and give one back, and
@@ -4470,97 +4228,94 @@ mod tests {
         );
     }
 
-    /// Each `vector.construct` arity outputs its own vector type and declares
-    /// exactly its component parameters — a Vec2 must not carry a `z`.
+    /// `vector.construct` declares `dim` plus `x`, `y`, `z`, `w` float
+    /// parameters and retypes its output port when `dim` changes.
     #[test]
     fn vector_construct_arities_declare_their_components() {
         let mut reg = NodeRegistry::new();
         register_builtins(&mut reg);
-        for (type_key, data_type, components) in [
-            (VECTOR_CONSTRUCT_VEC2, DataTypeId::VEC2, 2),
-            (VECTOR_CONSTRUCT_VEC3, DataTypeId::VEC3, 3),
-            (VECTOR_CONSTRUCT_VEC4, DataTypeId::VEC4, 4),
-        ] {
-            let t = reg.get(type_key).unwrap_or_else(|| panic!("{type_key}"));
-            assert!(t.inputs.is_empty(), "{type_key} declares no fixed inputs");
-            assert_eq!(t.outputs.len(), 1, "{type_key}");
-            assert_eq!(t.outputs[0].data_type, data_type, "{type_key}");
-            let keys: Vec<&str> = t.default_params.iter().map(|p| p.key.as_str()).collect();
-            assert_eq!(keys, VECTOR_COMPONENT_KEYS[..components], "{type_key}");
-            for key in keys {
-                assert!(
-                    matches!(
-                        t.default_params
-                            .iter()
-                            .find(|p| p.key == key)
-                            .map(|p| &p.value),
-                        Some(ParameterValue::Float(v)) if *v == 0.0
-                    ),
-                    "{type_key} {key} defaults to Float(0.0)"
-                );
-                assert!(
-                    reg.param_range(type_key, key).is_some(),
-                    "{type_key} {key} has an editing range"
-                );
-            }
-        }
-    }
-
-    /// Each `vector.split` arity takes exactly its own vector type and
-    /// declares one Scalar output per component, named for that component.
-    #[test]
-    fn vector_split_arities_declare_one_output_per_component() {
-        let mut reg = NodeRegistry::new();
-        register_builtins(&mut reg);
-        for (type_key, data_type, components) in [
-            (VECTOR_SPLIT_VEC2, DataTypeId::VEC2, 2),
-            (VECTOR_SPLIT_VEC3, DataTypeId::VEC3, 3),
-            (VECTOR_SPLIT_VEC4, DataTypeId::VEC4, 4),
-        ] {
-            let t = reg.get(type_key).unwrap_or_else(|| panic!("{type_key}"));
-            assert_eq!(t.inputs.len(), 1, "{type_key}");
-            assert_eq!(t.inputs[0].accepted_types, [data_type], "{type_key}");
-            let names: Vec<&str> = t.outputs.iter().map(|p| p.name.as_str()).collect();
-            assert_eq!(names, VECTOR_COMPONENT_KEYS[..components], "{type_key}");
-            assert!(
-                t.outputs.iter().all(|p| p.data_type == DataTypeId::SCALAR),
-                "{type_key} splits into scalars"
-            );
-            assert!(t.default_params.is_empty(), "{type_key} has no parameters");
-        }
-    }
-
-    /// `vector.swizzle` fixes its *output* arity in the `type_key` and seeds
-    /// the pattern with the identity for that arity, so a freshly placed node
-    /// evaluates. The input accepts every arity.
-    #[test]
-    fn vector_swizzle_arities_seed_the_identity_pattern() {
-        let mut reg = NodeRegistry::new();
-        register_builtins(&mut reg);
-        for (type_key, data_type, pattern) in [
-            (VECTOR_SWIZZLE_VEC2, DataTypeId::VEC2, "xy"),
-            (VECTOR_SWIZZLE_VEC3, DataTypeId::VEC3, "xyz"),
-            (VECTOR_SWIZZLE_VEC4, DataTypeId::VEC4, "xyzw"),
-        ] {
-            let t = reg.get(type_key).unwrap_or_else(|| panic!("{type_key}"));
-            assert_eq!(t.inputs.len(), 1, "{type_key}");
-            assert_eq!(
-                t.inputs[0].accepted_types,
-                [DataTypeId::VEC2, DataTypeId::VEC3, DataTypeId::VEC4],
-                "{type_key} takes any arity"
-            );
-            assert_eq!(t.outputs.len(), 1, "{type_key}");
-            assert_eq!(t.outputs[0].data_type, data_type, "{type_key}");
+        let t = reg.get(VECTOR_CONSTRUCT).expect(VECTOR_CONSTRUCT);
+        assert!(t.inputs.is_empty());
+        assert_eq!(t.outputs.len(), 1);
+        assert_eq!(t.outputs[0].data_type, DataTypeId::VEC2);
+        assert_eq!(
+            t.param_option_values("dim"),
+            Some(&VECTOR_DIMS.map(String::from)[..])
+        );
+        for key in VECTOR_COMPONENT_KEYS {
             assert!(
                 matches!(
                     t.default_params
                         .iter()
-                        .find(|p| p.key == VECTOR_SWIZZLE_PATTERN)
+                        .find(|p| p.key == key)
                         .map(|p| &p.value),
-                    Some(ParameterValue::String(p)) if p == pattern
+                    Some(ParameterValue::Float(v)) if *v == 0.0
                 ),
-                "{type_key} defaults to {pattern:?}"
+                "{key} defaults to Float(0.0)"
             );
+            assert!(reg.param_range(VECTOR_CONSTRUCT, key).is_some());
+        }
+        let node = reg
+            .create_node(VECTOR_CONSTRUCT, ravel_core::id::NodeId::new(1))
+            .unwrap();
+        let retypes = dependent_port_updates(
+            &node,
+            &Parameter {
+                key: "dim".into(),
+                value: ParameterValue::String("vec4".into()),
+            },
+            None,
+        );
+        assert_eq!(retypes.len(), 1);
+        assert_eq!(retypes[0].data_type, DataTypeId::VEC4);
+    }
+
+    /// `vector.split` accepts any vector arity and declares `x`, `y`, `z`, `w`
+    /// Scalar outputs.
+    #[test]
+    fn vector_split_arities_declare_one_output_per_component() {
+        let mut reg = NodeRegistry::new();
+        register_builtins(&mut reg);
+        let t = reg.get(VECTOR_SPLIT).expect(VECTOR_SPLIT);
+        assert_eq!(t.inputs.len(), 1);
+        assert_eq!(
+            t.inputs[0].accepted_types,
+            [DataTypeId::VEC2, DataTypeId::VEC3, DataTypeId::VEC4]
+        );
+        let names: Vec<&str> = t.outputs.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, VECTOR_COMPONENT_KEYS);
+        assert!(t.outputs.iter().all(|p| p.data_type == DataTypeId::SCALAR));
+        assert!(t.default_params.is_empty());
+    }
+
+    /// `vector.swizzle` accepts any vector arity, defaults to `"xy"` (`VEC2`),
+    /// and retypes its output port according to `pattern` length (2..=4).
+    #[test]
+    fn vector_swizzle_arities_seed_the_identity_pattern() {
+        let mut reg = NodeRegistry::new();
+        register_builtins(&mut reg);
+        let t = reg.get(VECTOR_SWIZZLE).expect(VECTOR_SWIZZLE);
+        assert_eq!(t.inputs.len(), 1);
+        assert_eq!(
+            t.inputs[0].accepted_types,
+            [DataTypeId::VEC2, DataTypeId::VEC3, DataTypeId::VEC4]
+        );
+        assert_eq!(t.outputs.len(), 1);
+        assert_eq!(t.outputs[0].data_type, DataTypeId::VEC2);
+        let node = reg
+            .create_node(VECTOR_SWIZZLE, ravel_core::id::NodeId::new(1))
+            .unwrap();
+        for (pattern, expected) in [("xyz", DataTypeId::VEC3), ("xyzw", DataTypeId::VEC4)] {
+            let retypes = dependent_port_updates(
+                &node,
+                &Parameter {
+                    key: VECTOR_SWIZZLE_PATTERN.into(),
+                    value: ParameterValue::String(pattern.into()),
+                },
+                None,
+            );
+            assert_eq!(retypes.len(), 1);
+            assert_eq!(retypes[0].data_type, expected);
         }
     }
 
@@ -4706,22 +4461,34 @@ mod tests {
     fn vector_constant_arities_declare_their_value_channels() {
         let mut reg = NodeRegistry::new();
         register_builtins(&mut reg);
-        for (type_key, data_type, expected) in [
-            (CONSTANT_VEC2, DataTypeId::VEC2, vec![0.0, 0.0]),
-            (CONSTANT_VEC3, DataTypeId::VEC3, vec![0.0, 0.0, 0.0]),
-            (CONSTANT_VEC4, DataTypeId::VEC4, vec![0.0, 0.0, 0.0, 0.0]),
+        let template = reg.get(VALUE_CONSTANT).expect(VALUE_CONSTANT);
+        assert!(template.inputs.is_empty());
+        assert_eq!(template.outputs.len(), 1);
+        assert_eq!(template.outputs[0].data_type, DataTypeId::SCALAR);
+        assert_eq!(
+            template.param_option_values("type"),
+            Some(&VALUE_CONSTANT_TYPES.map(String::from)[..])
+        );
+        assert!(template.param_range("value").is_some());
+
+        let node = reg
+            .create_node(VALUE_CONSTANT, ravel_core::id::NodeId::new(1))
+            .unwrap();
+        for (kind, data_type, expected) in [
+            ("vec2", DataTypeId::VEC2, vec![0.0, 0.0]),
+            ("vec3", DataTypeId::VEC3, vec![0.0, 0.0, 0.0]),
+            ("vec4", DataTypeId::VEC4, vec![0.0, 0.0, 0.0, 0.0]),
         ] {
-            let template = reg.get(type_key).unwrap_or_else(|| panic!("{type_key}"));
-            assert!(template.inputs.is_empty(), "{type_key} declares no inputs");
-            assert_eq!(template.outputs.len(), 1, "{type_key}");
-            assert_eq!(template.outputs[0].data_type, data_type, "{type_key}");
-            assert_eq!(template.default_params.len(), 1, "{type_key}");
-            assert_eq!(template.default_params[0].key, "value");
-            assert_eq!(
-                default_components(&template.default_params[0].value),
-                expected
-            );
-            assert!(template.param_range("value").is_some(), "{type_key}.value");
+            let changed = Parameter {
+                key: "type".into(),
+                value: ParameterValue::String(kind.into()),
+            };
+            let updates = dependent_param_updates(&node, &changed);
+            assert_eq!(updates.len(), 1, "{kind}");
+            assert_eq!(default_components(&updates[0].value), expected, "{kind}");
+            let retypes = dependent_port_updates(&node, &changed, None);
+            assert_eq!(retypes.len(), 1, "{kind}");
+            assert_eq!(retypes[0].data_type, data_type, "{kind}");
         }
     }
 
@@ -5001,7 +4768,6 @@ mod tests {
         // here: it defaults to a 1-component channel and only widens to four
         // when `type` says so, which the next test covers.
         let expected: &[(&str, &str, bool)] = &[
-            ("value.vec4", "value", false),
             ("color.constant", "color", true),
             ("image.rasterize", "color", true),
             ("scene.render", "color", true),

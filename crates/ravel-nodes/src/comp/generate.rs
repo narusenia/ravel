@@ -158,15 +158,25 @@ fn fill(
             );
         }
         GenerateKind::Noise => {
+            let noise_type =
+                ravel_core::geometry::NoiseType::from_str_name(p.str_or("noise_type", "perlin"))?;
             let offset = finite2(p.vec2_or("offset", [0.0, 0.0]));
+            let evolution = finite(p.f32_or("evolution", 0.0));
+            let phase = (evolution - evolution.floor()) * std::f32::consts::TAU;
+            let lacunarity = finite(p.f32_or("lacunarity", 2.0)).clamp(1.0, 4.0);
+            let contrast = finite(p.f32_or("contrast", 1.0)).clamp(0.0, 10.0);
+            let brightness = finite(p.f32_or("brightness", 0.0)).clamp(-2.0, 2.0);
+            let invert = u32::from(p.bool_or("invert", false));
             out.mode[1] = count_i32(p.i32_or("octaves", 4), 8);
             out.mode[2] = p.i32_or("seed", 0).max(0) as u32;
+            out.mode[3] = noise_type.as_u32() | (invert << 8);
             out.a = [
                 (finite(p.f32_or("scale", 100.0)) * s).max(1e-3),
                 finite(p.f32_or("roughness", 0.5)).clamp(0.0, 1.0),
                 offset[0] * sx,
                 offset[1] * sy,
             ];
+            out.b = [phase, lacunarity, contrast, brightness];
             out.c = p.vec4_or("color_a", [0.0, 0.0, 0.0, 1.0]);
             out.d = p.vec4_or("color_b", [1.0, 1.0, 1.0, 1.0]);
         }
@@ -611,10 +621,10 @@ mod tests {
     #[test]
     fn noise_and_fractal_are_deterministic_for_a_fixed_seed() {
         let Some(gpu) = gpu_or_skip() else { return };
-        let a = run(&gpu, GenerateKind::Noise, &noise(7), (32, 24));
-        let b = run(&gpu, GenerateKind::Noise, &noise(7), (32, 24));
+        let a = run(&gpu, GenerateKind::Noise, &noise(7), (64, 48));
+        let b = run(&gpu, GenerateKind::Noise, &noise(7), (64, 48));
         assert_eq!(a.as_f32(), b.as_f32(), "same seed, same picture");
-        let other = run(&gpu, GenerateKind::Noise, &noise(8), (32, 24));
+        let other = run(&gpu, GenerateKind::Noise, &noise(8), (64, 48));
         assert_ne!(a.as_f32(), other.as_f32(), "another seed, another picture");
         // The picture is not flat, and stays inside the two colours.
         let v: Vec<f32> = a.as_f32().chunks_exact(4).map(|p| p[0]).collect();
@@ -690,6 +700,95 @@ mod tests {
             ("seed", ResolvedValue::Int(5)),
         ];
         assert_scales(&gpu, GenerateKind::Noise, &values, 0.02, "noise");
+    }
+
+    #[test]
+    fn noise_evolution_loops_period_one_and_matches_field_noise_cpu() {
+        use ravel_core::geometry::{
+            AttributeArray, AttributeSet, Field, FieldSample, NoiseField, NoiseType,
+        };
+        use ravel_core::types::Vec2;
+
+        let Some(gpu) = gpu_or_skip() else { return };
+        for noise_type in NoiseType::ALL {
+            let base = |evolution: f32| {
+                vec![
+                    ("noise_type", s(noise_type.as_str())),
+                    ("scale", f(16.0)),
+                    ("evolution", f(evolution)),
+                    ("octaves", ResolvedValue::Int(3)),
+                    ("roughness", f(0.55)),
+                    ("lacunarity", f(2.1)),
+                    ("offset", ResolvedValue::Vec2([3.0, -2.0])),
+                    ("seed", ResolvedValue::Int(11)),
+                ]
+            };
+            let f0 = run(&gpu, GenerateKind::Noise, &base(0.0), (16, 16));
+            let f_mid = run(&gpu, GenerateKind::Noise, &base(0.37), (16, 16));
+            let f1 = run(&gpu, GenerateKind::Noise, &base(1.0), (16, 16));
+            assert_ne!(
+                f0.as_f32(),
+                f_mid.as_f32(),
+                "{noise_type:?}: evolution must animate image noise"
+            );
+            assert_eq!(
+                f0.as_f32(),
+                f1.as_f32(),
+                "{noise_type:?}: evolution=1.0 must loop bit-identically to 0.0"
+            );
+
+            // Cross-parity between GPU `generate.noise` and CPU `NoiseField`
+            // at exact pixel centres.
+            let field = NoiseField {
+                noise_type,
+                seed: 11,
+                frequency: 1.0 / 16.0,
+                octaves: 3,
+                roughness: 0.55,
+                lacunarity: 2.1,
+                evolution: 0.37,
+                offset: Vec2(3.0, -2.0),
+            };
+            let positions: Vec<Vec2> = (0..16)
+                .flat_map(|y| (0..16).map(move |x| Vec2(x as f32 + 0.5, y as f32 + 0.5)))
+                .collect();
+            let attrs = AttributeSet::new();
+            let eval_ctx = ctx((16, 16));
+            let AttributeArray::F32(cpu) =
+                field.sample(&FieldSample::new(&positions, &attrs, &eval_ctx))
+            else {
+                panic!("scalar noise field");
+            };
+            for (idx, cpu_val) in cpu.iter().enumerate() {
+                let expected = (0.5 + 0.5 * cpu_val).clamp(0.0, 1.0);
+                let got = f_mid.as_f32()[idx * 4];
+                assert!(
+                    (got - expected).abs() < 2e-4,
+                    "{noise_type:?} pixel {idx}: gpu={got} vs cpu={expected}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn noise_contrast_brightness_and_invert_transform_output() {
+        let Some(gpu) = gpu_or_skip() else { return };
+        let base = run(&gpu, GenerateKind::Noise, &noise(4), (16, 16));
+        let mut inverted = noise(4);
+        inverted.push(("invert", ResolvedValue::Bool(true)));
+        let inv = run(&gpu, GenerateKind::Noise, &inverted, (16, 16));
+        for (a, b) in base
+            .as_f32()
+            .chunks_exact(4)
+            .zip(inv.as_f32().chunks_exact(4))
+        {
+            assert!((a[0] + b[0] - 1.0).abs() < 1e-5, "invert complements luma");
+        }
+        let mut bright = noise(4);
+        bright.push(("brightness", f(0.25)));
+        bright.push(("contrast", f(1.5)));
+        let b_out = run(&gpu, GenerateKind::Noise, &bright, (16, 16));
+        assert_ne!(base.as_f32(), b_out.as_f32());
     }
 
     // ---- fractal ---------------------------------------------------------

@@ -23,8 +23,8 @@ use ravel_core::geometry::{
     AttributeType, BlendField, CombineMode, ComponentField, ComponentMask, ComposeField,
     ConstantField, CurlNoiseField, CurveRemapField, DirectionToField, Domain, ExpressionField,
     FalloffField, FalloffShape, Field, FieldApply, FieldProgram, FieldValue, Geometry,
-    GradientField, LengthField, MaxField, MultiplyField, NoiseField, RadialField, RampField,
-    TimeField, TimeMode, apply_field, apply_kernel,
+    GradientField, LengthField, MaxField, MultiplyField, NoiseField, NoiseType, RadialField,
+    RampField, TimeField, TimeMode, apply_field, apply_kernel,
 };
 use ravel_core::param_curve::{CurveParam, CurvePoint};
 use ravel_core::param_ramp::{RampInterpolation, RampParam};
@@ -181,6 +181,20 @@ fn noise(seed: u32, frequency: f32, octaves: u32) -> NoiseField {
         seed,
         frequency,
         octaves,
+        ..NoiseField::default()
+    }
+}
+
+fn noise_mode(noise_type: NoiseType, evolution: f32) -> NoiseField {
+    NoiseField {
+        noise_type,
+        seed: 17,
+        frequency: 0.65,
+        octaves: 3,
+        roughness: 0.55,
+        lacunarity: 2.15,
+        evolution,
+        offset: Vec2(0.4, -0.3),
     }
 }
 
@@ -390,6 +404,31 @@ fn every_field() -> Vec<(&'static str, FieldValue, f32)> {
         ("noise seeded", fv(noise(7, 0.37, 1)), 1e-4),
         ("noise fbm", fv(noise(3, 0.8, 5)), 1e-4),
         (
+            "noise perlin evo",
+            fv(noise_mode(NoiseType::Perlin, 0.37)),
+            2e-4,
+        ),
+        (
+            "noise simplex evo",
+            fv(noise_mode(NoiseType::Simplex, 0.37)),
+            2e-4,
+        ),
+        (
+            "noise turbulent evo",
+            fv(noise_mode(NoiseType::Turbulent, 0.37)),
+            2e-4,
+        ),
+        (
+            "noise ridged evo",
+            fv(noise_mode(NoiseType::Ridged, 0.37)),
+            2e-4,
+        ),
+        (
+            "noise cellular evo",
+            fv(noise_mode(NoiseType::Cellular, 0.37)),
+            2e-4,
+        ),
+        (
             "direction_to",
             fv(DirectionToField {
                 target: Vec2(1.0, -2.0),
@@ -415,6 +454,14 @@ fn every_field() -> Vec<(&'static str, FieldValue, f32)> {
         (
             "curl_noise",
             fv(CurlNoiseField::new(noise(1, 0.6, 2), 0.01)),
+            5e-3,
+        ),
+        (
+            "curl_noise evo",
+            fv(CurlNoiseField::new(
+                noise_mode(NoiseType::Simplex, 0.42),
+                0.01,
+            )),
             5e-3,
         ),
         (

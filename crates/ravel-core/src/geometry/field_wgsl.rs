@@ -560,6 +560,7 @@ mod tests {
                     seed,
                     frequency,
                     octaves: 2,
+                    ..NoiseField::default()
                 },
                 &ctx(),
                 &set,
@@ -572,8 +573,18 @@ mod tests {
         assert_ne!(a.params(), b.params());
         assert_eq!(
             a.params(),
-            vec![0, 1.0f32.to_bits(), 2],
-            "seed, frequency and octaves, in the order the function reads them"
+            vec![
+                0,
+                0,
+                1.0f32.to_bits(),
+                2,
+                0.5f32.to_bits(),
+                2.0f32.to_bits(),
+                0.0f32.to_bits(),
+                0.0f32.to_bits(),
+                0.0f32.to_bits(),
+            ],
+            "noise_type, seed, frequency, octaves, roughness, lacunarity, phase, offset.xy"
         );
     }
 

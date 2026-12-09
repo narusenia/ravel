@@ -1479,13 +1479,19 @@ stops = "色の止め位置。最初と最後の止め位置より外側は端�
 
 [node."generate.noise"]
 label = "プロシージャルノイズ"
-description = "2 色の間を行き来するフラクタルノイズでフレームを塗る。同じシードなら必ず同じ絵になる。"
+description = "5 種類のノイズアルゴリズムとシームレスにループする evolution で 2 色間のフラクタルノイズを描く。"
 [node."generate.noise".params]
+noise_type = "ノイズ種別: perlin / simplex / turbulent / ridged / cellular。"
 scale = "最も大きな模様の大きさ（コンポジションのピクセル）。"
-octaves = "細かい層をいくつ重ねるか（整数に丸める。1〜8）。"
-roughness = "細かい層がどれだけ強く出るか。0〜1。"
-seed = "模様を選ぶ値（整数に丸める）。"
+evolution = "連続位相変化（周期単位）。0.0 と 1.0 が一致しシームレスにループする。"
+octaves = "細かい層をいくつ重ねるか（1〜8）。"
+roughness = "オクターブごとの振幅減衰率（0〜1）。"
+lacunarity = "オクターブごとの周波数倍率（1〜4）。"
 offset = "模様をずらす量（コンポジションのピクセル）。動かすとノイズが流れる。"
+seed = "模様を選ぶ乱数シード。"
+contrast = "0.5 を中心にノイズのコントラストを調整する。"
+brightness = "色マッピング前にノイズ値を加減する。"
+invert = "color_a と color_b の対応を反転する。"
 color_a = "ノイズが最も低いところの色。"
 color_b = "ノイズが最も高いところの色。"
 [node."generate.noise".group]
@@ -1960,11 +1966,19 @@ mode = "u の刻み方。弧長基準か頂点順か。"
 
 [node."field.noise"]
 label = "ノイズフィールド"
-description = "位置に対して 2D シンプレックスノイズを返す場を生成する。fBm オクターブを重ねられる。"
+description = "5 種類のノイズとシームレスにループする evolution を備えた 2D フラクタルノイズ場を生成する。"
 [node."field.noise".params]
+noise_type = "ノイズ種別: perlin / simplex / turbulent / ridged / cellular。"
+scale = "基本オクターブの空間サイズ（周波数の逆数）。"
+evolution = "連続位相変化（周期単位）。0.0 と 1.0 が一致する。"
+octaves = "フラクタルのオクターブ数（1〜8）。"
+roughness = "オクターブごとの振幅減衰率（0〜1）。"
+lacunarity = "オクターブごとの周波数倍率（1〜4）。"
+offset = "場座標上の空間オフセット。"
 seed = "ノイズの乱数シード。"
-frequency = "基本オクターブの空間周波数。"
-octaves = "fBm オクターブ数。1 段ごとに周波数 2 倍・振幅半分。"
+[node."field.noise".group]
+pattern = "模様"
+fractal = "フラクタル"
 
 [node."field.direction_to"]
 label = "方向ベクトルフィールド"
@@ -1974,12 +1988,21 @@ target = "ターゲットジオメトリが未接続のときに使うターゲ�
 
 [node."field.curl_noise"]
 label = "カールフローフィールド"
-description = "シンプレックスノイズから決定的で発散ゼロのフロー場を作る。"
+description = "フラクタルノイズから決定的で発散ゼロのフロー場を作る。evolution で滑らかに時間変化する。"
 [node."field.curl_noise".params]
+noise_type = "ノイズ種別: perlin / simplex / turbulent / ridged / cellular。"
+scale = "ノイズの空間サイズ（周波数の逆数）。"
+evolution = "連続位相変化（周期単位）。0.0 と 1.0 が一致する。"
+octaves = "フラクタルのオクターブ数（1〜8）。"
+roughness = "オクターブごとの振幅減衰率（0〜1）。"
+lacunarity = "オクターブごとの周波数倍率（1〜4）。"
+offset = "場座標上の空間オフセット。"
 seed = "ノイズの乱数シード。"
-frequency = "ノイズの空間周波数。"
-octaves = "fBm オクターブ数。"
 step = "偏微分を推定する有限差分の刻み幅。"
+[node."field.curl_noise".group]
+pattern = "模様"
+fractal = "フラクタル"
+curl = "カール"
 
 [node."field.gradient"]
 label = "勾配フィールド"

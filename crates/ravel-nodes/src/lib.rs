@@ -1635,6 +1635,7 @@ mod tests {
                     | ParameterValue::Channel2(_)
                     | ParameterValue::Channel4(_) => {}
                     ParameterValue::Ramp(_) => assert_eq!(p.key, "stops"),
+                    ParameterValue::Bool(_) => assert_eq!(p.key, "invert"),
                     ParameterValue::String(_) => assert!(
                         reg.param_options(type_key, &p.key).is_some(),
                         "{type_key}.{} is a string but not a dropdown",
@@ -1687,6 +1688,7 @@ mod tests {
             ("generate.gradient", "start", 0.0, 0.4, &[], &[]),
             ("generate.gradient", "end", 1.0, 0.6, &[], &[]),
             ("generate.noise", "scale", 40.0, 10.0, &[], &[]),
+            ("generate.noise", "evolution", 0.0, 0.35, &[], &[]),
             ("generate.noise", "octaves", 1.0, 4.0, &[], &[]),
             (
                 "generate.noise",
@@ -1696,8 +1698,18 @@ mod tests {
                 &[("octaves", 4.0)],
                 &[],
             ),
+            (
+                "generate.noise",
+                "lacunarity",
+                1.2,
+                3.5,
+                &[("octaves", 4.0), ("scale", 20.0)],
+                &[],
+            ),
             ("generate.noise", "seed", 0.0, 5.0, &[], &[]),
             ("generate.noise", "offset", 0.0, 20.0, &[], &[]),
+            ("generate.noise", "contrast", 0.5, 2.5, &[], &[]),
+            ("generate.noise", "brightness", -0.3, 0.3, &[], &[]),
             ("generate.noise", "color_a", 0.0, 0.5, &[], &[]),
             ("generate.noise", "color_b", 1.0, 0.5, &[], &[]),
             ("generate.mandelbrot", "center", -0.5, 0.2, &[], &[]),

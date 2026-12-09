@@ -1205,15 +1205,34 @@ fn attribute_curveu() -> NodeTemplate {
         .with_param_options("mode", ["by_arc_length", "by_vertex_order"])
 }
 
+/// The `noise_type` dropdown options shared by `generate.noise`, `field.noise`,
+/// and `field.curl_noise` (`OVERHAUL-2-02`).
+pub const NOISE_TYPES: [&str; 5] = ravel_core::geometry::NoiseType::ALL_NAMES;
+
 fn field_noise() -> NodeTemplate {
     NodeTemplate::new("field.noise", "Noise Field", NodeCategory::Field)
         .with_output(field_output())
+        .with_param(string_parameter("noise_type", "perlin"))
+        .with_param(float_parameter("scale", 100.0))
+        .with_param(float_parameter("evolution", 0.0))
+        .with_param(int_parameter("octaves", 3))
+        .with_param(float_parameter("roughness", 0.5))
+        .with_param(float_parameter("lacunarity", 2.0))
+        .with_param(channel2_parameter("offset", 0.0, 0.0))
         .with_param(int_parameter("seed", 0))
-        .with_param(float_parameter("frequency", 1.0))
-        .with_param(int_parameter("octaves", 1))
-        .with_param_range("seed", 0.0..=1e9, 0.0..=1000.0)
-        .with_param_range("frequency", 0.0..=1000.0, 0.0..=10.0)
+        .with_param_options("noise_type", NOISE_TYPES)
+        .with_param_group(
+            "pattern",
+            ["noise_type", "scale", "evolution", "offset", "seed"],
+        )
+        .with_param_group("fractal", ["octaves", "roughness", "lacunarity"])
+        .with_param_range("scale", 0.001..=100_000.0, 1.0..=500.0)
+        .with_param_range("evolution", -1e6..=1e6, 0.0..=10.0)
         .with_param_range("octaves", 1.0..=8.0, 1.0..=8.0)
+        .with_param_range("roughness", 0.0..=1.0, 0.0..=1.0)
+        .with_param_range("lacunarity", 1.0..=4.0, 1.0..=4.0)
+        .with_param_range("offset", -1e6..=1e6, -500.0..=500.0)
+        .with_param_range("seed", 0.0..=1e9, 0.0..=1000.0)
 }
 
 fn field_direction_to() -> NodeTemplate {
@@ -1231,13 +1250,29 @@ fn field_direction_to() -> NodeTemplate {
 fn field_curl_noise() -> NodeTemplate {
     NodeTemplate::new("field.curl_noise", "Curl Noise Field", NodeCategory::Field)
         .with_output(field_output())
+        .with_param(string_parameter("noise_type", "perlin"))
+        .with_param(float_parameter("scale", 100.0))
+        .with_param(float_parameter("evolution", 0.0))
+        .with_param(int_parameter("octaves", 3))
+        .with_param(float_parameter("roughness", 0.5))
+        .with_param(float_parameter("lacunarity", 2.0))
+        .with_param(channel2_parameter("offset", 0.0, 0.0))
         .with_param(int_parameter("seed", 0))
-        .with_param(float_parameter("frequency", 1.0))
-        .with_param(int_parameter("octaves", 1))
         .with_param(float_parameter("step", 0.01))
-        .with_param_range("seed", 0.0..=1e9, 0.0..=1000.0)
-        .with_param_range("frequency", 0.0..=1000.0, 0.0..=10.0)
+        .with_param_options("noise_type", NOISE_TYPES)
+        .with_param_group(
+            "pattern",
+            ["noise_type", "scale", "evolution", "offset", "seed"],
+        )
+        .with_param_group("fractal", ["octaves", "roughness", "lacunarity"])
+        .with_param_group("curl", ["step"])
+        .with_param_range("scale", 0.001..=100_000.0, 1.0..=500.0)
+        .with_param_range("evolution", -1e6..=1e6, 0.0..=10.0)
         .with_param_range("octaves", 1.0..=8.0, 1.0..=8.0)
+        .with_param_range("roughness", 0.0..=1.0, 0.0..=1.0)
+        .with_param_range("lacunarity", 1.0..=4.0, 1.0..=4.0)
+        .with_param_range("offset", -1e6..=1e6, -500.0..=500.0)
+        .with_param_range("seed", 0.0..=1e9, 0.0..=1000.0)
         .with_param_range("step", 1e-5..=100.0, 0.001..=1.0)
 }
 
@@ -3122,31 +3157,59 @@ fn comp_gradient() -> NodeTemplate {
         .with_param_range("end", -10.0..=10.0, 0.0..=1.0)
 }
 
-/// `comp.noise`: fractal gradient noise mapped between two colours. Its own
-/// implementation (in WGSL), unrelated to `field.noise`. `scale` and `offset`
-/// are composition pixels; `octaves` and `seed` are rounded to integers.
+/// `generate.noise`: fractal noise mapped between two colours, sharing its
+/// mathematical noise modes (`perlin` / `simplex` / `turbulent` / `ridged` /
+/// `cellular`) and seamless period-1 `evolution` with `field.noise` and
+/// `field.curl_noise` (`OVERHAUL-2-02`). `scale` and `offset` are composition
+/// pixels.
 fn comp_noise() -> NodeTemplate {
     NodeTemplate::new("generate.noise", "Procedural Noise", NodeCategory::Image)
         .with_output(frame_buffer_output())
+        .with_param(string_parameter("noise_type", "perlin"))
         .with_param(float_parameter("scale", 100.0))
+        .with_param(float_parameter("evolution", 0.0))
         .with_param(int_parameter("octaves", 4))
         .with_param(float_parameter("roughness", 0.5))
-        .with_param(int_parameter("seed", 0))
+        .with_param(float_parameter("lacunarity", 2.0))
         .with_param(channel2_parameter("offset", 0.0, 0.0))
+        .with_param(int_parameter("seed", 0))
+        .with_param(float_parameter("contrast", 1.0))
+        .with_param(float_parameter("brightness", 0.0))
+        .with_param(Parameter {
+            key: "invert".into(),
+            value: ParameterValue::Bool(false),
+        })
         .with_param(color_parameter("color_a", [0.0, 0.0, 0.0, 1.0]))
         .with_param(color_parameter("color_b", [1.0, 1.0, 1.0, 1.0]))
+        .with_param_options("noise_type", NOISE_TYPES)
         .with_color_param("color_a")
         .with_color_param("color_b")
         .with_param_group(
             "pattern",
-            ["scale", "octaves", "roughness", "seed", "offset"],
+            [
+                "noise_type",
+                "scale",
+                "evolution",
+                "octaves",
+                "roughness",
+                "lacunarity",
+                "offset",
+                "seed",
+            ],
         )
-        .with_param_group("colors", ["color_a", "color_b"])
+        .with_param_group(
+            "colors",
+            ["contrast", "brightness", "invert", "color_a", "color_b"],
+        )
         .with_param_range("scale", 1.0..=100_000.0, 4.0..=500.0)
+        .with_param_range("evolution", -1e6..=1e6, 0.0..=10.0)
         .with_param_range("octaves", 1.0..=8.0, 1.0..=8.0)
         .with_param_range("roughness", 0.0..=1.0, 0.0..=1.0)
-        .with_param_range("seed", 0.0..=1e9, 0.0..=1000.0)
+        .with_param_range("lacunarity", 1.0..=4.0, 1.0..=4.0)
         .with_param_range("offset", -1e6..=1e6, -500.0..=500.0)
+        .with_param_range("seed", 0.0..=1e9, 0.0..=1000.0)
+        .with_param_range("contrast", 0.0..=10.0, 0.0..=4.0)
+        .with_param_range("brightness", -2.0..=2.0, -1.0..=1.0)
 }
 
 /// The `type` values of `comp.fractal`, in dropdown order.

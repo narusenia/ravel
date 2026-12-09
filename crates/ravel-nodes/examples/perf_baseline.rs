@@ -631,7 +631,7 @@ fn geo_graph(registry: &NodeRegistry, count: usize, stage: GeoStage) -> Graph {
         nid(FALLOFF)
     } else {
         let mut noise = registry.create_node("field.noise", nid(NOISE)).unwrap();
-        set_node_float(&mut noise, "frequency", 0.01);
+        set_node_float(&mut noise, "scale", 100.0);
         let mut attribute = registry
             .create_node("field.attribute", nid(ATTR_FIELD))
             .unwrap();

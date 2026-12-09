@@ -1491,13 +1491,19 @@ stops = "The color stops. Outside the first and last stop the end colors hold."
 
 [node."generate.noise"]
 label = "Procedural Noise"
-description = "Fills the frame with fractal noise blended between two colors. The same seed always gives the same picture."
+description = "Fills the frame with fractal noise blended between two colors, supporting five noise algorithms and seamless period-1 evolution."
 [node."generate.noise".params]
+noise_type = "Noise algorithm: perlin, simplex, turbulent, ridged, or cellular."
 scale = "Size of the largest features in composition pixels."
-octaves = "How many layers of finer detail are added (rounded to a whole number, 1 to 8)."
-roughness = "How strongly each finer layer shows, 0 to 1."
-seed = "Picks the pattern (rounded to a whole number)."
+evolution = "Continuous phase in full cycles; 0.0 and 1.0 match seamlessly for looping motion."
+octaves = "How many layers of finer detail are added (1 to 8)."
+roughness = "Amplitude falloff per octave (persistence), 0 to 1."
+lacunarity = "Frequency multiplier between consecutive octaves (1 to 4)."
 offset = "Slides the pattern, in composition pixels; animate it to make the noise drift."
+seed = "Random seed picking the pattern."
+contrast = "Scales noise contrast around 0.5."
+brightness = "Shifts the noise value before color mapping."
+invert = "Inverts the noise value between color_a and color_b."
 color_a = "Color where the noise is lowest."
 color_b = "Color where the noise is highest."
 [node."generate.noise".group]
@@ -1972,11 +1978,19 @@ mode = "Spacing of u: by arc length, or by vertex order."
 
 [node."field.noise"]
 label = "Noise Field"
-description = "Generates a 2D simplex noise field over position, with optional fBm octaves."
+description = "Generates a 2D fractal noise field over position with five noise modes and seamless period-1 evolution."
 [node."field.noise".params]
+noise_type = "Noise algorithm: perlin, simplex, turbulent, ridged, or cellular."
+scale = "Spatial feature size of the base octave (inverse frequency)."
+evolution = "Continuous phase in full cycles; 0.0 and 1.0 match seamlessly."
+octaves = "Number of fractal octaves (1 to 8)."
+roughness = "Amplitude falloff per octave (persistence), 0 to 1."
+lacunarity = "Frequency multiplier per octave (1 to 4)."
+offset = "Spatial scroll offset in field coordinates."
 seed = "Random seed of the noise."
-frequency = "Spatial frequency of the base octave."
-octaves = "Number of fBm octaves; each doubles the frequency and halves the amplitude."
+[node."field.noise".group]
+pattern = "Pattern"
+fractal = "Fractal"
 
 [node."field.direction_to"]
 label = "Direction To Field"
@@ -1986,12 +2000,21 @@ target = "Target point used when no target geometry is connected."
 
 [node."field.curl_noise"]
 label = "Curl Flow Field"
-description = "Builds a deterministic divergence-free flow field from simplex noise."
+description = "Builds a deterministic divergence-free flow field from fractal noise with seamless evolution."
 [node."field.curl_noise".params]
+noise_type = "Noise algorithm: perlin, simplex, turbulent, ridged, or cellular."
+scale = "Spatial feature size of the noise (inverse frequency)."
+evolution = "Continuous phase in full cycles; 0.0 and 1.0 match seamlessly."
+octaves = "Number of fractal octaves (1 to 8)."
+roughness = "Amplitude falloff per octave (persistence), 0 to 1."
+lacunarity = "Frequency multiplier per octave (1 to 4)."
+offset = "Spatial scroll offset in field coordinates."
 seed = "Random seed of the noise."
-frequency = "Spatial frequency of the noise."
-octaves = "Number of fBm octaves."
 step = "Finite-difference step used to estimate the derivatives."
+[node."field.curl_noise".group]
+pattern = "Pattern"
+fractal = "Fractal"
+curl = "Curl"
 
 [node."field.gradient"]
 label = "Gradient Field"

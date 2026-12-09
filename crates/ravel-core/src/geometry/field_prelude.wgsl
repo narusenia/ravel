@@ -28,21 +28,13 @@ fn is_finite_bits(x: f32) -> bool {
     return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u;
 }
 
-// ---- noise: `simplex_2d` / `hash_lattice` / `NoiseField::sample` -------------
+// ---- noise: unified 5-mode fractal noise with period-1 evolution ------------
 
-var<private> SIMPLEX_GRADIENTS: array<vec2<f32>, 8> = array<vec2<f32>, 8>(
-    vec2<f32>(1.0, 1.0),
-    vec2<f32>(-1.0, 1.0),
-    vec2<f32>(1.0, -1.0),
-    vec2<f32>(-1.0, -1.0),
-    vec2<f32>(1.0, 0.0),
-    vec2<f32>(-1.0, 0.0),
-    vec2<f32>(0.0, 1.0),
-    vec2<f32>(0.0, -1.0),
-);
+const NOISE_TAU: f32 = 6.283185307179586;
+const NOISE_SQRT2: f32 = 1.4142135623730951;
 
 // Integer hash: the same wrapping 32-bit multiplies and xor-shifts as the CPU
-// side, so a lattice point picks the same gradient on both.
+// side (`geometry/field.rs`), so a lattice point picks the same gradient on both.
 fn hash_lattice(x: i32, y: i32, seed: u32) -> u32 {
     var h = seed ^ (bitcast<u32>(x) * 0x9e3779b9u);
     h = h ^ (bitcast<u32>(y) * 0x85ebca6bu);
@@ -53,17 +45,48 @@ fn hash_lattice(x: i32, y: i32, seed: u32) -> u32 {
     return h ^ (h >> 16u);
 }
 
-fn simplex_corner(dx: f32, dy: f32, lattice_x: i32, lattice_y: i32, seed: u32) -> f32 {
+fn lattice_gradient(ix: i32, iy: i32, seed: u32, phase: f32) -> vec2<f32> {
+    let h = hash_lattice(ix, iy, seed);
+    let angle = f32(h >> 8u) * (NOISE_TAU / 16777216.0) + phase;
+    return vec2<f32>(cos(angle), sin(angle));
+}
+
+fn perlin_2d(x: f32, y: f32, seed: u32, phase: f32) -> f32 {
+    let ix_f = floor(x);
+    let iy_f = floor(y);
+    let fx = x - ix_f;
+    let fy = y - iy_f;
+    let ix = i32(ix_f);
+    let iy = i32(iy_f);
+    let ux = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0);
+    let uy = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0);
+
+    let g00 = lattice_gradient(ix, iy, seed, phase);
+    let g10 = lattice_gradient(ix + 1, iy, seed, phase);
+    let g01 = lattice_gradient(ix, iy + 1, seed, phase);
+    let g11 = lattice_gradient(ix + 1, iy + 1, seed, phase);
+
+    let n00 = g00.x * fx + g00.y * fy;
+    let n10 = g10.x * (fx - 1.0) + g10.y * fy;
+    let n01 = g01.x * fx + g01.y * (fy - 1.0);
+    let n11 = g11.x * (fx - 1.0) + g11.y * (fy - 1.0);
+
+    let nx0 = mix(n00, n10, ux);
+    let nx1 = mix(n01, n11, ux);
+    return mix(nx0, nx1, uy) * NOISE_SQRT2;
+}
+
+fn simplex_corner(dx: f32, dy: f32, lattice_x: i32, lattice_y: i32, seed: u32, phase: f32) -> f32 {
     let attenuation = 0.5 - dx * dx - dy * dy;
     if (attenuation <= 0.0) {
         return 0.0;
     }
-    let gradient = SIMPLEX_GRADIENTS[hash_lattice(lattice_x, lattice_y, seed) & 7u];
+    let gradient = lattice_gradient(lattice_x, lattice_y, seed, phase);
     let attenuation2 = attenuation * attenuation;
     return attenuation2 * attenuation2 * (gradient.x * dx + gradient.y * dy);
 }
 
-fn simplex_2d(x: f32, y: f32, seed: u32) -> f32 {
+fn simplex_2d(x: f32, y: f32, seed: u32, phase: f32) -> f32 {
     let f2 = 0.36602542;
     let g2 = 0.21132487;
     let skew = (x + y) * f2;
@@ -82,24 +105,83 @@ fn simplex_2d(x: f32, y: f32, seed: u32) -> f32 {
     let y1 = y0 - f32(j1) + g2;
     let x2 = x0 - 1.0 + 2.0 * g2;
     let y2 = y0 - 1.0 + 2.0 * g2;
-    return 70.0 * (simplex_corner(x0, y0, i, j, seed)
-        + simplex_corner(x1, y1, i + i1, j + j1, seed)
-        + simplex_corner(x2, y2, i + 1, j + 1, seed));
+    return 99.0 * (simplex_corner(x0, y0, i, j, seed, phase)
+        + simplex_corner(x1, y1, i + i1, j + j1, seed, phase)
+        + simplex_corner(x2, y2, i + 1, j + 1, seed, phase));
 }
 
-// `octaves` is already at least 1 (the CPU side applies `.max(1)`).
-fn fbm_noise(p: vec2<f32>, seed: u32, frequency: f32, octaves: u32) -> f32 {
+fn cellular_2d(x: f32, y: f32, seed: u32, phase: f32) -> f32 {
+    let ix_f = floor(x);
+    let iy_f = floor(y);
+    let fx = x - ix_f;
+    let fy = y - iy_f;
+    let ix = i32(ix_f);
+    let iy = i32(iy_f);
+    var min_dist_sq = 10.0;
+    for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+            let cx = ix + dx;
+            let cy = iy + dy;
+            let h1 = hash_lattice(cx, cy, seed);
+            let h2 = hash_lattice(cx, cy, seed + 0x517cc1b7u);
+            let base_angle = f32(h1 >> 8u) * (NOISE_TAU / 16777216.0);
+            let orbit = 0.15 + 0.28 * (f32(h2 >> 8u) / 16777216.0);
+            let angle = base_angle + phase;
+            let px = f32(dx) + 0.5 + orbit * cos(angle) - fx;
+            let py = f32(dy) + 0.5 + orbit * sin(angle) - fy;
+            let d2 = px * px + py * py;
+            if (d2 < min_dist_sq) {
+                min_dist_sq = d2;
+            }
+        }
+    }
+    return 2.0 * clamp(sqrt(min_dist_sq), 0.0, 1.0) - 1.0;
+}
+
+fn noise_octave(noise_type: u32, x: f32, y: f32, seed: u32, phase: f32) -> f32 {
+    switch (noise_type) {
+        case 1u: {
+            return simplex_2d(x, y, seed, phase);
+        }
+        case 2u: {
+            return 2.0 * abs(perlin_2d(x, y, seed, phase)) - 1.0;
+        }
+        case 3u: {
+            return 1.0 - 2.0 * abs(perlin_2d(x, y, seed, phase));
+        }
+        case 4u: {
+            return cellular_2d(x, y, seed, phase);
+        }
+        default: {
+            return perlin_2d(x, y, seed, phase);
+        }
+    }
+}
+
+// `octaves` is already clamped to `1..=8`.
+fn fbm_noise(
+    p: vec2<f32>,
+    noise_type: u32,
+    seed: u32,
+    frequency: f32,
+    octaves: u32,
+    roughness: f32,
+    lacunarity: f32,
+    phase: f32,
+    offset: vec2<f32>,
+) -> f32 {
+    let q = (p - offset) * frequency;
     var amplitude = 1.0;
-    var freq = frequency;
+    var freq = 1.0;
     var total = 0.0;
     var normalization = 0.0;
     for (var octave = 0u; octave < octaves; octave++) {
-        total += amplitude * simplex_2d(p.x * freq, p.y * freq, seed + octave);
+        total += amplitude * noise_octave(noise_type, q.x * freq, q.y * freq, seed + octave * 101u, phase);
         normalization += amplitude;
-        amplitude *= 0.5;
-        freq *= 2.0;
+        amplitude *= roughness;
+        freq *= lacunarity;
     }
-    return total / normalization;
+    return total / max(normalization, 1e-6);
 }
 
 // ---- geometry: `unit_vector` / `smooth_falloff` -----------------------------

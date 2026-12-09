@@ -10,8 +10,8 @@ use ravel_core::geometry::{
     AddField, AngleField, AttributeField, BlendField, CombineMode, ComponentField, ComponentMask,
     ComposeField, ConstantField, CurlNoiseField, CurveRemapField, DirectionToField, Domain,
     ExpressionField, FalloffField, FalloffShape, FieldApply, FieldValue, Geometry, GradientField,
-    LengthField, MaxField, MultiplyField, NoiseField, RadialField, RampField, TimeField, TimeMode,
-    apply_field, component_index,
+    LengthField, MaxField, MultiplyField, NoiseField, NoiseType, RadialField, RampField, TimeField,
+    TimeMode, apply_field, component_index,
 };
 use ravel_core::graph::{Node, ParameterValue};
 use ravel_core::types::{NodeData, Vec2};
@@ -29,6 +29,28 @@ impl NoiseFieldProcessor {
     }
 }
 
+fn noise_field_from_params(params: &ResolvedParams) -> NoiseField {
+    let noise_type = NoiseType::from_str_name(params.str_or("noise_type", "perlin"))
+        .unwrap_or(NoiseType::Perlin);
+    let scale = params.f32_or("scale", 100.0);
+    let frequency = if scale.is_finite() && scale > 1e-6 {
+        1.0 / scale.max(1e-3)
+    } else {
+        0.01
+    };
+    let [ox, oy] = params.vec2_or("offset", [0.0, 0.0]);
+    NoiseField {
+        noise_type,
+        seed: params.i32_or("seed", 0).max(0) as u32,
+        frequency,
+        octaves: params.i32_or("octaves", 3).clamp(1, 8) as u32,
+        roughness: params.f32_or("roughness", 0.5).clamp(0.0, 1.0),
+        lacunarity: params.f32_or("lacunarity", 2.0).clamp(1.0, 4.0),
+        evolution: params.f32_or("evolution", 0.0),
+        offset: Vec2(ox, oy),
+    }
+}
+
 impl NodeProcessor for NoiseFieldProcessor {
     fn process(
         &self,
@@ -38,11 +60,7 @@ impl NodeProcessor for NoiseFieldProcessor {
         params: &ResolvedParams,
         _scope: &mut dyn EvalScope,
     ) -> anyhow::Result<Arc<dyn NodeData>> {
-        Ok(Arc::new(FieldValue::new(NoiseField {
-            seed: params.i32_or("seed", 0) as u32,
-            frequency: params.f32_or("frequency", 1.0),
-            octaves: params.i32_or("octaves", 1).max(1) as u32,
-        })))
+        Ok(Arc::new(FieldValue::new(noise_field_from_params(params))))
     }
 }
 
@@ -88,11 +106,7 @@ impl NodeProcessor for CurlNoiseFieldProcessor {
         _scope: &mut dyn EvalScope,
     ) -> anyhow::Result<Arc<dyn NodeData>> {
         Ok(Arc::new(FieldValue::new(CurlNoiseField::new(
-            NoiseField {
-                seed: params.i32_or("seed", 0) as u32,
-                frequency: params.f32_or("frequency", 1.0),
-                octaves: params.i32_or("octaves", 1).max(1) as u32,
-            },
+            noise_field_from_params(params),
             params.f32_or("step", 0.01),
         ))))
     }
@@ -841,8 +855,10 @@ mod tests {
     fn noise_processor_reads_node_parameters() {
         let node = Node::new(NodeId::new(1), "field.noise")
             .with_output("field", DataTypeId::FIELD)
+            .with_param("noise_type", ParameterValue::String("perlin".into()))
             .with_param("seed", ParameterValue::Int(19))
-            .with_param("frequency", ParameterValue::Float(2.5))
+            .with_param("scale", ParameterValue::Float(0.4))
+            .with_param("evolution", ParameterValue::Float(0.25))
             .with_param("octaves", ParameterValue::Int(3));
 
         let first = run(&node, Arc::new(NoiseFieldProcessor::from_node(&node)), &[]);
@@ -1796,6 +1812,7 @@ mod tests {
             seed: 3,
             frequency: 0.7,
             octaves: 2,
+            ..NoiseField::default()
         }));
         let inputs = [geometry, field];
         let cpu = run(&node, Arc::new(ApplyFieldProcessor), &inputs);
@@ -2019,8 +2036,10 @@ mod tests {
     fn curl_noise_is_reproducible_and_has_near_zero_divergence() {
         let node = Node::new(NodeId::new(1), "field.curl_noise")
             .with_output("field", DataTypeId::FIELD)
+            .with_param("noise_type", ParameterValue::String("simplex".into()))
             .with_param("seed", ParameterValue::Int(23))
-            .with_param("frequency", ParameterValue::Float(1.7))
+            .with_param("scale", ParameterValue::Float(1.0 / 1.7))
+            .with_param("evolution", ParameterValue::Float(0.3))
             .with_param("octaves", ParameterValue::Int(3))
             .with_param("step", ParameterValue::Float(0.02));
         let first = run(&node, Arc::new(CurlNoiseFieldProcessor), &[]);

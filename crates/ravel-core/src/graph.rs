@@ -901,7 +901,7 @@ impl Node {
             && self.subnet.is_none()
             && self.type_key != crate::network::NET_IN_TYPE_KEY
             && self.type_key != crate::network::NET_OUT_TYPE_KEY
-            && self.type_key != "subnet"
+            && self.type_key != crate::network::SUBNET_TYPE_KEY
     }
 
     /// Whether this node can be bypassed: every output port has at least

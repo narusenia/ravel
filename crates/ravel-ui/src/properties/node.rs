@@ -811,8 +811,8 @@ mod tests {
     #[test]
     fn only_a_declared_colour_draws_a_swatch() {
         let reg = registry();
-        let colour = reg.create_node("constant.color", NodeId::new(1)).unwrap();
-        let vector = reg.create_node("constant.vec4", NodeId::new(2)).unwrap();
+        let colour = reg.create_node("color.constant", NodeId::new(1)).unwrap();
+        let vector = reg.create_node("value.vec4", NodeId::new(2)).unwrap();
 
         let fields = node_params_fields(&colour, &reg, 0, &eval(), &[]);
         assert!(
@@ -905,13 +905,13 @@ mod tests {
     fn info_section_emits_the_locale_key_for_a_default_label() {
         let registry = registry();
         let node = registry
-            .create_node("blur", NodeId::new(1))
+            .create_node("image.blur", NodeId::new(1))
             .expect("blur is registered");
         let section = node_info_section(&node, &registry);
         match &section.fields[1] {
             PropertyField::ReadOnly { key, value } => {
                 assert_eq!(key, "label");
-                assert_eq!(value, "node.blur.label");
+                assert_eq!(value, "node.image.blur.label");
             }
             _ => panic!("expected ReadOnly"),
         }
@@ -934,8 +934,8 @@ mod tests {
 
     #[test]
     fn params_section_maps_float() {
-        let node =
-            Node::new(NodeId::new(1), "blur").with_param("radius", ParameterValue::Float(5.0));
+        let node = Node::new(NodeId::new(1), "image.blur")
+            .with_param("radius", ParameterValue::Float(5.0));
         let section = node_params_section(&node, &registry(), 0, &eval(), &[]);
         assert_eq!(section.fields.len(), 1);
         match &section.fields[0] {
@@ -949,7 +949,7 @@ mod tests {
 
     #[test]
     fn params_section_maps_operation_to_enum() {
-        let node = Node::new(NodeId::new(1), "merge")
+        let node = Node::new(NodeId::new(1), "image.merge")
             .with_param("operation", ParameterValue::String("over".into()));
         let section = node_params_section(&node, &registry(), 0, &eval(), &[]);
         match &section.fields[0] {
@@ -969,8 +969,8 @@ mod tests {
     #[test]
     fn sections_for_node_returns_info_and_params() {
         // A type that declares no groups: one section holding every parameter.
-        let node =
-            Node::new(NodeId::new(1), "blur").with_param("radius", ParameterValue::Float(5.0));
+        let node = Node::new(NodeId::new(1), "image.blur")
+            .with_param("radius", ParameterValue::Float(5.0));
         let sections = sections_for_node(
             &node,
             &registry(),
@@ -1000,8 +1000,8 @@ mod tests {
 
     #[test]
     fn params_section_picks_up_registry_ranges() {
-        let node =
-            Node::new(NodeId::new(1), "blur").with_param("radius", ParameterValue::Float(5.0));
+        let node = Node::new(NodeId::new(1), "image.blur")
+            .with_param("radius", ParameterValue::Float(5.0));
         let section = node_params_section(&node, &registry(), 0, &eval(), &[]);
         match &section.fields[0] {
             PropertyField::Float {
@@ -1376,7 +1376,7 @@ mod tests {
             ("geometry.transform", "rotation", 3),
             ("geometry.transform", "scale", 3),
             ("geometry.transform", "pivot", 3),
-            ("transform", "translate", 3),
+            ("image.transform", "translate", 3),
             ("field.falloff", "direction", 3),
         ] {
             let node = registry
@@ -1475,7 +1475,7 @@ mod tests {
     #[test]
     fn channel4_params_map_to_color_fields() {
         use ravel_core::animation::channel::AnimationChannel;
-        let node = Node::new(NodeId::new(1), "constant.color").with_param(
+        let node = Node::new(NodeId::new(1), "color.constant").with_param(
             "color",
             ParameterValue::Channel4([
                 AnimationChannel::constant(1.0),

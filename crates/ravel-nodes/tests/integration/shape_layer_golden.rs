@@ -145,7 +145,7 @@ fn shape_rect_network(center: f32, size: f32) -> (Graph, NodeId) {
         .with_param("center", ParameterValue::vec2(center, center))
         .with_param("width", ParameterValue::Float(size))
         .with_param("height", ParameterValue::Float(size));
-    let rasterize = Node::new(NodeId::new(501), "rasterize")
+    let rasterize = Node::new(NodeId::new(501), "image.rasterize")
         .with_input("geometry", &[DataTypeId::GEOMETRY])
         .with_output("output", DataTypeId::FRAME_BUFFER);
     let in_node = Node::new(NodeId::new(502), net::NET_IN_TYPE_KEY)

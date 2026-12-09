@@ -128,7 +128,7 @@ impl NodeProcessor for CompKeyProcessor {
             return Ok(input);
         };
         let image = gpu_util::ensure_gpu(&self.ctx, &self.pool, input.as_ref())
-            .map_err(|e| anyhow::anyhow!("comp.key: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("image.key: {e}"))?;
         let (width, height) = image.size();
         let output_tex = self
             .pool
@@ -174,7 +174,7 @@ mod tests {
         }
         let out = processor
             .process(
-                &Node::new(NodeId::new(1), "comp.key"),
+                &Node::new(NodeId::new(1), "image.key"),
                 &ctx((input.width, input.height)),
                 &[Some(Arc::new(input.clone()))],
                 &params,
@@ -351,7 +351,7 @@ mod tests {
         params.set("mode", ResolvedValue::Str("no_such_mode".into()));
         let out = processor
             .process(
-                &Node::new(NodeId::new(1), "comp.key"),
+                &Node::new(NodeId::new(1), "image.key"),
                 &ctx((8, 8)),
                 &[Some(Arc::new(input.clone()))],
                 &params,

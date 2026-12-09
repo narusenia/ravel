@@ -70,7 +70,11 @@ fn render(params: &[(&str, ParameterValue)]) -> (Geometry, FrameBuffer) {
     let mut style_params = vec![("width", ParameterValue::Float(4.0))];
     style_params.extend_from_slice(params);
     let style = make("style.stroke", 2, &style_params);
-    let rasterize = make("rasterize", 3, &[("fill", ParameterValue::Bool(false))]);
+    let rasterize = make(
+        "image.rasterize",
+        3,
+        &[("fill", ParameterValue::Bool(false))],
+    );
     let mut graph = Graph::new();
     for n in [&source, &style, &rasterize] {
         graph = graph.add_node(n.clone()).unwrap();

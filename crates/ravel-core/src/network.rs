@@ -1138,7 +1138,7 @@ pub fn set_custom_port_group(
 // ===========================================================================
 
 /// Type key of the node that owns a nested graph.
-pub const SUBNET_TYPE_KEY: &str = "subnet";
+pub const SUBNET_TYPE_KEY: &str = "graph.subnet";
 
 /// Whether `node` owns a nested graph by type.
 pub fn is_subnet_node(node: &Node) -> bool {

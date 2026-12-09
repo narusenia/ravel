@@ -81,12 +81,12 @@ struct Params {
 impl GradeKind {
     fn label(self) -> &'static str {
         match self {
-            Self::BrightnessContrast => "comp.brightness_contrast",
-            Self::HueSaturation => "comp.hue_saturation",
-            Self::Levels => "comp.levels",
-            Self::Curves => "comp.curves",
-            Self::LiftGammaGain => "comp.lift_gamma_gain",
-            Self::HslCurves => "comp.hsl_curves",
+            Self::BrightnessContrast => "color.brightness_contrast",
+            Self::HueSaturation => "color.hue_saturation",
+            Self::Levels => "color.levels",
+            Self::Curves => "color.curves",
+            Self::LiftGammaGain => "color.lift_gamma_gain",
+            Self::HslCurves => "color.hsl_curves",
         }
     }
 
@@ -780,7 +780,7 @@ mod tests {
             &mut shaders,
             pool(&gpu),
         );
-        let node = Node::new(NodeId::new(1), "comp.brightness_contrast");
+        let node = Node::new(NodeId::new(1), "color.brightness_contrast");
         let out = processor
             .process(
                 &node,

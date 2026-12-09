@@ -73,20 +73,20 @@ fn output(name: &str, ty: DataTypeId) -> OutputPort {
 /// unit tests.
 pub(crate) fn register_test_builtins(reg: &mut NodeRegistry) {
     reg.register(
-        NodeTemplate::new("constant", "Constant", NodeCategory::Utility)
+        NodeTemplate::new("value.constant", "Constant", NodeCategory::Utility)
             .with_output(output("value", DataTypeId::SCALAR))
             .with_param(float_param("value", 0.0)),
     );
 
     reg.register(
-        NodeTemplate::new("constant.color", "RGB Color", NodeCategory::Color)
+        NodeTemplate::new("color.constant", "RGB Color", NodeCategory::Color)
             .with_output(output("color", DataTypeId::COLOR))
             .with_param(color_param("color", [1.0, 1.0, 1.0, 1.0]))
             .with_color_param("color"),
     );
 
     reg.register(
-        NodeTemplate::new("media", "Media", NodeCategory::Image)
+        NodeTemplate::new("image.media", "Media", NodeCategory::Image)
             .with_output(output("frame", DataTypeId::FRAME_BUFFER))
             .with_param(string_param("asset_id", ""))
             .with_param(Parameter {
@@ -95,7 +95,11 @@ pub(crate) fn register_test_builtins(reg: &mut NodeRegistry) {
             }),
     );
 
-    reg.register(NodeTemplate::new("subnet", "Subnet", NodeCategory::Utility));
+    reg.register(NodeTemplate::new(
+        "graph.subnet",
+        "Subnet",
+        NodeCategory::Utility,
+    ));
 
     reg.register(
         NodeTemplate::new("layer.ref", "Layer Ref", NodeCategory::Utility)
@@ -126,7 +130,7 @@ pub(crate) fn register_test_builtins(reg: &mut NodeRegistry) {
     );
 
     reg.register(
-        NodeTemplate::new("rasterize", "Rasterize", NodeCategory::Image)
+        NodeTemplate::new("image.rasterize", "Rasterize", NodeCategory::Image)
             .with_input(input("geometry", DataTypeId::GEOMETRY))
             .with_input(InputPort {
                 name: "color".into(),
@@ -257,7 +261,7 @@ pub(crate) fn register_test_builtins(reg: &mut NodeRegistry) {
     );
 
     reg.register(
-        NodeTemplate::new("blur", "Blur", NodeCategory::Image)
+        NodeTemplate::new("image.blur", "Blur", NodeCategory::Image)
             .with_input(input("image", DataTypeId::FRAME_BUFFER))
             .with_output(output("output", DataTypeId::FRAME_BUFFER))
             .with_param(float_param("radius", 5.0))
@@ -265,7 +269,7 @@ pub(crate) fn register_test_builtins(reg: &mut NodeRegistry) {
     );
 
     reg.register(
-        NodeTemplate::new("transform", "Transform", NodeCategory::Image)
+        NodeTemplate::new("image.transform", "Transform", NodeCategory::Image)
             .with_input(input("image", DataTypeId::FRAME_BUFFER))
             .with_output(output("output", DataTypeId::FRAME_BUFFER))
             .with_param(channel3_param("translate", 0.0, 0.0, 0.0))
@@ -313,7 +317,7 @@ pub(crate) fn register_test_builtins(reg: &mut NodeRegistry) {
     );
 
     reg.register(
-        NodeTemplate::new("comp.solid", "Solid", NodeCategory::Image)
+        NodeTemplate::new("generate.solid", "Solid", NodeCategory::Image)
             .with_output(output("output", DataTypeId::FRAME_BUFFER))
             .with_param(color_param("color", [1.0, 1.0, 1.0, 1.0]))
             .with_color_param("color"),

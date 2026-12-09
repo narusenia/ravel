@@ -550,7 +550,7 @@ impl NodeProcessor for PathArrayProcessor {
         // the copies along whatever paths happened to share the geometry, or
         // along the fallback polyline through every point when there are
         // none, so the input is refused instead.
-        path_geo.require_paths("scatter.path_array")?;
+        path_geo.require_paths("scatter.path")?;
         let positions = path_geo
             .positions(Domain::Point)
             .context("path geometry missing P")??;
@@ -565,7 +565,7 @@ impl NodeProcessor for PathArrayProcessor {
         }
 
         let n = params.i32_or("count", 10).max(1) as usize;
-        check_instance_budget("scatter.path_array", n as u64)?;
+        check_instance_budget("scatter.path", n as u64)?;
         let mut placed = Vec::with_capacity(n);
 
         for i in 0..n {
@@ -720,7 +720,7 @@ impl NodeProcessor for ScatterProcessor {
         let seed = params.i32_or("seed", 0) as u32;
 
         let n = count.max(0) as usize;
-        check_instance_budget("scatter.scatter", n as u64)?;
+        check_instance_budget("scatter.random", n as u64)?;
 
         let half_x = area_x / 2.0;
         let half_y = area_y / 2.0;
@@ -803,9 +803,9 @@ mod tests {
         for type_key in [
             "scatter.grid",
             "scatter.circular",
-            "scatter.path_array",
+            "scatter.path",
             "scatter.points",
-            "scatter.scatter",
+            "scatter.random",
         ] {
             let declared = registry
                 .get(type_key)
@@ -916,7 +916,7 @@ mod tests {
             closed: false,
         });
         let node = make_node(
-            "scatter.path_array",
+            "scatter.path",
             &[
                 ("count", ParameterValue::Int(3)),
                 ("center_input", ParameterValue::Bool(false)),
@@ -957,7 +957,7 @@ mod tests {
     #[test]
     fn path_array_with_a_mesh_source_places_in_3d_along_a_planar_path() {
         let node = make_node(
-            "scatter.path_array",
+            "scatter.path",
             &[
                 ("count", ParameterValue::Int(2)),
                 ("center_input", ParameterValue::Bool(false)),
@@ -993,14 +993,14 @@ mod tests {
         let mut path =
             Geometry::from_points(vec![Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(10.0, 10.0)]);
         path.push_mesh(0..3, &[0, 1, 2]);
-        let node = make_node("scatter.path_array", &[("count", ParameterValue::Int(3))]);
+        let node = make_node("scatter.path", &[("count", ParameterValue::Int(3))]);
         let error = run_err(
             &node,
             Arc::new(PathArrayProcessor::from_node(&node)),
             &[Arc::new(path)],
         );
         assert!(
-            error.contains("scatter.path_array requires path primitives"),
+            error.contains("scatter.path requires path primitives"),
             "the message has to name the operation and the primitive kind: {error}"
         );
     }
@@ -1158,7 +1158,7 @@ mod tests {
 
         let scatter_output = |placement_seed| {
             let node = make_node(
-                "scatter.scatter",
+                "scatter.random",
                 &[
                     ("count", ParameterValue::Int(32)),
                     ("seed", ParameterValue::Int(placement_seed)),
@@ -1265,7 +1265,7 @@ mod tests {
     #[test]
     fn path_array_reads_sources_after_fixed_path_input() {
         let node = make_node(
-            "scatter.path_array",
+            "scatter.path",
             &[
                 ("count", ParameterValue::Int(4)),
                 ("source_mode", ParameterValue::String("sequential".into())),
@@ -1321,7 +1321,7 @@ mod tests {
             ),
             (
                 make_node(
-                    "scatter.path_array",
+                    "scatter.path",
                     &[("count", ParameterValue::Int(1)), centered[0].clone()],
                 ),
                 Arc::new(PathArrayProcessor),
@@ -1330,7 +1330,7 @@ mod tests {
             ),
             (
                 make_node(
-                    "scatter.scatter",
+                    "scatter.random",
                     &[
                         ("count", ParameterValue::Int(1)),
                         ("area", ParameterValue::vec2(0.0, 0.0)),
@@ -1869,7 +1869,7 @@ mod tests {
 
     #[test]
     fn path_array_distributes_along_path() {
-        let node = make_node("scatter.path_array", &[("count", ParameterValue::Int(5))]);
+        let node = make_node("scatter.path", &[("count", ParameterValue::Int(5))]);
         let geo = run(
             &node,
             Arc::new(PathArrayProcessor::from_node(&node)),
@@ -1902,7 +1902,7 @@ mod tests {
 
     #[test]
     fn path_array_tangent_rotation() {
-        let node = make_node("scatter.path_array", &[("count", ParameterValue::Int(3))]);
+        let node = make_node("scatter.path", &[("count", ParameterValue::Int(3))]);
 
         // Vertical path: rotation should be PI/2
         let mut path = Geometry::from_points(vec![Vec2(0.0, 0.0), Vec2(0.0, 100.0)]);
@@ -1943,7 +1943,7 @@ mod tests {
             closed: true,
         });
 
-        let node = make_node("scatter.path_array", &[("count", ParameterValue::Int(5))]);
+        let node = make_node("scatter.path", &[("count", ParameterValue::Int(5))]);
         let geo = run(
             &node,
             Arc::new(PathArrayProcessor::from_node(&node)),
@@ -1985,7 +1985,7 @@ mod tests {
             closed: false,
         });
 
-        let node = make_node("scatter.path_array", &[("count", ParameterValue::Int(9))]);
+        let node = make_node("scatter.path", &[("count", ParameterValue::Int(9))]);
         let geo = run(
             &node,
             Arc::new(PathArrayProcessor::from_node(&node)),
@@ -2016,7 +2016,7 @@ mod tests {
             closed: false,
         });
 
-        let node = make_node("scatter.path_array", &[("count", ParameterValue::Int(3))]);
+        let node = make_node("scatter.path", &[("count", ParameterValue::Int(3))]);
         let geo = run(
             &node,
             Arc::new(PathArrayProcessor::from_node(&node)),
@@ -2042,7 +2042,7 @@ mod tests {
     #[test]
     fn scatter_deterministic_with_same_seed() {
         let node = make_node(
-            "scatter.scatter",
+            "scatter.random",
             &[
                 ("count", ParameterValue::Int(10)),
                 ("seed", ParameterValue::Int(42)),
@@ -2060,14 +2060,14 @@ mod tests {
     #[test]
     fn scatter_different_seed_produces_different_positions() {
         let node_a = make_node(
-            "scatter.scatter",
+            "scatter.random",
             &[
                 ("count", ParameterValue::Int(10)),
                 ("seed", ParameterValue::Int(1)),
             ],
         );
         let node_b = make_node(
-            "scatter.scatter",
+            "scatter.random",
             &[
                 ("count", ParameterValue::Int(10)),
                 ("seed", ParameterValue::Int(2)),
@@ -2094,7 +2094,7 @@ mod tests {
 
     #[test]
     fn scatter_instance_count() {
-        let node = make_node("scatter.scatter", &[("count", ParameterValue::Int(15))]);
+        let node = make_node("scatter.random", &[("count", ParameterValue::Int(15))]);
         let geo = run(
             &node,
             Arc::new(ScatterProcessor::from_node(&node)),
@@ -2130,13 +2130,13 @@ mod tests {
             ),
             (
                 "path_array",
-                make_node("scatter.path_array", &[]),
+                make_node("scatter.path", &[]),
                 Arc::new(PathArrayProcessor),
                 vec![arc_geo(line_path()), arc_geo(small_square())],
             ),
             (
                 "scatter",
-                make_node("scatter.scatter", &[]),
+                make_node("scatter.random", &[]),
                 Arc::new(ScatterProcessor),
                 vec![arc_geo(small_square())],
             ),
@@ -2212,7 +2212,7 @@ mod tests {
         let processor: Arc<dyn NodeProcessor> = match type_key {
             "scatter.grid" => Arc::new(GridProcessor),
             "scatter.circular" => Arc::new(CircularProcessor),
-            "scatter.path_array" => Arc::new(PathArrayProcessor),
+            "scatter.path" => Arc::new(PathArrayProcessor),
             _ => Arc::new(ScatterProcessor),
         };
         (node, processor)
@@ -2392,8 +2392,8 @@ mod tests {
             ("area_z", float(80.0)),
             ("seed", int(7)),
         ];
-        let a = place("scatter.scatter", &params, &[]);
-        let b = place("scatter.scatter", &params, &[]);
+        let a = place("scatter.random", &params, &[]);
+        let b = place("scatter.random", &params, &[]);
         assert_eq!(positions3(&a), positions3(&b));
 
         let p = positions3(&a);
@@ -2412,7 +2412,7 @@ mod tests {
         assert!(p.iter().all(|v| v.0.abs() <= 100.0 && v.1.abs() <= 50.0));
 
         let flat = place(
-            "scatter.scatter",
+            "scatter.random",
             &[
                 ("count", int(300)),
                 ("area", ParameterValue::vec2(200.0, 100.0)),
@@ -2525,14 +2525,14 @@ mod tests {
         );
         let error = refused("scatter.circular", &[("count", int(1_000_001))], &[]);
         assert!(error.contains("scatter.circular"), "{error}");
-        let error = refused("scatter.scatter", &[("count", int(1_000_001))], &[]);
-        assert!(error.contains("scatter.scatter"), "{error}");
+        let error = refused("scatter.random", &[("count", int(1_000_001))], &[]);
+        assert!(error.contains("scatter.random"), "{error}");
         let error = refused(
-            "scatter.path_array",
+            "scatter.path",
             &[("count", int(1_000_001))],
             &[arc_geo(line_path())],
         );
-        assert!(error.contains("scatter.path_array"), "{error}");
+        assert!(error.contains("scatter.path"), "{error}");
 
         // Exactly the limit passes: 1000 x 1000 x 1.
         let edge = place(
@@ -2608,7 +2608,7 @@ mod tests {
         );
 
         let scattered = place(
-            "scatter.scatter",
+            "scatter.random",
             &[("count", int(10)), ("seed", int(3))],
             &[arc_geo(small_square())],
         );
@@ -2636,7 +2636,7 @@ mod tests {
         }
 
         let along = place(
-            "scatter.path_array",
+            "scatter.path",
             &[("count", int(5))],
             &[arc_geo(line_path()), arc_geo(small_square())],
         );

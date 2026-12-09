@@ -549,7 +549,7 @@ mod tests {
     fn hover_info_lists_ports_with_type_names() {
         let registry = registry();
         let node = registry
-            .create_node("merge", NodeId::new(1))
+            .create_node("image.merge", NodeId::new(1))
             .expect("merge is registered");
         let info = hover_info(&node, &registry, 0, &eval());
         assert!(info.inputs.len() >= 2, "merge takes A and B");
@@ -571,7 +571,7 @@ mod tests {
         let mut curve = KeyframeCurve::new();
         curve.insert(0, 0.0, Interpolation::Linear);
         curve.insert(10, 100.0, Interpolation::Linear);
-        let node = Node::new(NodeId::new(1), "blur").with_param(
+        let node = Node::new(NodeId::new(1), "image.blur").with_param(
             "radius",
             ParameterValue::Channel(AnimationChannel::keyframes(curve)),
         );

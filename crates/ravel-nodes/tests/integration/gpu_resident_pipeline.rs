@@ -68,17 +68,17 @@ fn solid_fb(width: u32, height: u32, rgba: [f32; 4]) -> FrameBuffer {
 /// source → blur → color_correct → merge.A, source → merge.B
 fn effect_graph() -> Graph {
     let source = Node::new(nid(SRC), "test.source").with_output("output", DataTypeId::FRAME_BUFFER);
-    let blur = Node::new(nid(BLUR), "blur")
+    let blur = Node::new(nid(BLUR), "image.blur")
         .with_input("image", &[DataTypeId::FRAME_BUFFER])
         .with_output("output", DataTypeId::FRAME_BUFFER)
         .with_param("radius", ParameterValue::Float(2.0));
-    let cc = Node::new(nid(CC), "color_correct")
+    let cc = Node::new(nid(CC), "color.grade")
         .with_input("image", &[DataTypeId::FRAME_BUFFER])
         .with_output("output", DataTypeId::FRAME_BUFFER)
         .with_param("brightness", ParameterValue::Float(0.1))
         .with_param("contrast", ParameterValue::Float(1.1))
         .with_param("saturation", ParameterValue::Float(0.9));
-    let merge = Node::new(nid(MERGE), "merge")
+    let merge = Node::new(nid(MERGE), "image.merge")
         .with_input("A", &[DataTypeId::FRAME_BUFFER])
         .with_input("B", &[DataTypeId::FRAME_BUFFER])
         .with_output("output", DataTypeId::FRAME_BUFFER)
@@ -180,8 +180,9 @@ fn resident_path_matches_cpu_staged_path() {
     let mut shaders = ShaderManager::new(gpu.clone());
     let pool = shared_texture_pool(&gpu);
 
-    let blur_node = Node::new(nid(BLUR), "blur").with_param("radius", ParameterValue::Float(3.0));
-    let cc_node = Node::new(nid(CC), "color_correct")
+    let blur_node =
+        Node::new(nid(BLUR), "image.blur").with_param("radius", ParameterValue::Float(3.0));
+    let cc_node = Node::new(nid(CC), "color.grade")
         .with_param("brightness", ParameterValue::Float(0.2))
         .with_param("contrast", ParameterValue::Float(1.2))
         .with_param("saturation", ParameterValue::Float(0.8));
@@ -281,7 +282,7 @@ fn shell_composition(layers: usize) -> (Graph, NodeId, Arc<Document>, Vec<NodeId
         sources.push(source_id);
         let source =
             Node::new(source_id, "test.source").with_output("output", DataTypeId::FRAME_BUFFER);
-        let blur = registry.create_node("blur", nid(base + 1)).unwrap();
+        let blur = registry.create_node("image.blur", nid(base + 1)).unwrap();
         let out = Node::new(nid(base + 2), net::NET_OUT_TYPE_KEY)
             .with_input(net::PORT_FRAME, &[DataTypeId::FRAME_BUFFER]);
         let network = Graph::new()

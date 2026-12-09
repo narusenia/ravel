@@ -450,9 +450,9 @@ mod tests {
                 category: NodeCategory::Field,
             },
             SearchCandidate {
-                type_key: "blur".into(),
-                label: catalog_entry(&catalog, "blur", "label").expect("ja label"),
-                description: catalog_entry(&catalog, "blur", "description"),
+                type_key: "image.blur".into(),
+                label: catalog_entry(&catalog, "image.blur", "label").expect("ja label"),
+                description: catalog_entry(&catalog, "image.blur", "description"),
                 category: NodeCategory::Image,
             },
         ];
@@ -480,7 +480,7 @@ mod tests {
         let registry = registry();
         let blur_id = NodeId::new(1);
         let blur = registry
-            .create_node("blur", blur_id)
+            .create_node("image.blur", blur_id)
             .expect("blur template");
         let graph = Graph::new().add_node(blur).unwrap();
         let candidates = search_candidates(&registry);
@@ -495,8 +495,8 @@ mod tests {
         };
         let filtered = retain_connectable(candidates.clone(), &registry, &graph, &from_output);
         let filtered_keys = keys(&filtered);
-        assert!(filtered_keys.contains(&"blur"));
-        assert!(!filtered_keys.contains(&"constant"));
+        assert!(filtered_keys.contains(&"image.blur"));
+        assert!(!filtered_keys.contains(&"value.constant"));
         assert!(
             filtered.len() < candidates.len(),
             "the filter must remove something"
@@ -512,8 +512,8 @@ mod tests {
         };
         let filtered = retain_connectable(candidates, &registry, &graph, &from_input);
         let filtered_keys = keys(&filtered);
-        assert!(filtered_keys.contains(&"media"));
-        assert!(!filtered_keys.contains(&"constant"));
+        assert!(filtered_keys.contains(&"image.media"));
+        assert!(!filtered_keys.contains(&"value.constant"));
     }
 
     /// The palette offers exactly the types the context menu offers (the

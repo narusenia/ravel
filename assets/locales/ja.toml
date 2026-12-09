@@ -849,40 +849,40 @@ confirm = "この内容で書き出しますか？\n  {command}\n開始"
 # ためクォート）。`ravel_app::node_locale` が解決し、キーが無い型は
 # type_key にフォールバックする。params.* はパラメータの短い説明。
 
-[node."constant"]
+[node."value.constant"]
 label = "定数"
 description = "固定のスカラー値を出力する。"
-[node."constant".params]
+[node."value.constant".params]
 value = "出力する値。"
 
-[node."constant.color"]
+[node."color.constant"]
 label = "RGB カラー"
 description = "固定の RGBA カラーを出力する。"
-[node."constant.color".params]
+[node."color.constant".params]
 color = "出力するカラー。"
 
-[node."constant.vec2"]
+[node."value.vec2"]
 label = "定数 Vec2"
 description = "固定の 2 成分ベクトルを出力する。"
-[node."constant.vec2".params]
+[node."value.vec2".params]
 value = "出力するベクトル値。"
 
-[node."constant.vec3"]
+[node."value.vec3"]
 label = "定数 Vec3"
 description = "固定の 3 成分ベクトルを出力する。"
-[node."constant.vec3".params]
+[node."value.vec3".params]
 value = "出力するベクトル値。"
 
-[node."constant.vec4"]
+[node."value.vec4"]
 label = "定数 Vec4"
 description = "固定の 4 成分ベクトルを出力する。"
-[node."constant.vec4".params]
+[node."value.vec4".params]
 value = "出力するベクトル値。"
 
-[node."media"]
+[node."image.media"]
 label = "メディア"
 description = "読み込んだメディアアセット（画像・動画）の現在時刻のフレームを出力する。"
-[node."media".params]
+[node."image.media".params]
 asset_id = "読み込み済みアセットの中から対象を選ぶ。"
 
 [node."layer.ref"]
@@ -904,14 +904,14 @@ description = "コンポジションの解像度・フレームレート・尺�
 [node."comp.info".params]
 comp = "読み取るコンポジション。既定はこのネットワークが属するコンポジション自身。他を読むときは CompId を 10 進で書く。"
 
-[node."subnet"]
+[node."graph.subnet"]
 label = "サブネット"
 description = "ネストしたノードネットワークをまとめる。内部の net.in / net.out ノードがこのノードのポートになる。"
 
-[node."merge"]
+[node."image.merge"]
 label = "マージ"
 description = "画像 B を画像 A に合成する。"
-[node."merge".params]
+[node."image.merge".params]
 operation = "合成演算: over / add / multiply。"
 mix = "元の A 入力（0）と合成結果（1）の混ぜ具合。"
 
@@ -1251,24 +1251,24 @@ fill = "パスオブジェクトの図形を塗りつぶす。"
 stroke_width = "パスオブジェクトのストローク幅（シーン単位。カメラによる拡縮は各オブジェクトの中心で決まる。0 でストロークなし）。"
 color = "自前の Cd を持たないメッシュとパスオブジェクトの色。要素の Cd/alpha アトリビュートと接続された color 入力が優先される。"
 
-[node."blur"]
+[node."image.blur"]
 label = "ブラー"
 description = "ガウシアンカーネルで画像をぼかす。"
-[node."blur".params]
+[node."image.blur".params]
 radius = "ぼかし半径（ピクセル）。大きいほど重く、上限は 64。"
 
-[node."transform"]
+[node."image.transform"]
 label = "変換"
 description = "画像に 2D 変換（移動・回転・拡大縮小）を適用する。"
-[node."transform".params]
+[node."image.transform".params]
 translate = "移動量（ピクセル）。"
 rotation = "回転角（度）。"
 scale = "一様な拡大率。"
 
-[node."color_correct"]
-label = "カラー補正"
+[node."color.grade"]
+label = "カラーグレーディング"
 description = "総合グレーディング。ホワイトバランス・露光量・トーン・彩度・カーブ・3 ウェイホイール・フェード・ビネットを 1 ノードで行う。"
-[node."color_correct".params]
+[node."color.grade".params]
 brightness = "コントラストの前に加算する量（-1〜1）。コントラストで拡縮される。"
 contrast = "中間グレーからの距離の倍率（1 で変化なし）。"
 saturation = "輝度からの距離の倍率（1 で変化なし、0 でグレー）。"
@@ -1294,193 +1294,193 @@ fade = "黒をこの割合だけ白へ持ち上げる。白は動かない。"
 vignette = "周辺を暗く（負）または明るく（正）する。"
 vignette_midpoint = "ビネットが始まる中心からの距離（0 が中心、1 が四隅）。"
 vignette_feather = "中間点より外でビネットが立ち上がる滑らかさ。"
-[node."color_correct".group]
+[node."color.grade".group]
 basic = "ベーシック"
 curves = "カーブ"
 wheels = "カラーホイール"
 creative = "クリエイティブ"
 
-[node."comp.solid"]
+[node."generate.solid"]
 label = "ソリッド"
 description = "コンポジションの解像度で単色のフレームを生成する。"
-[node."comp.solid".params]
+[node."generate.solid".params]
 color = "全画素の色。"
 
-[node."comp.fill"]
+[node."color.fill"]
 label = "塗りつぶし（画像）"
 description = "画像のアルファを保ったまま色を 1 色に置き換える。ジオメトリの塗りスタイルとは別物。"
-[node."comp.fill".params]
+[node."color.fill".params]
 color = "全画素の RGB を置き換える色（アルファは無視）。"
 
-[node."comp.tint"]
+[node."color.tint"]
 label = "ティント"
 description = "画像の輝度を 2 色の間にマッピングする。アルファは保つ。"
-[node."comp.tint".params]
+[node."color.tint".params]
 map_black = "黒が写る色。"
 map_white = "白が写る色。"
 
-[node."comp.alpha"]
+[node."image.alpha"]
 label = "アルファ"
 description = "アルファの反転、輝度との相互変換、マット入力によるマスクを行う。"
-[node."comp.alpha".params]
+[node."image.alpha".params]
 mode = "invert（反転）、luma_to_alpha（輝度×アルファ）、alpha_to_luma（アルファの不透明グレー）、matte_alpha / matte_luma（マットのアルファまたは輝度を掛ける。サイズが違うマットは画像全体へ引き伸ばす）。"
 
-[node."comp.brightness_contrast"]
+[node."color.brightness_contrast"]
 label = "明るさ・コントラスト"
 description = "画像のコントラストを基準値のまわりで拡縮し、明るさを加算する。アルファは保つ。"
-[node."comp.brightness_contrast".params]
+[node."color.brightness_contrast".params]
 brightness = "コントラストの後に全チャネルへ加算する量（-1〜1）。"
 contrast = "基準値からの距離の倍率（1 で変化なし）。"
 pivot = "コントラストで動かない値（0.5 で中間グレー）。"
 
-[node."comp.hue_saturation"]
+[node."color.hue_saturation"]
 label = "色相・彩度"
 description = "画像の色相を回転し、彩度を拡縮する。アルファは保つ。"
-[node."comp.hue_saturation".params]
+[node."color.hue_saturation".params]
 hue = "グレー軸まわりの色相回転（度。120 で赤が緑へ）。"
 saturation = "輝度からの距離の倍率（1 で変化なし、0 でグレー）。"
 
-[node."comp.levels"]
+[node."color.levels"]
 label = "レベル"
 description = "画像の階調を、入力レンジ・ガンマ・出力レンジで補正する。アルファは保つ。"
-[node."comp.levels".params]
+[node."color.levels".params]
 in_black = "出力の黒になる入力値（これ未満はクリップ）。"
 in_white = "出力の白になる入力値（これ超はクリップ）。黒点以下ならしきい値処理になる。"
 gamma = "中間調のカーブ（1 超で明るく、1 未満で暗く。1 で変化なし）。"
 out_black = "入力の黒点が写る出力値。"
 out_white = "入力の白点が写る出力値。"
 
-[node."comp.curves"]
+[node."color.curves"]
 label = "トーンカーブ"
 description = "画像の階調を転送カーブで補正する。全チャンネル共通 1 本と個別チャンネル 3 本。アルファは保つ。"
-[node."comp.curves".params]
+[node."color.curves".params]
 rgb = "最初に全チャンネルへ掛けるカーブ（横軸が入力、縦軸が出力）。"
 red = "RGB カーブの後に赤へ掛けるカーブ。"
 green = "RGB カーブの後に緑へ掛けるカーブ。"
 blue = "RGB カーブの後に青へ掛けるカーブ。"
 
-[node."comp.lift_gamma_gain"]
+[node."color.lift_gamma_gain"]
 label = "リフト・ガンマ・ゲイン"
 description = "シャドウ・中間調・ハイライトを RGB 値 1 つずつで補正する。アルファは保つ。"
-[node."comp.lift_gamma_gain".params]
+[node."color.lift_gamma_gain".params]
 lift = "黒が写る RGB 値（0 で変化なし。負でシャドウを潰し、正で持ち上げる）。"
 gamma = "チャネルごとの中間調の指数（1 で変化なし。1 超で明るく、1 未満で暗く）。"
 gain = "白が写る RGB 値（1 で変化なし。1 超でハイライトを押し上げ、1 未満で引き下げる）。"
 
-[node."comp.hsl_curves"]
+[node."color.hsl_curves"]
 label = "HSL カーブ"
 description = "色相・彩度・輝度を色相環上のカーブで調整し、特定の色域だけを変える。アルファは保つ。"
-[node."comp.hsl_curves".params]
+[node."color.hsl_curves".params]
 hue_vs_hue = "色相ごとの色相シフト（横軸が色相で 0 と 1 が赤。0.5 でシフトなし、1 で 360 度）。"
 hue_vs_sat = "色相ごとの彩度（0.5 で変化なし。倍率は値の 2 倍）。"
 hue_vs_lum = "色相ごとの輝度ゲイン（0.5 で変化なし。倍率は値の 2 倍。グレーは影響を受けない）。"
 
-[node."comp.directional_blur"]
+[node."image.directional_blur"]
 label = "方向ブラー"
 description = "画像を一方向ににじませる。端は薄くならない。"
-[node."comp.directional_blur".params]
+[node."image.directional_blur".params]
 length = "ブラーの長さ（コンポジションのピクセル）。"
 angle = "方向（度）。0 で水平方向のみ、90 で垂直方向。"
 
-[node."comp.radial_blur"]
+[node."image.radial_blur"]
 label = "ラジアルブラー"
 description = "中心点のまわりを、回転またはズームでぼかす。中心点そのものは変わらない。"
-[node."comp.radial_blur".params]
+[node."image.radial_blur".params]
 mode = "spin（中心まわりの回転）または zoom（中心へ向かってにじむ）。"
 angle = "spin のとき、ブラーの回転量の合計（度）。"
 zoom = "zoom のとき、各画素が中心へ向かってにじむ距離（その画素の距離に対する割合、0〜1）。"
 center = "中心点（フレームに対する割合。0.5, 0.5 が中央）。"
 
-[node."comp.sharpen"]
+[node."image.sharpen"]
 label = "シャープ"
 description = "アンシャープマスクでシャープにする。ぼかしたコピーを引いて輪郭を強める。アルファは保つ。"
-[node."comp.sharpen".params]
+[node."image.sharpen".params]
 amount = "シャープの強さ（0 で変化なし）。"
 radius = "マスクのぼかし半径（コンポジションのピクセル）。"
 
-[node."comp.warp"]
+[node."image.warp"]
 label = "ワープ"
 description = "マップ画像で画素をずらす。マップの赤で横、緑で縦に動き、中間グレーでは動かない。マップがなければ画像をそのまま通す。"
-[node."comp.warp".params]
+[node."image.warp".params]
 amount = "マップが最大のときのずれ（コンポジションのピクセル、x と y）。サイズが違うマップは画像全体へ引き伸ばす。"
 
-[node."comp.lens_distortion"]
+[node."image.lens_distortion"]
 label = "レンズ歪み"
 description = "中心点のまわりに樽型または糸巻き型の歪みをかける。量が 0 なら恒等。"
-[node."comp.lens_distortion".params]
+[node."image.lens_distortion".params]
 amount = "歪み係数。正で外側を参照（樽型）、負で内側を参照（糸巻き型）。"
 center = "中心点（フレームに対する割合。0.5, 0.5 が中央）。"
 
-[node."comp.ripple"]
+[node."image.ripple"]
 label = "波紋"
 description = "中心点から広がる同心円状の波を作る。振幅が 0 なら恒等。"
-[node."comp.ripple".params]
+[node."image.ripple".params]
 amplitude = "波の高さ（コンポジションのピクセル）。"
 wavelength = "波の山と山の間隔（コンポジションのピクセル）。"
 phase = "波のずれ（波長単位）。動かすと波が伝わる。"
 center = "中心点（フレームに対する割合。0.5, 0.5 が中央）。"
 
-[node."comp.mirror"]
+[node."image.mirror"]
 label = "ミラー"
 description = "フレームの中心を軸に画像を反転する。"
-[node."comp.mirror".params]
+[node."image.mirror".params]
 mode = "horizontal（左右を入れ替え）、vertical（上下を入れ替え）、both（両方）。"
 
-[node."comp.tile"]
+[node."image.tile"]
 label = "タイル"
 description = "画像全体を縮めたコピーをグリッド状に並べる。端では反対側へ回り込み、1 × 1 なら元のまま。"
-[node."comp.tile".params]
+[node."image.tile".params]
 columns = "横に並べる数（整数に丸める。1〜256）。"
 rows = "縦に並べる数（整数に丸める。1〜256）。"
 
-[node."comp.mask"]
+[node."image.mask"]
 label = "マスク"
 description = "ジオメトリが覆う部分だけ画像を残し、それ以外のアルファを 0 にする。ジオメトリがなければ画像をそのまま通す。"
-[node."comp.mask".params]
+[node."image.mask".params]
 invert = "ジオメトリの内側ではなく外側を残す。"
 
-[node."comp.key"]
+[node."image.key"]
 label = "キー"
 description = "色または明るさで背景を抜く。キー色に近い画素が透明になる。変わるのはアルファだけで、スピル抑制やエッジ処理はない。"
-[node."comp.key".params]
+[node."image.key".params]
 mode = "chroma（色相と彩度で比べる。暗い背景も明るい背景と同じように抜ける）または luma（明るさだけで比べる）。"
 key_color = "抜く色。luma ではその明るさだけが効く。"
 tolerance = "キー色からどこまで離れた画素を完全に抜くか。"
 softness = "許容範囲の外側で、アルファが不透明へ戻るなだらかな幅。0 で硬い縁。"
 invert = "キー色に近い画素だけを残し、それ以外を抜く。"
 
-[node."comp.time_remap"]
+[node."time.remap"]
 label = "タイムリマップ"
 description = "カーブで描画中のフレーム（横軸）を見せる入力フレーム（縦軸）へ対応づけ、入力を別の時刻で見せる。既定の空のカーブは何も変えない。"
-[node."comp.time_remap".params]
+[node."time.remap".params]
 curve = "入力が描画中のフレーム、出力が見せる入力フレーム。傾き 1 の右上がりの直線は何も変えず、右下がりの線は逆再生になる。"
 interpolation = "nearest は最も近い入力フレームを選ぶ。blend は小数位置の前後 2 フレームを混ぜる。"
 
-[node."comp.freeze_frame"]
+[node."time.freeze"]
 label = "フリーズフレーム"
 description = "入力の 1 フレームを、すべてのフレームで見せ続ける。"
-[node."comp.freeze_frame".params]
+[node."time.freeze".params]
 frame = "止める入力フレーム（整数に丸める）。"
 
-[node."comp.frame_blend"]
+[node."time.frame_blend"]
 label = "フレームブレンド"
 description = "入力に後ろ（または前）のフレームを混ぜて動きをなめらかにする。オフセット 0.5 で現在のフレームと次のフレームの平均になる。"
-[node."comp.frame_blend".params]
+[node."time.frame_blend".params]
 offset = "現在より何フレーム先を読むか。整数部がフレームを選び、小数部が次のフレームをどれだけ混ぜるかを決める。0 で何も変わらない。"
 
-[node."comp.gradient"]
+[node."generate.gradient"]
 label = "グラデーション"
 description = "複数の色の止め位置を通るグラデーションでフレームを塗る。位置はフレームに対する割合。"
-[node."comp.gradient".params]
+[node."generate.gradient".params]
 type = "linear（始点から終点へ）または radial（始点を中心に、終点までの距離で終端色に達する）。"
 start = "グラデーションの始点（フレームに対する割合。0, 0 が左上）。"
 end = "グラデーションの終点（フレームに対する割合）。"
 stops = "色の止め位置。最初と最後の止め位置より外側は端の色が続く。"
 
-[node."comp.noise"]
+[node."generate.noise"]
 label = "プロシージャルノイズ"
 description = "2 色の間を行き来するフラクタルノイズでフレームを塗る。同じシードなら必ず同じ絵になる。"
-[node."comp.noise".params]
+[node."generate.noise".params]
 scale = "最も大きな模様の大きさ（コンポジションのピクセル）。"
 octaves = "細かい層をいくつ重ねるか（整数に丸める。1〜8）。"
 roughness = "細かい層がどれだけ強く出るか。0〜1。"
@@ -1488,14 +1488,14 @@ seed = "模様を選ぶ値（整数に丸める）。"
 offset = "模様をずらす量（コンポジションのピクセル）。動かすとノイズが流れる。"
 color_a = "ノイズが最も低いところの色。"
 color_b = "ノイズが最も高いところの色。"
-[node."comp.noise".group]
+[node."generate.noise".group]
 pattern = "模様"
 colors = "色"
 
-[node."comp.fractal"]
-label = "フラクタル"
+[node."generate.mandelbrot"]
+label = "マンデルブロ"
 description = "マンデルブロ集合またはジュリア集合を描く。各点が発散する速さで色が決まる。"
-[node."comp.fractal".params]
+[node."generate.mandelbrot".params]
 type = "mandelbrot、または julia（ジュリア定数を使う）。"
 center = "フレームの中央に来る複素平面上の点。"
 zoom = "拡大率。1 で上下 3 単位が映る。深く拡大すると精度が落ちる。"
@@ -1503,48 +1503,48 @@ iterations = "内側とみなすまでに試す回数（1〜1000）。"
 julia = "ジュリア定数（実部, 虚部）。julia のときだけ使う。"
 stops = "発散の速さに対する色。早く発散する点から遅い点の順。"
 inside = "発散しない点の色。"
-[node."comp.fractal".group]
+[node."generate.mandelbrot".group]
 view = "ビュー"
 colors = "色"
 
-[node."comp.checkerboard"]
+[node."generate.checkerboard"]
 label = "チェッカーボード"
 description = "市松模様でフレームを塗る。"
-[node."comp.checkerboard".params]
+[node."generate.checkerboard".params]
 size = "1 マスの幅と高さ（コンポジションのピクセル）。"
 offset = "模様をずらす量（コンポジションのピクセル）。"
 color_a = "最初のマス（オフセット前に左上が入るマス）の色。"
 color_b = "もう一方のマスの色。"
 
-[node."comp.glow"]
+[node."image.glow"]
 label = "グロー"
 description = "画像をぼかしたコピーを元の画像へ加え、明るい形から光がにじむようにする。しきい値はなく、画像全体が光る。"
-[node."comp.glow".params]
+[node."image.glow".params]
 radius = "光が広がる距離（コンポジションのピクセル。出力解像度で 64 ピクセルまで）。"
 intensity = "光の強さ。1 を超えると露出オーバーの見た目になる。"
 color = "光の色味。白なら画像本来の色のまま。"
 
-[node."comp.drop_shadow"]
+[node."image.drop_shadow"]
 label = "ドロップシャドウ"
 description = "画像の形をぼかしてずらしたコピーを背後に描く。影はフレームの外へはみ出してよい。"
-[node."comp.drop_shadow".params]
+[node."image.drop_shadow".params]
 color = "影の色（アルファは無視される。濃さは「不透明度」で決める）。"
 opacity = "影の濃さ。0〜1。"
 offset = "影を右と下へずらす量（コンポジションのピクセル）。"
 softness = "影をぼかす量（コンポジションのピクセル）。"
 
-[node."comp.stroke"]
+[node."image.stroke"]
 label = "ストローク"
 description = "画像の形（不透明な部分）の周りに、指定した幅の輪郭を描く。幅 0 なら画像は変わらない。"
-[node."comp.stroke".params]
+[node."image.stroke".params]
 color = "輪郭の色。アルファは輪郭の濃さに掛かる。"
 width = "輪郭の幅（コンポジションのピクセル。出力解像度で 48 ピクセルまで）。"
 position = "outside（輪郭の分だけ形が太る）または inside（形の縁を輪郭で置き換える）。"
 
-[node."comp.emboss"]
+[node."image.emboss"]
 label = "エンボス"
 description = "明るさと透明度を高さとみなし、浮き彫りのように光を当てる。平らな部分はそのまま。"
-[node."comp.emboss".params]
+[node."image.emboss".params]
 angle = "光の来る向き（度。0 が右、90 が下）。"
 amount = "凹凸の明暗の強さ。0 なら何も変わらない。"
 distance = "比べる 2 つの高さの間隔（コンポジションのピクセル）。"
@@ -1558,10 +1558,10 @@ in_min = "ランプの始点に対応する入力値。"
 in_max = "ランプの終点に対応する入力値。"
 stops = "ランプのカラーストップと、その間の補間方法。"
 
-[node."rasterize"]
+[node."image.rasterize"]
 label = "ラスタライズ"
 description = "ジオメトリを画像に描画する。"
-[node."rasterize".params]
+[node."image.rasterize".params]
 fill = "図形を塗りつぶす。"
 stroke_width = "ストローク幅（ピクセル。0 でストロークなし）。"
 color = "描画色。要素の Cd/alpha アトリビュートと接続された color 入力が優先される。"
@@ -1792,10 +1792,10 @@ layout = "配置"
 source = "ソース"
 transform = "トランスフォーム"
 
-[node."scatter.path_array"]
+[node."scatter.path"]
 label = "パス配列"
 description = "ソースジオメトリをパスに沿ってインスタンス化する。"
-[node."scatter.path_array".params]
+[node."scatter.path".params]
 count = "パスに沿うインスタンス数。"
 center_input = "インスタンス化の前に各ソースジオメトリをアンカーへ移動する。"
 piece_mode = "配るものの単位。whole は 1 本のワイヤが 1 ソース、instances はワイヤごとにインスタンスへ分解する（テキストなら 1 点に 1 文字）。"
@@ -1806,13 +1806,13 @@ rotation = "出力に適用するオイラー角（度）。2D の回転は Z �
 scale = "出力に適用する軸ごとの拡大率。"
 use_centroid = "ピボットではなく出力のバウンディングボックス中心を基準に回転・拡大縮小する。"
 pivot = "use_centroid がオフのときの回転・拡大縮小の原点。"
-[node."scatter.path_array".group]
+[node."scatter.path".group]
 transform = "トランスフォーム"
 
-[node."scatter.scatter"]
-label = "スキャッター"
+[node."scatter.random"]
+label = "ランダム配置"
 description = "ソースジオメトリを領域内にランダム配置でインスタンス化する。"
-[node."scatter.scatter".params]
+[node."scatter.random".params]
 count = "インスタンス数。"
 area = "配置領域のサイズ（ピクセル）。"
 area_z = "散布範囲の Z 方向の奥行き。0 より大きいと 3D の体積内に散布する。"
@@ -1827,7 +1827,7 @@ rotation = "出力に適用するオイラー角（度）。2D の回転は Z �
 scale = "出力に適用する軸ごとの拡大率。"
 use_centroid = "ピボットではなく出力のバウンディングボックス中心を基準に回転・拡大縮小する。"
 pivot = "use_centroid がオフのときの回転・拡大縮小の原点。"
-[node."scatter.scatter".group]
+[node."scatter.random".group]
 layout = "配置"
 source = "ソース"
 transform = "トランスフォーム"

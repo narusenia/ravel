@@ -89,7 +89,7 @@ const FOLDS: &[(&str, &str, &[Component])] = &[
         &[(Some("pivot_x"), 0.0), (Some("pivot_y"), 0.0), (None, 0.0)],
     ),
     (
-        "transform",
+        "image.transform",
         "translate",
         &[
             (Some("translate_x"), 0.0),
@@ -113,9 +113,9 @@ const FOLDS: &[(&str, &str, &[Component])] = &[
         &[(Some("spacing_x"), 20.0), (Some("spacing_y"), 20.0)],
     ),
     ("scatter.circular", "center", CENTER_2D),
-    ("scatter.scatter", "center", CENTER_2D),
+    ("scatter.random", "center", CENTER_2D),
     (
-        "scatter.scatter",
+        "scatter.random",
         "area",
         &[(Some("area_x"), 200.0), (Some("area_y"), 200.0)],
     ),
@@ -575,7 +575,7 @@ mod tests {
     /// `center` and the scatter extent `area`.
     #[test]
     fn every_foldable_pair_of_a_node_is_folded() {
-        let node = Node::new(NodeId::new(1), "scatter.scatter")
+        let node = Node::new(NodeId::new(1), "scatter.random")
             .with_output("output", DataTypeId::GEOMETRY)
             .with_param("area_x", ParameterValue::Float(120.0))
             .with_param("area_y", ParameterValue::Float(80.0))
@@ -851,7 +851,7 @@ mod tests {
         let inner = Graph::new().add_node(v4_rect(1, 5.0, 6.0)).unwrap();
         let outer = Graph::new()
             .add_node(
-                Node::new(NodeId::new(2), "subnet")
+                Node::new(NodeId::new(2), crate::network::SUBNET_TYPE_KEY)
                     .with_subnet(inner)
                     .with_output("out", DataTypeId::GEOMETRY),
             )

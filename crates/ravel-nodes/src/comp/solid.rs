@@ -89,7 +89,7 @@ impl NodeProcessor for CompSolidProcessor {
         let (width, height) = ctx.resolution;
         anyhow::ensure!(
             width > 0 && height > 0,
-            "comp.solid: evaluation resolution {width}x{height} is empty"
+            "generate.solid: evaluation resolution {width}x{height} is empty"
         );
         let output_tex = self
             .pool
@@ -135,7 +135,7 @@ mod tests {
     ) -> anyhow::Result<FrameBuffer> {
         let mut shaders = ShaderManager::new(gpu.clone());
         let pool = Arc::new(Mutex::new(TexturePool::new(gpu.clone(), 64 * 1024 * 1024)));
-        let node = Node::new(ravel_core::id::NodeId::new(1), "comp.solid");
+        let node = Node::new(ravel_core::id::NodeId::new(1), "generate.solid");
         let processor = CompSolidProcessor::new(gpu.clone(), &mut shaders, pool, &node);
         let mut params = ResolvedParams::default();
         params.set("color", ResolvedValue::Vec4(color));

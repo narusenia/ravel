@@ -1229,7 +1229,7 @@ mod tests {
     fn a_binding_inside_a_subnet_is_reached() {
         let inner = Graph::new().add_node(title_node()).unwrap();
         let outer = Graph::new()
-            .add_node(Node::new(NodeId::new(9), "subnet").with_subnet(inner))
+            .add_node(Node::new(NodeId::new(9), crate::network::SUBNET_TYPE_KEY).with_subnet(inner))
             .unwrap();
         let document = with_network(&headline_document(), outer);
 
@@ -1782,7 +1782,7 @@ mod tests {
     fn media_document() -> Document {
         let network = Graph::new()
             .add_node(
-                Node::new(media_node(), "media")
+                Node::new(media_node(), "image.media")
                     .with_output("frame", DataTypeId::FRAME_BUFFER)
                     .with_param(
                         "asset_id",
@@ -2260,7 +2260,7 @@ mod tests {
         let root = project_with_footage();
         let network = Graph::new()
             .add_node(
-                Node::new(media_node(), "media")
+                Node::new(media_node(), "image.media")
                     .with_output("frame", DataTypeId::FRAME_BUFFER)
                     .with_param(
                         "asset_id",
@@ -2625,7 +2625,7 @@ mod tests {
             &media_document(),
             Graph::new()
                 .add_node(
-                    Node::new(media_node(), "media")
+                    Node::new(media_node(), "image.media")
                         .with_output("frame", DataTypeId::FRAME_BUFFER)
                         .with_param("asset_id", ParameterValue::String("never imported".into())),
                 )

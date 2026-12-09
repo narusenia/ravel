@@ -61,7 +61,7 @@ fn identical_parameters_create_no_new_bind_groups_or_uniforms() {
     };
     let mut shaders = ShaderManager::new(gpu.clone());
     let pool = test_pool(&gpu);
-    let node = Node::new(NodeId::new(1), "blur")
+    let node = Node::new(NodeId::new(1), "image.blur")
         .with_input("image", &[DataTypeId::FRAME_BUFFER])
         .with_output("output", DataTypeId::FRAME_BUFFER);
     let processor = BlurProcessor::new(gpu.clone(), &mut shaders, pool, &node);
@@ -76,7 +76,7 @@ fn identical_parameters_create_no_new_bind_groups_or_uniforms() {
                 &ResolvedParams::default(),
                 scope,
             )
-            .expect("blur");
+            .expect("image.blur");
         // The readback is the frame's flush point; dropping the output then
         // returns its texture to the pool for the next evaluation.
         let fb = readback(&out);
@@ -132,14 +132,14 @@ fn a_frame_of_gpu_nodes_submits_once() {
     // source → blur → color_correct → merge.A, source → merge.B
     let source =
         Node::new(NodeId::new(1), "test.source").with_output("out", DataTypeId::FRAME_BUFFER);
-    let blur = Node::new(NodeId::new(2), "blur")
+    let blur = Node::new(NodeId::new(2), "image.blur")
         .with_input("image", &[DataTypeId::FRAME_BUFFER])
         .with_output("output", DataTypeId::FRAME_BUFFER);
-    let cc = Node::new(NodeId::new(3), "color_correct")
+    let cc = Node::new(NodeId::new(3), "color.grade")
         .with_input("image", &[DataTypeId::FRAME_BUFFER])
         .with_output("output", DataTypeId::FRAME_BUFFER)
         .with_param("brightness", ParameterValue::Float(0.1));
-    let merge = Node::new(NodeId::new(4), "merge")
+    let merge = Node::new(NodeId::new(4), "image.merge")
         .with_input("A", &[DataTypeId::FRAME_BUFFER])
         .with_input("B", &[DataTypeId::FRAME_BUFFER])
         .with_output("output", DataTypeId::FRAME_BUFFER)
@@ -230,7 +230,7 @@ fn a_rasterize_frame_submits_once_at_the_readback() {
     };
     let mut shaders = ShaderManager::new(gpu.clone());
     let pool = test_pool(&gpu);
-    let node = Node::new(NodeId::new(1), "rasterize")
+    let node = Node::new(NodeId::new(1), "image.rasterize")
         .with_input("geometry", &[DataTypeId::GEOMETRY])
         .with_output("output", DataTypeId::FRAME_BUFFER);
     let processor = RasterizeProcessor::new(gpu.clone(), &mut shaders, pool, &node);
@@ -246,7 +246,7 @@ fn a_rasterize_frame_submits_once_at_the_readback() {
             &ResolvedParams::default(),
             &mut scope,
         )
-        .expect("rasterize");
+        .expect("image.rasterize");
     assert_eq!(
         before.delta(&gpu.dispatch_stats()).submits,
         0,
@@ -279,7 +279,7 @@ fn the_pending_render_attachment_is_not_reused_before_the_flush() {
     };
     let mut shaders = ShaderManager::new(gpu.clone());
     let pool = test_pool(&gpu);
-    let node = Node::new(NodeId::new(1), "rasterize")
+    let node = Node::new(NodeId::new(1), "image.rasterize")
         .with_input("geometry", &[DataTypeId::GEOMETRY])
         .with_output("output", DataTypeId::FRAME_BUFFER);
     let processor = RasterizeProcessor::new(gpu.clone(), &mut shaders, pool.clone(), &node);
@@ -294,7 +294,7 @@ fn the_pending_render_attachment_is_not_reused_before_the_flush() {
             &ResolvedParams::default(),
             &mut scope,
         )
-        .expect("rasterize");
+        .expect("image.rasterize");
 
     // Must match the attachment key the rasterizer acquires: premultiplied
     // Rgba16Float, drawn into and then sampled.

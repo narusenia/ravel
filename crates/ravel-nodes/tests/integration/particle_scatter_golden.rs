@@ -104,7 +104,7 @@ fn shapes_on_particles() -> FrameBuffer {
                 ("use_centroid", ParameterValue::Bool(false)),
             ],
         ),
-        node(&registry, "rasterize", 5, &[]),
+        node(&registry, "image.rasterize", 5, &[]),
     ];
     let mut graph = Graph::new();
     let mut evaluator = Evaluator::new();
@@ -115,7 +115,7 @@ fn shapes_on_particles() -> FrameBuffer {
             "shape.rect" => Arc::new(RectProcessor),
             "scatter.points" => Arc::new(PointsProcessor::from_node(node)),
             "geometry.transform" => Arc::new(GeometryTransformProcessor),
-            "rasterize" => Arc::new(RasterizeProcessor::from_node(node)),
+            "image.rasterize" => Arc::new(RasterizeProcessor::from_node(node)),
             other => panic!("no CPU processor wired for {other}"),
         };
         evaluator.register(node.id, processor);

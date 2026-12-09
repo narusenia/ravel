@@ -98,7 +98,7 @@ fn processor(node: &Node) -> Arc<dyn NodeProcessor> {
         "field.multiply" => Arc::new(MultiplyFieldProcessor),
         "field.add" => Arc::new(AddFieldProcessor),
         "field.apply" => Arc::new(ApplyFieldProcessor::from_node(node)),
-        "rasterize" => Arc::new(RasterizeProcessor::from_node(node)),
+        "image.rasterize" => Arc::new(RasterizeProcessor::from_node(node)),
         other => panic!("no CPU processor wired for {other}"),
     }
 }
@@ -340,8 +340,8 @@ fn wavy_grid() -> (Graph, Evaluator) {
                 ("components", text("xy")),
             ],
         ),
-        node(&registry, "rasterize", 7, &[]),
-        node(&registry, "rasterize", 8, &[]),
+        node(&registry, "image.rasterize", 7, &[]),
+        node(&registry, "image.rasterize", 8, &[]),
     ];
     wire(
         &nodes,
@@ -527,7 +527,7 @@ fn stagger_row() -> (Graph, Evaluator) {
                 ("combine", text("add")),
             ],
         ),
-        node(&registry, "rasterize", 9, &[]),
+        node(&registry, "image.rasterize", 9, &[]),
     ];
     wire(
         &nodes,
@@ -759,7 +759,7 @@ fn staggered_pieces() -> (Graph, Evaluator) {
                 ("combine", text("add")),
             ],
         ),
-        node(&registry, "rasterize", 10, &[]),
+        node(&registry, "image.rasterize", 10, &[]),
     ];
     wire(
         &nodes,

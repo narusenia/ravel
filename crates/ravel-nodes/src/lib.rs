@@ -298,7 +298,7 @@ mod tests {
         let frames = MediaFrameCache::standalone();
 
         let blur = |id: u64, radius: f32| {
-            Node::new(NodeId::new(id), "blur")
+            Node::new(NodeId::new(id), "image.blur")
                 .with_input("input", &[DataTypeId::FRAME_BUFFER])
                 .with_output("output", DataTypeId::FRAME_BUFFER)
                 .with_param("radius", ParameterValue::Float(radius))
@@ -342,43 +342,43 @@ mod tests {
         // the `Document` at process time, so a layer edit must invalidate
         // rather than rebuild (and recompile the shader).
         for (id, type_key) in [
-            "blur",
-            "color_correct",
-            "transform",
-            "merge",
-            "rasterize",
+            "image.blur",
+            "color.grade",
+            "image.transform",
+            "image.merge",
+            "image.rasterize",
             "comp.opacity",
-            "comp.solid",
-            "comp.fill",
-            "comp.tint",
-            "comp.alpha",
-            "comp.brightness_contrast",
-            "comp.hue_saturation",
-            "comp.levels",
-            "comp.curves",
-            "comp.lift_gamma_gain",
-            "comp.hsl_curves",
-            "comp.directional_blur",
-            "comp.radial_blur",
-            "comp.sharpen",
-            "comp.warp",
-            "comp.lens_distortion",
-            "comp.ripple",
-            "comp.mirror",
-            "comp.tile",
-            "comp.mask",
-            "comp.key",
-            "comp.gradient",
-            "comp.noise",
-            "comp.fractal",
-            "comp.checkerboard",
-            "comp.glow",
-            "comp.drop_shadow",
-            "comp.stroke",
-            "comp.emboss",
-            "comp.time_remap",
-            "comp.freeze_frame",
-            "comp.frame_blend",
+            "generate.solid",
+            "color.fill",
+            "color.tint",
+            "image.alpha",
+            "color.brightness_contrast",
+            "color.hue_saturation",
+            "color.levels",
+            "color.curves",
+            "color.lift_gamma_gain",
+            "color.hsl_curves",
+            "image.directional_blur",
+            "image.radial_blur",
+            "image.sharpen",
+            "image.warp",
+            "image.lens_distortion",
+            "image.ripple",
+            "image.mirror",
+            "image.tile",
+            "image.mask",
+            "image.key",
+            "generate.gradient",
+            "generate.noise",
+            "generate.mandelbrot",
+            "generate.checkerboard",
+            "image.glow",
+            "image.drop_shadow",
+            "image.stroke",
+            "image.emboss",
+            "time.remap",
+            "time.freeze",
+            "time.frame_blend",
             "comp.transform",
             "comp.merge.normal",
             "comp.merge.adjustment",
@@ -396,7 +396,7 @@ mod tests {
         }
 
         // A processor that reads the node at construction must say so.
-        let constant = Node::new(NodeId::new(99), "constant")
+        let constant = Node::new(NodeId::new(99), "value.constant")
             .with_output("value", DataTypeId::SCALAR)
             .with_param("value", ParameterValue::Float(1.0));
         let proc =
@@ -419,7 +419,7 @@ mod tests {
 
         let node = |id: u64, key: &str| reg.create_node(key, NodeId::new(id)).expect(key);
         let mut graph = Graph::new();
-        for (id, key) in [(1, "comp.solid"), (2, "comp.tint"), (3, "comp.alpha")] {
+        for (id, key) in [(1, "generate.solid"), (2, "color.tint"), (3, "image.alpha")] {
             graph = graph.add_node(node(id, key)).unwrap();
         }
         for (edge, from, to) in [(1, 1, 2), (2, 2, 3)] {
@@ -463,109 +463,103 @@ mod tests {
     );
     const GRADE_ANIMATION: &[AnimCase] = &[
         (
-            "comp.brightness_contrast",
+            "color.brightness_contrast",
             "brightness",
             [0.0; 4],
             [0.5; 4],
             &[],
         ),
         (
-            "comp.brightness_contrast",
+            "color.brightness_contrast",
             "contrast",
             [1.0; 4],
             [2.0; 4],
             &[],
         ),
         (
-            "comp.brightness_contrast",
+            "color.brightness_contrast",
             "pivot",
             [0.5; 4],
             [0.0; 4],
             &[("contrast", 2.0)],
         ),
-        ("comp.hue_saturation", "hue", [0.0; 4], [120.0; 4], &[]),
-        ("comp.hue_saturation", "saturation", [1.0; 4], [0.0; 4], &[]),
-        ("comp.levels", "in_black", [0.0; 4], [0.25; 4], &[]),
-        ("comp.levels", "in_white", [1.0; 4], [0.5; 4], &[]),
-        ("comp.levels", "gamma", [1.0; 4], [2.0; 4], &[]),
-        ("comp.levels", "out_black", [0.0; 4], [0.5; 4], &[]),
-        ("comp.levels", "out_white", [1.0; 4], [0.5; 4], &[]),
+        ("color.hue_saturation", "hue", [0.0; 4], [120.0; 4], &[]),
         (
-            "comp.lift_gamma_gain",
+            "color.hue_saturation",
+            "saturation",
+            [1.0; 4],
+            [0.0; 4],
+            &[],
+        ),
+        ("color.levels", "in_black", [0.0; 4], [0.25; 4], &[]),
+        ("color.levels", "in_white", [1.0; 4], [0.5; 4], &[]),
+        ("color.levels", "gamma", [1.0; 4], [2.0; 4], &[]),
+        ("color.levels", "out_black", [0.0; 4], [0.5; 4], &[]),
+        ("color.levels", "out_white", [1.0; 4], [0.5; 4], &[]),
+        (
+            "color.lift_gamma_gain",
             "lift",
             [0.0; 4],
             [-0.5, 0.0, 0.0, 0.0],
             &[],
         ),
         (
-            "comp.lift_gamma_gain",
+            "color.lift_gamma_gain",
             "gamma",
             [1.0; 4],
             [2.0, 1.0, 1.0, 1.0],
             &[],
         ),
         (
-            "comp.lift_gamma_gain",
+            "color.lift_gamma_gain",
             "gain",
             [1.0; 4],
             [2.0, 1.0, 1.0, 1.0],
             &[],
         ),
-        ("color_correct", "temperature", [0.0; 4], [1.0; 4], &[]),
-        ("color_correct", "tint", [0.0; 4], [1.0; 4], &[]),
-        ("color_correct", "exposure", [0.0; 4], [1.0; 4], &[]),
-        ("color_correct", "brightness", [0.0; 4], [0.5; 4], &[]),
-        ("color_correct", "contrast", [1.0; 4], [2.0; 4], &[]),
-        ("color_correct", "saturation", [1.0; 4], [0.0; 4], &[]),
+        ("color.grade", "temperature", [0.0; 4], [1.0; 4], &[]),
+        ("color.grade", "tint", [0.0; 4], [1.0; 4], &[]),
+        ("color.grade", "exposure", [0.0; 4], [1.0; 4], &[]),
+        ("color.grade", "brightness", [0.0; 4], [0.5; 4], &[]),
+        ("color.grade", "contrast", [1.0; 4], [2.0; 4], &[]),
+        ("color.grade", "saturation", [1.0; 4], [0.0; 4], &[]),
         (
-            "color_correct",
+            "color.grade",
             "highlights",
             [0.0; 4],
             [1.0; 4],
             &[("exposure", 1.3)],
         ),
-        ("color_correct", "shadows", [0.0; 4], [1.0; 4], &[]),
+        ("color.grade", "shadows", [0.0; 4], [1.0; 4], &[]),
         (
-            "color_correct",
+            "color.grade",
             "whites",
             [0.0; 4],
             [1.0; 4],
             &[("exposure", 1.3)],
         ),
         (
-            "color_correct",
+            "color.grade",
             "blacks",
             [0.0; 4],
             [1.0; 4],
             &[("exposure", -1.5)],
         ),
-        ("color_correct", "vibrance", [0.0; 4], [1.0; 4], &[]),
+        ("color.grade", "vibrance", [0.0; 4], [1.0; 4], &[]),
+        ("color.grade", "lift", [0.0; 4], [-0.5, 0.0, 0.0, 0.0], &[]),
+        ("color.grade", "gamma", [1.0; 4], [2.0, 1.0, 1.0, 1.0], &[]),
+        ("color.grade", "gain", [1.0; 4], [2.0, 1.0, 1.0, 1.0], &[]),
+        ("color.grade", "fade", [0.0; 4], [0.5; 4], &[]),
+        ("color.grade", "vignette", [0.0; 4], [-1.0; 4], &[]),
         (
-            "color_correct",
-            "lift",
-            [0.0; 4],
-            [-0.5, 0.0, 0.0, 0.0],
-            &[],
-        ),
-        (
-            "color_correct",
-            "gamma",
-            [1.0; 4],
-            [2.0, 1.0, 1.0, 1.0],
-            &[],
-        ),
-        ("color_correct", "gain", [1.0; 4], [2.0, 1.0, 1.0, 1.0], &[]),
-        ("color_correct", "fade", [0.0; 4], [0.5; 4], &[]),
-        ("color_correct", "vignette", [0.0; 4], [-1.0; 4], &[]),
-        (
-            "color_correct",
+            "color.grade",
             "vignette_midpoint",
             [0.5; 4],
             [0.9; 4],
             &[("vignette", -1.0)],
         ),
         (
-            "color_correct",
+            "color.grade",
             "vignette_feather",
             [0.5; 4],
             [0.1; 4],
@@ -573,13 +567,13 @@ mod tests {
         ),
     ];
     const GRADE_NODES: [&str; 7] = [
-        "color_correct",
-        "comp.brightness_contrast",
-        "comp.hue_saturation",
-        "comp.levels",
-        "comp.curves",
-        "comp.lift_gamma_gain",
-        "comp.hsl_curves",
+        "color.grade",
+        "color.brightness_contrast",
+        "color.hue_saturation",
+        "color.levels",
+        "color.curves",
+        "color.lift_gamma_gain",
+        "color.hsl_curves",
     ];
 
     /// `comp.solid` (a mid-tone colour) feeding `type_key`, evaluated at
@@ -600,7 +594,7 @@ mod tests {
         let mut reg = ravel_core::registry::NodeRegistry::new();
         builtin::register_builtins(&mut reg);
 
-        let mut solid = reg.create_node("comp.solid", NodeId::new(1)).unwrap();
+        let mut solid = reg.create_node("generate.solid", NodeId::new(1)).unwrap();
         let mut node = reg.create_node(type_key, NodeId::new(2)).expect(type_key);
         let set = |node: &mut Node, key: &str, value: ParameterValue| {
             node.parameters
@@ -680,19 +674,19 @@ mod tests {
     /// The image-effect nodes of the effects library (blur / distortion, then
     /// mirror / tile / mask / key).
     const FX_NODES: [&str; 13] = [
-        "comp.directional_blur",
-        "comp.radial_blur",
-        "comp.sharpen",
-        "comp.warp",
-        "comp.lens_distortion",
-        "comp.ripple",
-        "comp.mirror",
-        "comp.tile",
-        "comp.mask",
-        "comp.key",
-        "comp.time_remap",
-        "comp.freeze_frame",
-        "comp.frame_blend",
+        "image.directional_blur",
+        "image.radial_blur",
+        "image.sharpen",
+        "image.warp",
+        "image.lens_distortion",
+        "image.ripple",
+        "image.mirror",
+        "image.tile",
+        "image.mask",
+        "image.key",
+        "time.remap",
+        "time.freeze",
+        "time.frame_blend",
     ];
 
     /// Every effect node, built from the registry's own template, evaluates
@@ -707,7 +701,7 @@ mod tests {
         builtin::register_builtins(&mut reg);
         for type_key in FX_NODES {
             let mut graph = Graph::new()
-                .add_node(reg.create_node("comp.solid", NodeId::new(1)).unwrap())
+                .add_node(reg.create_node("generate.solid", NodeId::new(1)).unwrap())
                 .unwrap()
                 .add_node(reg.create_node(type_key, NodeId::new(2)).unwrap())
                 .unwrap()
@@ -721,8 +715,8 @@ mod tests {
                 .unwrap();
             // The second input: a warp's map, a mask's geometry.
             let second = match type_key {
-                "comp.warp" => Some("comp.solid"),
-                "comp.mask" => Some("shape.rect"),
+                "image.warp" => Some("generate.solid"),
+                "image.mask" => Some("shape.rect"),
                 _ => None,
             };
             if let Some(second) = second {
@@ -749,7 +743,7 @@ mod tests {
                 .to_frame_buffer()
                 .expect("readback");
             assert_eq!((fb.width, fb.height), (4, 4), "{type_key}");
-            if type_key == "comp.mask" {
+            if type_key == "image.mask" {
                 // Which pixels the default rectangle covers is `rasterize`'s
                 // business (tested in `comp/mask.rs`); here the chain only has
                 // to evaluate.
@@ -778,6 +772,7 @@ mod tests {
             for p in &reg.get(type_key).unwrap().default_params {
                 match p.value {
                     ParameterValue::Float(_)
+                    | ParameterValue::Int(_)
                     | ParameterValue::Channel2(_)
                     | ParameterValue::Channel4(_) => {}
                     // The dropdowns and the switches are not animatable.
@@ -815,46 +810,53 @@ mod tests {
             &'static [(&'static str, f32)],
         );
         let cases: &[Case] = &[
-            ("comp.directional_blur", "length", 0.0, 6.0, None, &[]),
+            ("image.directional_blur", "length", 0.0, 6.0, None, &[]),
             (
-                "comp.directional_blur",
+                "image.directional_blur",
                 "angle",
                 0.0,
                 90.0,
                 None,
                 &[("length", 6.0)],
             ),
-            ("comp.radial_blur", "angle", 0.0, 60.0, Some("spin"), &[]),
-            ("comp.radial_blur", "zoom", 0.0, 0.8, Some("zoom"), &[]),
+            ("image.radial_blur", "angle", 0.0, 60.0, Some("spin"), &[]),
+            ("image.radial_blur", "zoom", 0.0, 0.8, Some("zoom"), &[]),
             (
-                "comp.radial_blur",
+                "image.radial_blur",
                 "center",
                 0.5,
                 0.0,
                 Some("spin"),
                 &[("angle", 60.0)],
             ),
-            ("comp.sharpen", "amount", 0.0, 3.0, None, &[]),
-            ("comp.sharpen", "radius", 0.0, 3.0, None, &[("amount", 3.0)]),
-            ("comp.warp", "amount", 0.0, 3.0, None, &[]),
-            ("comp.lens_distortion", "amount", 0.0, 0.9, None, &[]),
+            ("image.sharpen", "amount", 0.0, 3.0, None, &[]),
             (
-                "comp.lens_distortion",
+                "image.sharpen",
+                "radius",
+                0.0,
+                3.0,
+                None,
+                &[("amount", 3.0)],
+            ),
+            ("image.warp", "amount", 0.0, 3.0, None, &[]),
+            ("image.lens_distortion", "amount", 0.0, 0.9, None, &[]),
+            (
+                "image.lens_distortion",
                 "center",
                 0.5,
                 0.0,
                 None,
                 &[("amount", 0.9)],
             ),
-            ("comp.ripple", "amplitude", 0.0, 3.0, None, &[]),
-            ("comp.ripple", "wavelength", 20.0, 3.0, None, &[]),
-            ("comp.ripple", "phase", 0.0, 0.3, None, &[]),
-            ("comp.ripple", "center", 0.5, 0.0, None, &[]),
-            ("comp.tile", "columns", 1.0, 3.0, None, &[]),
-            ("comp.tile", "rows", 1.0, 3.0, None, &[]),
-            ("comp.key", "tolerance", 0.0, 1.0, None, &[]),
+            ("image.ripple", "amplitude", 0.0, 3.0, None, &[]),
+            ("image.ripple", "wavelength", 20.0, 3.0, None, &[]),
+            ("image.ripple", "phase", 0.0, 0.3, None, &[]),
+            ("image.ripple", "center", 0.5, 0.0, None, &[]),
+            ("image.tile", "columns", 1.0, 3.0, None, &[]),
+            ("image.tile", "rows", 1.0, 3.0, None, &[]),
+            ("image.key", "tolerance", 0.0, 1.0, None, &[]),
             (
-                "comp.key",
+                "image.key",
                 "softness",
                 0.0,
                 1.0,
@@ -863,7 +865,7 @@ mod tests {
             ),
             // Luma key: key luminance 0 -> 1 flips which checker squares go.
             (
-                "comp.key",
+                "image.key",
                 "key_color",
                 0.0,
                 1.0,
@@ -892,9 +894,16 @@ mod tests {
                 curve.insert(10, b, Interpolation::Linear);
                 AnimationChannel::keyframes(curve)
             };
+            let keyed_int = |a: f32, b: f32| {
+                let mut curve = ravel_core::animation::IntKeyframeCurve::new();
+                curve.insert(0, a.round() as i32, Interpolation::Linear);
+                curve.insert(10, b.round() as i32, Interpolation::Linear);
+                ravel_core::animation::IntChannel::keyframes(curve)
+            };
             let slot = node.parameters.iter_mut().find(|p| p.key == key).unwrap();
             slot.value = match slot.value {
                 ParameterValue::Float(_) => ParameterValue::Channel(keyed(from, to)),
+                ParameterValue::Int(_) => ParameterValue::IntChannel(keyed_int(from, to)),
                 ParameterValue::Channel2(_) => {
                     ParameterValue::Channel2([keyed(from, to), keyed(from, to)])
                 }
@@ -936,7 +945,7 @@ mod tests {
                     InputPortIndex(0),
                 )
                 .unwrap();
-            let graph = if type_key == "comp.warp" {
+            let graph = if type_key == "image.warp" {
                 graph
                     .add_node(
                         Node::new(NodeId::new(3), "test.map")
@@ -1025,12 +1034,12 @@ mod tests {
                 .expect("mode options")
                 .to_vec()
         };
-        assert_eq!(offered("comp.mirror"), builtin::COMP_MIRROR_MODES);
-        assert_eq!(offered("comp.key"), builtin::COMP_KEY_MODES);
-        for mode in offered("comp.mirror") {
+        assert_eq!(offered("image.mirror"), builtin::COMP_MIRROR_MODES);
+        assert_eq!(offered("image.key"), builtin::COMP_KEY_MODES);
+        for mode in offered("image.mirror") {
             assert!(comp::comp_mirror_mode_is_known(&mode), "{mode}");
         }
-        for mode in offered("comp.key") {
+        for mode in offered("image.key") {
             assert!(comp::comp_key_mode_is_known(&mode), "{mode}");
         }
     }
@@ -1042,7 +1051,7 @@ mod tests {
         let mut reg = ravel_core::registry::NodeRegistry::new();
         builtin::register_builtins(&mut reg);
         let offered = reg
-            .param_options("comp.time_remap", "interpolation")
+            .param_options("time.remap", "interpolation")
             .expect("interpolation options");
         assert_eq!(offered, builtin::COMP_TIME_REMAP_INTERPOLATIONS);
         for value in offered {
@@ -1060,7 +1069,7 @@ mod tests {
         let mut reg = ravel_core::registry::NodeRegistry::new();
         builtin::register_builtins(&mut reg);
         let offered = reg
-            .param_options("comp.radial_blur", "mode")
+            .param_options("image.radial_blur", "mode")
             .expect("mode options");
         assert_eq!(
             offered.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -1129,7 +1138,7 @@ mod tests {
         let mut reg = ravel_core::registry::NodeRegistry::new();
         builtin::register_builtins(&mut reg);
         let offered = reg
-            .param_options("comp.alpha", "mode")
+            .param_options("image.alpha", "mode")
             .expect("mode options");
         assert_eq!(
             offered.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -1197,7 +1206,7 @@ mod tests {
         let gpu = GpuContext::new_blocking().expect("GPU required");
         let mut shaders = ShaderManager::new(gpu.clone());
 
-        let node = Node::new(NodeId::new(1), "constant")
+        let node = Node::new(NodeId::new(1), "value.constant")
             .with_output("value", DataTypeId::SCALAR)
             .with_param("value", ParameterValue::Float(7.0));
         let graph = Graph::new().add_node(node).unwrap();
@@ -1220,7 +1229,7 @@ mod tests {
         // constant(0.5) feeds a FrameBuffer-producing chain is hard to test
         // without a FrameBuffer source. Instead test that color_correct registers
         // correctly by building: color_correct node.
-        let cc_node = Node::new(NodeId::new(1), "color_correct")
+        let cc_node = Node::new(NodeId::new(1), "color.grade")
             .with_input("image", &[DataTypeId::FRAME_BUFFER])
             .with_output("output", DataTypeId::FRAME_BUFFER)
             .with_param("brightness", ParameterValue::Float(0.0))
@@ -1248,7 +1257,7 @@ mod tests {
         let pool = shared_texture_pool(&gpu);
         let frames = MediaFrameCache::standalone();
         let mut shaders = ShaderManager::new(gpu.clone());
-        let node = Node::new(NodeId::new(1), "rasterize");
+        let node = Node::new(NodeId::new(1), "image.rasterize");
         let mut scope = Evaluator::new();
         let geo: Arc<dyn ravel_core::types::NodeData> = Arc::new(Geometry::new());
         let processor = processor_for_node(&node, &gpu, &mut shaders, &pool, &frames).unwrap();
@@ -1364,21 +1373,21 @@ mod tests {
         // We'll manually provide FrameBuffer inputs and test the chain:
         // color_correct(identity) → merge(add)
 
-        let cc_a = Node::new(NodeId::new(1), "color_correct")
+        let cc_a = Node::new(NodeId::new(1), "color.grade")
             .with_input("image", &[DataTypeId::FRAME_BUFFER])
             .with_output("output", DataTypeId::FRAME_BUFFER)
             .with_param("brightness", ParameterValue::Float(0.0))
             .with_param("contrast", ParameterValue::Float(1.0))
             .with_param("saturation", ParameterValue::Float(1.0));
 
-        let cc_b = Node::new(NodeId::new(2), "color_correct")
+        let cc_b = Node::new(NodeId::new(2), "color.grade")
             .with_input("image", &[DataTypeId::FRAME_BUFFER])
             .with_output("output", DataTypeId::FRAME_BUFFER)
             .with_param("brightness", ParameterValue::Float(0.0))
             .with_param("contrast", ParameterValue::Float(1.0))
             .with_param("saturation", ParameterValue::Float(1.0));
 
-        let merge = Node::new(NodeId::new(3), "merge")
+        let merge = Node::new(NodeId::new(3), "image.merge")
             .with_input("A", &[DataTypeId::FRAME_BUFFER])
             .with_input("B", &[DataTypeId::FRAME_BUFFER])
             .with_output("output", DataTypeId::FRAME_BUFFER)
@@ -1459,16 +1468,16 @@ mod tests {
     /// The generators (no input) and the stylize nodes (one image input) of
     /// the effects library.
     const GENERATE_NODES: [&str; 4] = [
-        "comp.gradient",
-        "comp.noise",
-        "comp.fractal",
-        "comp.checkerboard",
+        "generate.gradient",
+        "generate.noise",
+        "generate.mandelbrot",
+        "generate.checkerboard",
     ];
     const STYLIZE_NODES: [&str; 4] = [
-        "comp.glow",
-        "comp.drop_shadow",
-        "comp.stroke",
-        "comp.emboss",
+        "image.glow",
+        "image.drop_shadow",
+        "image.stroke",
+        "image.emboss",
     ];
 
     /// Evaluate `type_key` (built from the registry's template) over a fixed
@@ -1502,6 +1511,7 @@ mod tests {
             let slot = slot(&mut node, key);
             slot.value = match slot.value {
                 ParameterValue::Channel2(_) => ParameterValue::vec2(*v, *v),
+                ParameterValue::Int(_) => ParameterValue::Int(v.round() as i32),
                 _ => ParameterValue::Float(*v),
             };
         }
@@ -1515,9 +1525,16 @@ mod tests {
                 curve.insert(10, to, Interpolation::Linear);
                 AnimationChannel::keyframes(curve)
             };
+            let keyed_int = || {
+                let mut curve = ravel_core::animation::IntKeyframeCurve::new();
+                curve.insert(0, from.round() as i32, Interpolation::Linear);
+                curve.insert(10, to.round() as i32, Interpolation::Linear);
+                ravel_core::animation::IntChannel::keyframes(curve)
+            };
             let slot = slot(&mut node, key);
             slot.value = match slot.value {
                 ParameterValue::Float(_) => ParameterValue::Channel(keyed()),
+                ParameterValue::Int(_) => ParameterValue::IntChannel(keyed_int()),
                 ParameterValue::Channel2(_) => ParameterValue::Channel2([keyed(), keyed()]),
                 ParameterValue::Channel4(_) => {
                     ParameterValue::Channel4([keyed(), keyed(), keyed(), keyed()])
@@ -1614,6 +1631,7 @@ mod tests {
             for p in &reg.get(type_key).unwrap().default_params {
                 match p.value {
                     ParameterValue::Float(_)
+                    | ParameterValue::Int(_)
                     | ParameterValue::Channel2(_)
                     | ParameterValue::Channel4(_) => {}
                     ParameterValue::Ramp(_) => assert_eq!(p.key, "stops"),
@@ -1630,21 +1648,24 @@ mod tests {
             reg.param_options(type_key, key).expect("options").to_vec()
         };
         assert_eq!(
-            offered("comp.gradient", "type"),
+            offered("generate.gradient", "type"),
             builtin::COMP_GRADIENT_TYPES
         );
-        assert_eq!(offered("comp.fractal", "type"), builtin::COMP_FRACTAL_TYPES);
         assert_eq!(
-            offered("comp.stroke", "position"),
+            offered("generate.mandelbrot", "type"),
+            builtin::COMP_FRACTAL_TYPES
+        );
+        assert_eq!(
+            offered("image.stroke", "position"),
             builtin::COMP_STROKE_POSITIONS
         );
-        for t in offered("comp.gradient", "type") {
+        for t in offered("generate.gradient", "type") {
             assert!(comp::comp_gradient_type_is_known(&t), "{t}");
         }
-        for t in offered("comp.fractal", "type") {
+        for t in offered("generate.mandelbrot", "type") {
             assert!(comp::comp_fractal_type_is_known(&t), "{t}");
         }
-        for t in offered("comp.stroke", "position") {
+        for t in offered("image.stroke", "position") {
             assert!(comp::comp_stroke_position_is_known(&t), "{t}");
         }
     }
@@ -1663,57 +1684,57 @@ mod tests {
             &'static [(&'static str, &'static str)],
         );
         let cases: &[Case] = &[
-            ("comp.gradient", "start", 0.0, 0.4, &[], &[]),
-            ("comp.gradient", "end", 1.0, 0.6, &[], &[]),
-            ("comp.noise", "scale", 40.0, 10.0, &[], &[]),
-            ("comp.noise", "octaves", 1.0, 4.0, &[], &[]),
+            ("generate.gradient", "start", 0.0, 0.4, &[], &[]),
+            ("generate.gradient", "end", 1.0, 0.6, &[], &[]),
+            ("generate.noise", "scale", 40.0, 10.0, &[], &[]),
+            ("generate.noise", "octaves", 1.0, 4.0, &[], &[]),
             (
-                "comp.noise",
+                "generate.noise",
                 "roughness",
                 0.1,
                 0.9,
                 &[("octaves", 4.0)],
                 &[],
             ),
-            ("comp.noise", "seed", 0.0, 5.0, &[], &[]),
-            ("comp.noise", "offset", 0.0, 20.0, &[], &[]),
-            ("comp.noise", "color_a", 0.0, 0.5, &[], &[]),
-            ("comp.noise", "color_b", 1.0, 0.5, &[], &[]),
-            ("comp.fractal", "center", -0.5, 0.2, &[], &[]),
-            ("comp.fractal", "zoom", 1.0, 4.0, &[], &[]),
-            ("comp.fractal", "iterations", 3.0, 60.0, &[], &[]),
+            ("generate.noise", "seed", 0.0, 5.0, &[], &[]),
+            ("generate.noise", "offset", 0.0, 20.0, &[], &[]),
+            ("generate.noise", "color_a", 0.0, 0.5, &[], &[]),
+            ("generate.noise", "color_b", 1.0, 0.5, &[], &[]),
+            ("generate.mandelbrot", "center", -0.5, 0.2, &[], &[]),
+            ("generate.mandelbrot", "zoom", 1.0, 4.0, &[], &[]),
+            ("generate.mandelbrot", "iterations", 3.0, 60.0, &[], &[]),
             (
-                "comp.fractal",
+                "generate.mandelbrot",
                 "julia",
                 -0.8,
                 0.3,
                 &[],
                 &[("type", "julia")],
             ),
-            ("comp.fractal", "inside", 0.0, 1.0, &[], &[]),
-            ("comp.checkerboard", "size", 2.0, 3.0, &[], &[]),
-            ("comp.checkerboard", "offset", 0.0, 1.0, &[], &[]),
-            ("comp.checkerboard", "color_a", 1.0, 0.0, &[], &[]),
+            ("generate.mandelbrot", "inside", 0.0, 1.0, &[], &[]),
+            ("generate.checkerboard", "size", 2.0, 3.0, &[], &[]),
+            ("generate.checkerboard", "offset", 0.0, 1.0, &[], &[]),
+            ("generate.checkerboard", "color_a", 1.0, 0.0, &[], &[]),
             (
-                "comp.checkerboard",
+                "generate.checkerboard",
                 "color_b",
                 0.0,
                 1.0,
                 &[("size", 2.0)],
                 &[],
             ),
-            ("comp.glow", "radius", 0.0, 4.0, &[], &[]),
-            ("comp.glow", "intensity", 0.0, 2.0, &[], &[]),
-            ("comp.glow", "color", 1.0, 0.0, &[], &[]),
-            ("comp.drop_shadow", "color", 0.0, 1.0, &[], &[]),
-            ("comp.drop_shadow", "opacity", 0.0, 1.0, &[], &[]),
-            ("comp.drop_shadow", "offset", 0.0, 2.0, &[], &[]),
-            ("comp.drop_shadow", "softness", 0.0, 3.0, &[], &[]),
-            ("comp.stroke", "color", 1.0, 0.0, &[("width", 1.0)], &[]),
-            ("comp.stroke", "width", 0.0, 2.0, &[], &[]),
-            ("comp.emboss", "angle", 0.0, 180.0, &[], &[]),
-            ("comp.emboss", "amount", 0.0, 2.0, &[], &[]),
-            ("comp.emboss", "distance", 1.0, 2.0, &[], &[]),
+            ("image.glow", "radius", 0.0, 4.0, &[], &[]),
+            ("image.glow", "intensity", 0.0, 2.0, &[], &[]),
+            ("image.glow", "color", 1.0, 0.0, &[], &[]),
+            ("image.drop_shadow", "color", 0.0, 1.0, &[], &[]),
+            ("image.drop_shadow", "opacity", 0.0, 1.0, &[], &[]),
+            ("image.drop_shadow", "offset", 0.0, 2.0, &[], &[]),
+            ("image.drop_shadow", "softness", 0.0, 3.0, &[], &[]),
+            ("image.stroke", "color", 1.0, 0.0, &[("width", 1.0)], &[]),
+            ("image.stroke", "width", 0.0, 2.0, &[], &[]),
+            ("image.emboss", "angle", 0.0, 180.0, &[], &[]),
+            ("image.emboss", "amount", 0.0, 2.0, &[], &[]),
+            ("image.emboss", "distance", 1.0, 2.0, &[], &[]),
         ];
         // Every numeric parameter is covered by a case.
         let mut reg = ravel_core::registry::NodeRegistry::new();
@@ -1723,6 +1744,7 @@ mod tests {
                 if matches!(
                     p.value,
                     ParameterValue::Float(_)
+                        | ParameterValue::Int(_)
                         | ParameterValue::Channel2(_)
                         | ParameterValue::Channel4(_)
                 ) {

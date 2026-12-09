@@ -83,7 +83,7 @@ mod tests {
     fn a_user_rename_wins_over_the_locale_entry() {
         let registry = registry();
         let mut node = registry
-            .create_node("blur", NodeId::new(1))
+            .create_node("image.blur", NodeId::new(1))
             .expect("blur is registered");
         node.metadata.label = Some("My Blur".to_string());
         assert_eq!(display_label(&node, &registry), "My Blur");

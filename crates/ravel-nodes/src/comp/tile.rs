@@ -60,19 +60,15 @@ struct Params {
 
 const TILE_MODE: u32 = 3;
 
-fn tile_count(v: f32) -> u32 {
-    if v.is_finite() {
-        (v.round().max(1.0) as u32).min(MAX_TILES)
-    } else {
-        1
-    }
+fn tile_count(v: i32) -> u32 {
+    (v.max(1) as u32).min(MAX_TILES)
 }
 
 impl TileKind {
     fn label(self) -> &'static str {
         match self {
-            Self::Mirror => "comp.mirror",
-            Self::Tile => "comp.tile",
+            Self::Mirror => "image.mirror",
+            Self::Tile => "image.tile",
         }
     }
 
@@ -91,8 +87,8 @@ impl TileKind {
             Self::Tile => {
                 out.mode = [
                     TILE_MODE,
-                    tile_count(p.f32_or("columns", 1.0)),
-                    tile_count(p.f32_or("rows", 1.0)),
+                    tile_count(p.i32_or("columns", 1)),
+                    tile_count(p.i32_or("rows", 1)),
                     0,
                 ];
             }
@@ -231,13 +227,13 @@ mod tests {
         readback(out.as_ref())
     }
 
-    fn tile(gpu: &GpuContext, columns: f32, rows: f32, input: &FrameBuffer) -> FrameBuffer {
+    fn tile(gpu: &GpuContext, columns: i32, rows: i32, input: &FrameBuffer) -> FrameBuffer {
         let out = run(
             gpu,
             TileKind::Tile,
             &[
-                ("columns", ResolvedValue::Float(columns)),
-                ("rows", ResolvedValue::Float(rows)),
+                ("columns", ResolvedValue::Int(columns)),
+                ("rows", ResolvedValue::Int(rows)),
             ],
             input,
         );
@@ -291,7 +287,7 @@ mod tests {
     fn tiling_one_by_one_is_the_input() {
         let Some(gpu) = gpu_or_skip() else { return };
         let input = ramp(9, 5);
-        let out = tile(&gpu, 1.0, 1.0, &input);
+        let out = tile(&gpu, 1, 1, &input);
         for y in 0..5 {
             for x in 0..9 {
                 let (g, w) = (premult(px(&out, x, y)), premult(px(&input, x, y)));
@@ -309,7 +305,7 @@ mod tests {
         let Some(gpu) = gpu_or_skip() else { return };
         let input = ramp(8, 6);
         let (cols, rows) = (2u32, 3u32);
-        let out = tile(&gpu, cols as f32, rows as f32, &input);
+        let out = tile(&gpu, cols as i32, rows as i32, &input);
         let wrap = |i: i32, n: u32| i.rem_euclid(n as i32) as u32;
         for y in 0..6u32 {
             for x in 0..8u32 {
@@ -347,13 +343,12 @@ mod tests {
     }
 
     #[test]
-    fn tile_counts_are_rounded_and_bounded() {
-        assert_eq!(tile_count(2.4), 2);
-        assert_eq!(tile_count(2.6), 3);
-        assert_eq!(tile_count(0.0), 1);
-        assert_eq!(tile_count(-5.0), 1);
-        assert_eq!(tile_count(f32::NAN), 1);
-        assert_eq!(tile_count(1e9), MAX_TILES);
+    fn tile_counts_are_bounded() {
+        assert_eq!(tile_count(2), 2);
+        assert_eq!(tile_count(3), 3);
+        assert_eq!(tile_count(0), 1);
+        assert_eq!(tile_count(-5), 1);
+        assert_eq!(tile_count(1_000_000), MAX_TILES);
     }
 
     #[test]

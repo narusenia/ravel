@@ -944,7 +944,7 @@ mod tests {
     /// A `media` node bound to `asset` — the binding the import writes.
     fn media_network(asset: ravel_core::id::AssetId) -> Graph {
         let mut node =
-            Node::new(NodeId::next(), "media").with_output("frame", DataTypeId::FRAME_BUFFER);
+            Node::new(NodeId::next(), "image.media").with_output("frame", DataTypeId::FRAME_BUFFER);
         node.parameters.push(ravel_core::graph::Parameter {
             key: ravel_core::composition::MEDIA_ASSET_PARAM_KEY.to_string(),
             value: ravel_core::graph::ParameterValue::String(asset.to_param_value()),

@@ -352,7 +352,7 @@ mod tests {
     fn a_constant_colour_converts_and_inverts() {
         let node = set(
             registry()
-                .create_node("constant.color", NodeId::new(1))
+                .create_node("color.constant", NodeId::new(1))
                 .expect("template"),
             "color",
             channel4([
@@ -395,7 +395,7 @@ mod tests {
 
         let node = set(
             registry()
-                .create_node("constant.color", NodeId::new(1))
+                .create_node("color.constant", NodeId::new(1))
                 .expect("template"),
             "color",
             channel4([
@@ -430,7 +430,7 @@ mod tests {
         let expression = ChannelSource::Expression(ParameterExpression::new("t"));
         let node = set(
             registry()
-                .create_node("constant.color", NodeId::new(1))
+                .create_node("color.constant", NodeId::new(1))
                 .expect("template"),
             "color",
             channel4([
@@ -509,7 +509,7 @@ mod tests {
     #[test]
     fn three_component_vectors_are_left_alone() {
         let node = registry()
-            .create_node("transform", NodeId::new(1))
+            .create_node("image.transform", NodeId::new(1))
             .expect("template");
         let (graph, report) = run(Graph::new().add_node(node.clone()).unwrap());
         for param in &node.parameters {

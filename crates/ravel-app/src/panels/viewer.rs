@@ -5319,7 +5319,7 @@ fn drawn_shape_node(mut node: Node, kind: ShapeDrawKind, geo: DragGeometry) -> N
 fn free_rasterize_geometry_input(graph: &Graph) -> Option<(NodeId, InputPortIndex)> {
     let mut candidates: Vec<_> = graph
         .nodes()
-        .filter(|node| node.type_key == "rasterize")
+        .filter(|node| node.type_key == "image.rasterize")
         .collect();
     candidates.sort_by_key(|node| node.id.raw());
     candidates.into_iter().find_map(|node| {
@@ -7061,8 +7061,12 @@ mod tests {
     #[test]
     fn wiring_target_prefers_free_rasterize_deterministically() {
         let registry = registry();
-        let a = registry.create_node("rasterize", NodeId::next()).unwrap();
-        let b = registry.create_node("rasterize", NodeId::next()).unwrap();
+        let a = registry
+            .create_node("image.rasterize", NodeId::next())
+            .unwrap();
+        let b = registry
+            .create_node("image.rasterize", NodeId::next())
+            .unwrap();
         let (first, second) = if a.id.raw() < b.id.raw() {
             (a.id, b.id)
         } else {
@@ -7123,7 +7127,9 @@ mod tests {
     #[test]
     fn created_shape_wires_into_free_rasterize_input() {
         let registry = registry();
-        let rasterize = registry.create_node("rasterize", NodeId::next()).unwrap();
+        let rasterize = registry
+            .create_node("image.rasterize", NodeId::next())
+            .unwrap();
         let rasterize_id = rasterize.id;
         let network = Graph::new().add_node(rasterize).unwrap();
         let (doc, path) = doc_with_network(network);
@@ -7183,7 +7189,7 @@ mod tests {
         // The template wiring survived: the drawn rect feeds the rasterize.
         let rasterize_id = graph
             .nodes()
-            .find(|n| n.type_key == "rasterize")
+            .find(|n| n.type_key == "image.rasterize")
             .unwrap()
             .id;
         assert!(
@@ -7216,7 +7222,7 @@ mod tests {
         assert_eq!(graph.nodes().count(), 4, "rect removed, ellipse added");
         let rasterize_id = graph
             .nodes()
-            .find(|n| n.type_key == "rasterize")
+            .find(|n| n.type_key == "image.rasterize")
             .unwrap()
             .id;
         let outgoing: Vec<_> = graph.edges().filter(|e| e.source == node_id).collect();
@@ -7259,7 +7265,7 @@ mod tests {
             );
             let rasterize_id = graph
                 .nodes()
-                .find(|n| n.type_key == "rasterize")
+                .find(|n| n.type_key == "image.rasterize")
                 .unwrap()
                 .id;
             let outgoing: Vec<_> = graph.edges().filter(|e| e.source == node_id).collect();
@@ -7666,7 +7672,7 @@ mod tests {
         assert_eq!(graph.node(node).unwrap().type_key, "shape.custom_path");
         let rasterize = graph
             .nodes()
-            .find(|candidate| candidate.type_key == "rasterize")
+            .find(|candidate| candidate.type_key == "image.rasterize")
             .unwrap();
         assert!(
             graph
@@ -7682,7 +7688,11 @@ mod tests {
         let registry = registry();
         let (doc, path) = doc_with_network(
             Graph::new()
-                .add_node(registry.create_node("rasterize", NodeId::next()).unwrap())
+                .add_node(
+                    registry
+                        .create_node("image.rasterize", NodeId::next())
+                        .unwrap(),
+                )
                 .unwrap(),
         );
         let mut store = DocumentStore::new(doc);

@@ -46,7 +46,7 @@ fn hover_info_includes_the_description_when_the_locale_defines_one() {
     init_i18n();
     let registry = registry();
     let node = registry
-        .create_node("blur", NodeId::new(1))
+        .create_node("image.blur", NodeId::new(1))
         .expect("blur is registered");
     let info = hover_info(&node, &registry, 0, &eval());
     assert!(
@@ -104,7 +104,7 @@ fn node_info_section_carries_the_description_when_the_locale_defines_one() {
     init_i18n();
     let registry = registry();
     let node = registry
-        .create_node("blur", NodeId::new(1))
+        .create_node("image.blur", NodeId::new(1))
         .expect("blur is registered");
     let mut sections = sections_for_node(
         &node,

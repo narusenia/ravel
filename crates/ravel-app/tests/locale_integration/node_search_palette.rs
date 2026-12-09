@@ -42,7 +42,7 @@ fn japanese_queries_match_locale_resolved_candidates() {
         .expect("field.noise is a builtin");
     let blur = candidates
         .iter()
-        .position(|c| c.type_key == "blur")
+        .position(|c| c.type_key == "image.blur")
         .expect("blur is a builtin");
 
     assert!(

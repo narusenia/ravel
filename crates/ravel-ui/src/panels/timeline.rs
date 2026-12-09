@@ -1546,8 +1546,8 @@ mod tests {
         use std::sync::Arc;
 
         fn media_network(asset: AssetId) -> Graph {
-            let mut node =
-                Node::new(NodeId::next(), "media").with_output("frame", DataTypeId::FRAME_BUFFER);
+            let mut node = Node::new(NodeId::next(), "image.media")
+                .with_output("frame", DataTypeId::FRAME_BUFFER);
             node.parameters.push(Parameter {
                 key: MEDIA_ASSET_PARAM_KEY.to_string(),
                 value: ParameterValue::String(asset.to_param_value()),

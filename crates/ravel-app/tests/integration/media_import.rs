@@ -150,7 +150,7 @@ fn adding_an_asset_as_a_layer_places_and_binds_it(cx: &mut TestAppContext) {
         let media_node = layer
             .network
             .nodes()
-            .find(|node| node.type_key == "media")
+            .find(|node| node.type_key == "image.media")
             .expect("media template node");
         assert!(
             media_node
@@ -540,7 +540,7 @@ fn a_clip_with_audio_binds_the_shell_audio_source(cx: &mut TestAppContext) {
         let media_asset = layer
             .network
             .nodes()
-            .find(|node| node.type_key == "media")
+            .find(|node| node.type_key == "image.media")
             .and_then(|node| ravel_core::composition::node_asset_reference(node))
             .expect("the media node's asset reference");
         assert_eq!(media_asset, clip, "the media node names the imported asset");
@@ -628,7 +628,10 @@ fn an_audio_only_file_becomes_a_frameless_audio_layer(cx: &mut TestAppContext) {
             "an audio-only file has no picture to composite"
         );
         assert!(
-            layer.network.nodes().all(|node| node.type_key != "media"),
+            layer
+                .network
+                .nodes()
+                .all(|node| node.type_key != "image.media"),
             "no media node is created for a file without video"
         );
         let audio = layer.audio.as_ref().expect("audio source");

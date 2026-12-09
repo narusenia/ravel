@@ -106,7 +106,7 @@ fn open_node_editor(cx: &mut TestAppContext) -> Harness {
         let mut registry = NodeRegistry::new();
         register_builtins(&mut registry);
         let node = registry
-            .create_node("blur", displayed_node)
+            .create_node("image.blur", displayed_node)
             .expect("blur node");
         let network = Graph::new().add_node(node).expect("valid network");
         let layer = Layer::new(layer_id, "Timing Test", network).with_time(0, 0, 300);

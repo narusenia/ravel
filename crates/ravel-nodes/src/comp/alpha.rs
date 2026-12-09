@@ -144,13 +144,13 @@ impl NodeProcessor for CompAlphaProcessor {
         }
 
         let image = gpu_util::ensure_gpu(&self.ctx, &self.pool, input.as_ref())
-            .map_err(|e| anyhow::anyhow!("comp.alpha: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("image.alpha: {e}"))?;
         // Modes that read no matte bind the image in its slot; the shader
         // never samples it.
         let matte_image = match (&matte, mode.needs_matte()) {
             (Some(m), true) => Some(
                 gpu_util::ensure_gpu(&self.ctx, &self.pool, m.as_ref())
-                    .map_err(|e| anyhow::anyhow!("comp.alpha matte: {e}"))?,
+                    .map_err(|e| anyhow::anyhow!("image.alpha matte: {e}"))?,
             ),
             _ => None,
         };
@@ -267,7 +267,7 @@ mod tests {
         matte: Option<&FrameBuffer>,
     ) -> Arc<dyn NodeData> {
         let mut shaders = ShaderManager::new(gpu.clone());
-        let node = Node::new(NodeId::new(1), "comp.alpha");
+        let node = Node::new(NodeId::new(1), "image.alpha");
         let processor = CompAlphaProcessor::new(gpu.clone(), &mut shaders, pool(gpu), &node);
         let mut params = ResolvedParams::default();
         params.set("mode", ResolvedValue::Str(mode.into()));

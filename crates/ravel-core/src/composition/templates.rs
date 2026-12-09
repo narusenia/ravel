@@ -344,7 +344,7 @@ mod tests {
             .unwrap();
         let rasterize = network
             .nodes()
-            .find(|n| n.type_key == "rasterize")
+            .find(|n| n.type_key == "image.rasterize")
             .expect("rasterize present");
         // Registry seed provides geometry+color inputs; both are connected.
         let connected: Vec<u32> = network
@@ -429,7 +429,7 @@ mod tests {
                 },
                 TemplateNode {
                     key: "b".into(),
-                    type_key: "rasterize".into(),
+                    type_key: "image.rasterize".into(),
                     label: None,
                     position: (0.0, 0.0),
                     inputs: vec![],

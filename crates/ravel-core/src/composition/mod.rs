@@ -1530,7 +1530,14 @@ fn normalize_node_type_aliases(graph: &Graph) -> Graph {
                     ParameterValue::Float(_) | ParameterValue::Channel(_)
                 )
         });
-        if canonical.is_none() && subnet_normalized.is_none() && !needs_int_upgrade {
+        let needs_noise_scale_upgrade = matches!(effective_key, "field.noise" | "field.curl_noise")
+            && node.parameters.iter().any(|p| p.key == "frequency")
+            && !node.parameters.iter().any(|p| p.key == "scale");
+        if canonical.is_none()
+            && subnet_normalized.is_none()
+            && !needs_int_upgrade
+            && !needs_noise_scale_upgrade
+        {
             continue;
         }
         let mut updated = (**node).clone();
@@ -1552,6 +1559,21 @@ fn normalize_node_type_aliases(graph: &Graph) -> Graph {
                             ParameterValue::IntChannel(IntChannel::from_float_channel(ch));
                     }
                     _ => {}
+                }
+            }
+        }
+        if needs_noise_scale_upgrade {
+            for param in &mut updated.parameters {
+                if param.key == "frequency" {
+                    param.key = "scale".into();
+                    if let ParameterValue::Float(freq) = param.value {
+                        let scale = if freq.is_finite() && freq > 1e-6 {
+                            (1.0 / freq).clamp(1e-3, 100_000.0)
+                        } else {
+                            100.0
+                        };
+                        param.value = ParameterValue::Float(scale);
+                    }
                 }
             }
         }

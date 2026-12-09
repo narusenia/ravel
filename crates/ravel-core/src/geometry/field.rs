@@ -314,20 +314,106 @@ impl Field for TimeField {
     }
 }
 
-/// Deterministic two-dimensional simplex fractal noise.
+/// Noise family shared by `generate.noise`, `field.noise`, and
+/// `field.curl_noise` (`OVERHAUL-2-02`).
+///
+/// The discriminant values match the `noise_type` integer passed into both
+/// WGSL shaders (`field_prelude.wgsl` and `comp_generate.wgsl`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum NoiseType {
+    /// Classic 2D Perlin gradient noise with phase-rotated lattice gradients.
+    #[default]
+    Perlin = 0,
+    /// 2D Simplex gradient noise with phase-rotated lattice gradients.
+    Simplex = 1,
+    /// Turbulent fractal Perlin (`2 * |n| - 1` folded per octave).
+    Turbulent = 2,
+    /// Ridged multifractal Perlin (`1 - 2 * |n|` folded per octave).
+    Ridged = 3,
+    /// 2D Worley / cellular distance noise with smoothly orbiting cell points.
+    Cellular = 4,
+}
+
+impl NoiseType {
+    /// Dropdown option strings in canonical display order.
+    pub const ALL_NAMES: [&'static str; 5] =
+        ["perlin", "simplex", "turbulent", "ridged", "cellular"];
+
+    /// All variants in discriminant order.
+    pub const ALL: [Self; 5] = [
+        Self::Perlin,
+        Self::Simplex,
+        Self::Turbulent,
+        Self::Ridged,
+        Self::Cellular,
+    ];
+
+    /// Canonical parameter option string.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Perlin => "perlin",
+            Self::Simplex => "simplex",
+            Self::Turbulent => "turbulent",
+            Self::Ridged => "ridged",
+            Self::Cellular => "cellular",
+        }
+    }
+
+    /// Parse a parameter option string into a [`NoiseType`].
+    pub fn from_str_name(name: &str) -> Option<Self> {
+        match name {
+            "perlin" => Some(Self::Perlin),
+            "simplex" => Some(Self::Simplex),
+            "turbulent" => Some(Self::Turbulent),
+            "ridged" => Some(Self::Ridged),
+            "cellular" => Some(Self::Cellular),
+            _ => None,
+        }
+    }
+
+    /// Numeric discriminant passed to WGSL shaders.
+    pub const fn as_u32(self) -> u32 {
+        self as u32
+    }
+}
+
+/// Deterministic two-dimensional fractal noise field with seamless period-1
+/// `evolution` (`OVERHAUL-2-02`).
+///
+/// Shares the exact mathematical definition (hash, phase-rotated gradients,
+/// fractal accumulation, and 5 [`NoiseType`] modes) with the WGSL field
+/// prelude (`field_prelude.wgsl`) and the `generate.noise` image shader
+/// (`comp_generate.wgsl`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NoiseField {
+    pub noise_type: NoiseType,
     pub seed: u32,
+    /// Inverse feature size (`1.0 / scale`).
     pub frequency: f32,
     pub octaves: u32,
+    /// Amplitude multiplier per octave (persistence, clamped to `0.0..=1.0`).
+    pub roughness: f32,
+    /// Frequency multiplier per octave (clamped to `1.0..=4.0`).
+    pub lacunarity: f32,
+    /// Continuous phase in full cycles: `evolution = 0.0` and `1.0` match
+    /// bit-for-bit for seamless looping motion.
+    pub evolution: f32,
+    /// Spatial scroll offset in field coordinates (`p - offset`).
+    pub offset: Vec2,
 }
 
 impl Default for NoiseField {
     fn default() -> Self {
         Self {
+            noise_type: NoiseType::Perlin,
             seed: 0,
-            frequency: 1.0,
-            octaves: 1,
+            frequency: 0.01,
+            octaves: 3,
+            roughness: 0.5,
+            lacunarity: 2.0,
+            evolution: 0.0,
+            offset: Vec2(0.0, 0.0),
         }
     }
 }
@@ -338,26 +424,27 @@ impl Field for NoiseField {
     }
 
     fn sample(&self, input: &FieldSample<'_>) -> AttributeArray {
-        let positions = input.positions;
-        let values = positions
+        let octaves = self.octaves.clamp(1, 8);
+        let roughness = finite_or(self.roughness, 0.5).clamp(0.0, 1.0);
+        let lacunarity = finite_or(self.lacunarity, 2.0).clamp(1.0, 4.0);
+        let frequency = finite_or(self.frequency, 0.01).max(0.0);
+        let phase = evolution_phase(self.evolution);
+        let offset = Vec2(finite_or(self.offset.0, 0.0), finite_or(self.offset.1, 0.0));
+        let values = input
+            .positions
             .iter()
             .map(|position| {
-                let mut amplitude = 1.0;
-                let mut frequency = self.frequency;
-                let mut total = 0.0;
-                let mut normalization = 0.0;
-                for octave in 0..self.octaves.max(1) {
-                    total += amplitude
-                        * simplex_2d(
-                            position.0 * frequency,
-                            position.1 * frequency,
-                            self.seed.wrapping_add(octave),
-                        );
-                    normalization += amplitude;
-                    amplitude *= 0.5;
-                    frequency *= 2.0;
-                }
-                total / normalization
+                fbm_noise_2d(
+                    *position,
+                    self.noise_type,
+                    self.seed,
+                    frequency,
+                    octaves,
+                    roughness,
+                    lacunarity,
+                    phase,
+                    offset,
+                )
             })
             .collect();
         AttributeArray::F32(values)
@@ -373,12 +460,29 @@ impl Field for NoiseField {
 }
 
 impl NoiseField {
+    /// Build a [`NoiseField`] from a feature `scale` (`frequency = 1.0 / scale`).
+    pub fn from_scale(scale: f32) -> Self {
+        let scale = finite_or(scale, 100.0).max(1e-3);
+        Self {
+            frequency: 1.0 / scale,
+            ..Self::default()
+        }
+    }
+
     /// The `fbm_noise` arguments after the position, as parameter reads.
     fn wgsl_arguments(&self, builder: &mut FieldWgsl<'_>) -> String {
+        let noise_type = builder.u32(self.noise_type.as_u32());
         let seed = builder.u32(self.seed);
-        let frequency = builder.f32(self.frequency);
-        let octaves = builder.u32(self.octaves.max(1));
-        format!("{seed}, {frequency}, {octaves}")
+        let frequency = builder.f32(finite_or(self.frequency, 0.01).max(0.0));
+        let octaves = builder.u32(self.octaves.clamp(1, 8));
+        let roughness = builder.f32(finite_or(self.roughness, 0.5).clamp(0.0, 1.0));
+        let lacunarity = builder.f32(finite_or(self.lacunarity, 2.0).clamp(1.0, 4.0));
+        let phase = builder.f32(evolution_phase(self.evolution));
+        let offset_x = builder.f32(finite_or(self.offset.0, 0.0));
+        let offset_y = builder.f32(finite_or(self.offset.1, 0.0));
+        format!(
+            "{noise_type}, {seed}, {frequency}, {octaves}, {roughness}, {lacunarity}, {phase}, vec2<f32>({offset_x}, {offset_y})"
+        )
     }
 }
 
@@ -2510,21 +2614,69 @@ fn smooth_falloff(distance: f32, inner: f32, outer: f32) -> f32 {
     1.0 - smooth
 }
 
-// Small seeded 2D simplex implementation derived from Stefan Gustavson's
-// public-domain simplex noise algorithm.
-fn simplex_2d(x: f32, y: f32, seed: u32) -> f32 {
+fn finite_or(v: f32, fallback: f32) -> f32 {
+    if v.is_finite() { v } else { fallback }
+}
+
+/// Convert `evolution` (cycles) into radians in `[0, TAU)` so integer steps
+/// (`0.0`, `1.0`, `2.0`, …) wrap bit-identically and large values retain full
+/// `f32` trigonometric precision.
+fn evolution_phase(evolution: f32) -> f32 {
+    if evolution.is_finite() {
+        (evolution - evolution.floor()) * std::f32::consts::TAU
+    } else {
+        0.0
+    }
+}
+
+fn hash_lattice(x: i32, y: i32, seed: u32) -> u32 {
+    let mut hash = seed ^ (x as u32).wrapping_mul(0x9e37_79b9);
+    hash ^= (y as u32).wrapping_mul(0x85eb_ca6b);
+    hash ^= hash >> 16;
+    hash = hash.wrapping_mul(0x7feb_352d);
+    hash ^= hash >> 15;
+    hash = hash.wrapping_mul(0x846c_a68b);
+    hash ^ (hash >> 16)
+}
+
+fn lattice_gradient(ix: i32, iy: i32, seed: u32, phase: f32) -> (f32, f32) {
+    let h = hash_lattice(ix, iy, seed);
+    let angle = (h >> 8) as f32 * (std::f32::consts::TAU / 16_777_216.0) + phase;
+    (angle.cos(), angle.sin())
+}
+
+/// Classic 2D Perlin gradient noise with quintic smoothstep and phase-rotated
+/// unit gradients (output in approximately `[-1, 1]`).
+fn perlin_2d(x: f32, y: f32, seed: u32, phase: f32) -> f32 {
+    let ix_f = x.floor();
+    let iy_f = y.floor();
+    let fx = x - ix_f;
+    let fy = y - iy_f;
+    let ix = ix_f as i32;
+    let iy = iy_f as i32;
+    let ux = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0);
+    let uy = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0);
+
+    let g00 = lattice_gradient(ix, iy, seed, phase);
+    let g10 = lattice_gradient(ix.wrapping_add(1), iy, seed, phase);
+    let g01 = lattice_gradient(ix, iy.wrapping_add(1), seed, phase);
+    let g11 = lattice_gradient(ix.wrapping_add(1), iy.wrapping_add(1), seed, phase);
+
+    let n00 = g00.0 * fx + g00.1 * fy;
+    let n10 = g10.0 * (fx - 1.0) + g10.1 * fy;
+    let n01 = g01.0 * fx + g01.1 * (fy - 1.0);
+    let n11 = g11.0 * (fx - 1.0) + g11.1 * (fy - 1.0);
+
+    let nx0 = n00 + (n10 - n00) * ux;
+    let nx1 = n01 + (n11 - n01) * ux;
+    (nx0 + (nx1 - nx0) * uy) * std::f32::consts::SQRT_2
+}
+
+/// 2D Simplex gradient noise with phase-rotated unit gradients (output in
+/// approximately `[-1, 1]`).
+fn simplex_2d(x: f32, y: f32, seed: u32, phase: f32) -> f32 {
     const F2: f32 = 0.366_025_42;
     const G2: f32 = 0.211_324_87;
-    const GRADIENTS: [(f32, f32); 8] = [
-        (1.0, 1.0),
-        (-1.0, 1.0),
-        (1.0, -1.0),
-        (-1.0, -1.0),
-        (1.0, 0.0),
-        (-1.0, 0.0),
-        (0.0, 1.0),
-        (0.0, -1.0),
-    ];
 
     let skew = (x + y) * F2;
     let i = (x + skew).floor() as i32;
@@ -2543,23 +2695,83 @@ fn simplex_2d(x: f32, y: f32, seed: u32) -> f32 {
         if attenuation <= 0.0 {
             0.0
         } else {
-            let gradient = GRADIENTS[hash_lattice(lattice_x, lattice_y, seed) as usize & 7];
+            let gradient = lattice_gradient(lattice_x, lattice_y, seed, phase);
             let attenuation2 = attenuation * attenuation;
             attenuation2 * attenuation2 * (gradient.0 * dx + gradient.1 * dy)
         }
     };
 
-    70.0 * (corner(x0, y0, i, j) + corner(x1, y1, i + i1, j + j1) + corner(x2, y2, i + 1, j + 1))
+    99.0 * (corner(x0, y0, i, j)
+        + corner(x1, y1, i.wrapping_add(i1), j.wrapping_add(j1))
+        + corner(x2, y2, i.wrapping_add(1), j.wrapping_add(1)))
 }
 
-fn hash_lattice(x: i32, y: i32, seed: u32) -> u32 {
-    let mut hash = seed ^ (x as u32).wrapping_mul(0x9e37_79b9);
-    hash ^= (y as u32).wrapping_mul(0x85eb_ca6b);
-    hash ^= hash >> 16;
-    hash = hash.wrapping_mul(0x7feb_352d);
-    hash ^= hash >> 15;
-    hash = hash.wrapping_mul(0x846c_a68b);
-    hash ^ (hash >> 16)
+/// 2D Worley / cellular noise with smoothly orbiting feature points (exact
+/// period-1 evolution, output mapped to `[-1, 1]`).
+fn cellular_2d(x: f32, y: f32, seed: u32, phase: f32) -> f32 {
+    let ix_f = x.floor();
+    let iy_f = y.floor();
+    let fx = x - ix_f;
+    let fy = y - iy_f;
+    let ix = ix_f as i32;
+    let iy = iy_f as i32;
+    let mut min_dist_sq = 10.0f32;
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let cx = ix.wrapping_add(dx);
+            let cy = iy.wrapping_add(dy);
+            let h1 = hash_lattice(cx, cy, seed);
+            let h2 = hash_lattice(cx, cy, seed.wrapping_add(0x517c_c1b7));
+            let base_angle = (h1 >> 8) as f32 * (std::f32::consts::TAU / 16_777_216.0);
+            let orbit = 0.15 + 0.28 * ((h2 >> 8) as f32 / 16_777_216.0);
+            let angle = base_angle + phase;
+            let px = dx as f32 + 0.5 + orbit * angle.cos() - fx;
+            let py = dy as f32 + 0.5 + orbit * angle.sin() - fy;
+            let d2 = px * px + py * py;
+            if d2 < min_dist_sq {
+                min_dist_sq = d2;
+            }
+        }
+    }
+    2.0 * min_dist_sq.sqrt().clamp(0.0, 1.0) - 1.0
+}
+
+fn noise_octave(kind: NoiseType, x: f32, y: f32, seed: u32, phase: f32) -> f32 {
+    match kind {
+        NoiseType::Perlin => perlin_2d(x, y, seed, phase),
+        NoiseType::Simplex => simplex_2d(x, y, seed, phase),
+        NoiseType::Turbulent => 2.0 * perlin_2d(x, y, seed, phase).abs() - 1.0,
+        NoiseType::Ridged => 1.0 - 2.0 * perlin_2d(x, y, seed, phase).abs(),
+        NoiseType::Cellular => cellular_2d(x, y, seed, phase),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fbm_noise_2d(
+    p: Vec2,
+    noise_type: NoiseType,
+    seed: u32,
+    frequency: f32,
+    octaves: u32,
+    roughness: f32,
+    lacunarity: f32,
+    phase: f32,
+    offset: Vec2,
+) -> f32 {
+    let qx = (p.0 - offset.0) * frequency;
+    let qy = (p.1 - offset.1) * frequency;
+    let mut amplitude = 1.0f32;
+    let mut freq = 1.0f32;
+    let mut total = 0.0f32;
+    let mut normalization = 0.0f32;
+    for octave in 0..octaves {
+        let octave_seed = seed.wrapping_add(octave.wrapping_mul(101));
+        total += amplitude * noise_octave(noise_type, qx * freq, qy * freq, octave_seed, phase);
+        normalization += amplitude;
+        amplitude *= roughness;
+        freq *= lacunarity;
+    }
+    total / normalization.max(1e-6)
 }
 
 #[cfg(test)]
@@ -2673,6 +2885,7 @@ mod tests {
             seed: 42,
             frequency: 1.7,
             octaves: 4,
+            ..NoiseField::default()
         };
 
         assert_eq!(
@@ -2688,6 +2901,7 @@ mod tests {
             seed: 7,
             frequency: 1.0,
             octaves: 1,
+            ..NoiseField::default()
         };
         let four_octaves = NoiseField {
             octaves: 4,
@@ -2698,6 +2912,71 @@ mod tests {
             scalar_sample(&one_octave, &positions),
             scalar_sample(&four_octaves, &positions)
         );
+    }
+
+    #[test]
+    fn noise_evolution_animates_smoothly_and_loops_period_one_for_every_type() {
+        let positions = [Vec2(0.37, 0.91), Vec2(-1.2, 2.7), Vec2(4.5, -3.1)];
+        for noise_type in NoiseType::ALL {
+            let base = NoiseField {
+                noise_type,
+                seed: 13,
+                frequency: 0.75,
+                octaves: 3,
+                roughness: 0.55,
+                lacunarity: 2.1,
+                evolution: 0.0,
+                offset: Vec2(0.2, -0.4),
+            };
+            let mid = NoiseField {
+                evolution: 0.35,
+                ..base
+            };
+            let looped = NoiseField {
+                evolution: 1.0,
+                ..base
+            };
+            let s0 = scalar_sample(&base, &positions);
+            let s_mid = scalar_sample(&mid, &positions);
+            let s1 = scalar_sample(&looped, &positions);
+            assert_ne!(s0, s_mid, "{noise_type:?}: evolution must vary output");
+            assert_eq!(
+                s0, s1,
+                "{noise_type:?}: evolution=1.0 must match evolution=0.0 bit-for-bit"
+            );
+        }
+    }
+
+    #[test]
+    fn every_noise_type_produces_a_distinct_pattern() {
+        let positions = [Vec2(0.37, 0.91), Vec2(-1.2, 2.7), Vec2(4.5, -3.1)];
+        let samples: Vec<Vec<f32>> = NoiseType::ALL
+            .iter()
+            .map(|&noise_type| {
+                scalar_sample(
+                    &NoiseField {
+                        noise_type,
+                        seed: 5,
+                        frequency: 0.9,
+                        octaves: 3,
+                        evolution: 0.2,
+                        ..NoiseField::default()
+                    },
+                    &positions,
+                )
+            })
+            .collect();
+        for i in 0..samples.len() {
+            for j in (i + 1)..samples.len() {
+                assert_ne!(
+                    samples[i],
+                    samples[j],
+                    "{:?} and {:?} must be distinct",
+                    NoiseType::ALL[i],
+                    NoiseType::ALL[j]
+                );
+            }
+        }
     }
 
     #[test]

@@ -1641,6 +1641,7 @@ pub(crate) mod tests {
                     seed,
                     frequency: 0.05,
                     octaves: 2,
+                    ..NoiseField::default()
                 }),
                 right: constant(400.0),
             })
@@ -1780,6 +1781,7 @@ pub(crate) mod tests {
                 seed: 9,
                 frequency: 0.03,
                 octaves: 2,
+                ..NoiseField::default()
             }),
             right: constant(300.0),
         });

@@ -291,7 +291,7 @@ fn wobbling_text() -> (Graph, Evaluator) {
             4,
             &[
                 ("seed", ParameterValue::Int(NOISE_SEED)),
-                ("frequency", ParameterValue::Float(NOISE_FREQUENCY)),
+                ("scale", ParameterValue::Float(1.0 / NOISE_FREQUENCY)),
                 ("octaves", ParameterValue::Int(1)),
             ],
         ),

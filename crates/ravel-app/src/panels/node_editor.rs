@@ -568,7 +568,7 @@ pub struct NodeEditorPanel {
     /// Mutated locally during drags; committed to the document on gesture
     /// end.
     graph: Graph,
-    registry: NodeRegistry,
+    registry: std::sync::Arc<NodeRegistry>,
     add_node_menu: Vec<AddNodeMenuGroup>,
     /// Load readouts of the displayed nodes, already reduced to what the
     /// canvas draws. Holding the drawn form (and not the raw `Duration`)
@@ -704,12 +704,17 @@ impl NodeEditorPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut registry = NodeRegistry::new();
-        register_builtins(&mut registry);
-
         let project = cx
             .try_global::<crate::project_state::ProjectStateHandle>()
             .and_then(|handle| handle.0.upgrade());
+        let registry = project
+            .as_ref()
+            .map(|project| project.read(cx).shared_registry())
+            .unwrap_or_else(|| {
+                let mut registry = NodeRegistry::new();
+                register_builtins(&mut registry);
+                std::sync::Arc::new(registry)
+            });
         let project_sub = project.as_ref().map(|project| {
             cx.observe(project, move |this: &mut Self, project, cx| {
                 // Behind another tab nobody sees the graph, so the resolve
@@ -9498,6 +9503,50 @@ mod tests {
                     panel.hover_popover.open_target(),
                     None,
                     "the popover must not anchor to a deleted node"
+                );
+            })
+            .unwrap();
+    }
+
+    /// `NodeEditorPanel` reads the `ProjectState` registry rather than
+    /// building its own builtins-only copy, so a template registered on the
+    /// project appears in the Add Node menu.
+    #[gpui::test]
+    fn add_node_menu_uses_project_registry_templates(cx: &mut TestAppContext) {
+        use ravel_core::registry::NodeTemplate;
+
+        let _project = cx.update(|cx| {
+            crate::project_state::disable_background_eval_for_tests();
+            let mut custom = NodeRegistry::new();
+            register_builtins(&mut custom);
+            custom.register(NodeTemplate::new(
+                "test.project_only",
+                "Project Only",
+                NodeCategory::Utility,
+            ));
+            let project = cx.new(crate::project_state::ProjectState::new);
+            project.update(cx, |state, _cx| {
+                state.set_registry(std::sync::Arc::new(custom))
+            });
+            cx.set_global(crate::project_state::ProjectStateHandle(
+                project.downgrade(),
+            ));
+            project
+        });
+
+        let window = cx.add_window(|window, cx| {
+            NodeEditorPanel::new(ravel_ui::layout::PanelInstanceId(901), window, cx)
+        });
+        window
+            .update(cx, |panel, _window, _cx| {
+                let found = panel
+                    .add_node_menu
+                    .iter()
+                    .flat_map(|group| group.items.iter())
+                    .any(|entry| entry.type_key == "test.project_only");
+                assert!(
+                    found,
+                    "Add Node menu must reflect ProjectState's shared registry"
                 );
             })
             .unwrap();

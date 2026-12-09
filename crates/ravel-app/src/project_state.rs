@@ -1644,13 +1644,14 @@ impl ProjectState {
         self.load_request += 1;
         let request = self.load_request;
         let revision = self.revision;
-        let read = cx.background_executor().spawn({
-            let path = path.clone();
-            async move {
-                let registry = ravel_nodes::builtin_registry();
-                ravel_project::ProjectFile::load_with_backup_and_registry(&path, &registry)
-            }
-        });
+        let read =
+            cx.background_executor().spawn({
+                let path = path.clone();
+                let registry = self.registry.clone();
+                async move {
+                    ravel_project::ProjectFile::load_with_backup_and_registry(&path, &registry)
+                }
+            });
         cx.spawn(async move |this, cx| match read.await {
             Ok(loaded) => {
                 let _ = this.update(cx, |this, cx| {

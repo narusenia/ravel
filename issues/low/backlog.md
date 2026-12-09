@@ -86,16 +86,6 @@ f32 出力では約 24 回で仮数を使い切り、文書化された要件 1e
 
 ## ravel-gpu / ravel-nodes
 
-**LOW-GPU-02 | bug | `merge.wgsl` の最終 mix が直線アルファで動作する**
-`crates/ravel-nodes/src/shaders/merge.wgsl:56`
-`result = mix(b, result, params.mix_val)` が直線アルファの色を線形補間する。
-`b` と `result` のアルファが異なる場合（透明な黒 B の下に不透明な result など）、
-透明側の無意味な RGB で暗くなる。
-CPU の adjustment merge（`comp/merge.rs:190-200`）は等価な mix の前に正しく premultiply しており、
-2つの mix セマンティクスが乖離している。
-→ 両オペランドを premultiply → mix → un-premultiply（`merge_adjustment` に合わせる）。
-[medium/gpu-nodes.md](../medium/gpu-nodes.md) の MED-GPU-02 と同時に対処。
-
 **LOW-GPU-03 | perf | `transparent()` が呼び出しごとに全解像度のゼロ f32 フレームを確保**
 `crates/ravel-nodes/src/comp/mod.rs:62-64`, `:121-129`（`media.rs:126` も同様）
 範囲外レイヤー、merge の入力欠落、オフラインメディアがそれぞれ
@@ -132,27 +122,6 @@ intrusive list に変更。
 → 成功 0 回のときは平均を `N/A` として出す。または完了した評価を全部数えて
 分母の意味をラベルに書く（`/ completed evaluation` を `/ successful evaluation` と
 区別する）。どちらでも「0 を 1 と書かない」ことが要点。
-
-**LOW-GPU-06 | bug | `blur` の半径がプレビュー縮尺に追従しない**
-`crates/ravel-nodes/src/blur.rs`（`process` が `params.f32_or("radius", 5.0)` を
-そのまま `sanitized_radius` に渡す）
-半径を評価解像度のピクセル数として使うので、`ViewerResolution` が `Half` /
-`Quarter` のとき（既定は `Half`）、同じ半径が合成座標で 2 倍 / 4 倍ぼけて見える。
-フル解像度の書き出しとプレビューで絵が変わる。後発の `comp.directional_blur` /
-`comp.sharpen` などは `composition_scale`（`crates/ravel-nodes/src/lib.rs`）を
-掛けて合わせている — `comp.sharpen` は内部で `BlurProcessor` を呼ぶので、
-呼ぶ側で縮尺を掛けて回避した（`FX-2` の実装中に発見。既存の挙動で、
-`FX-2` が入れた退行ではない）。
-→ `process` で `radius` に `composition_scale` の幾何平均を掛ける。
-その際 `comp.sharpen` 側の補正を外す（二重に掛かる）。
-
----
-
-**LOW-GPU-07 | bug | `comp.radial_blur`（zoom）で中心の縦線に継ぎ目が出る**
-`comp.radial_blur`（`mode = zoom`、`zoom = 0.4`）
-チェッカー入力で、中心を通る縦線に沿って左右の絵が食い違う。仕様か未確認
-（ショーケース生成器の FX Blur & Distort コンプで目視確認、2026-10-07）。
-→ サンプル方向の計算で中心の左右に符号の扱いの差が無いかを確かめる。
 
 ## ravel-media / ravel-audio
 

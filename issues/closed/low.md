@@ -265,3 +265,30 @@ macOS では GPUI が Metal ネイティブのため wgpu ホストデバイス�
 成立していて、この型は誰も使っていない。`LOW-APP-14` の
 `WindowPlacement`（配線されていない契約）と同じ形の負債。
 → 配線するか削除する。
+
+**LOW-GPU-02 | bug | `merge.wgsl` の最終 mix が直線アルファで動作する**
+（**解決済み**: `OVERHAUL-2-03` / `SWEEP-5-20`（#672）。`merge.wgsl` に `premultiplied.wgsl` を前置し、最終 mix を `un_premultiply(mix(premultiply(b), premultiply(result), params.mix_val))` に変更。回帰テスト `partial_mix_over_transparent_b_preserves_rgb` を追加）
+`crates/ravel-nodes/src/shaders/merge.wgsl:56`
+`result = mix(b, result, params.mix_val)` が直線アルファの色を線形補間する。
+`b` と `result` のアルファが異なる場合（透明な黒 B の下に不透明な result など）、
+透明側の無意味な RGB で暗くなる。
+CPU の adjustment merge（`comp/merge.rs:190-200`）は等価な mix の前に正しく premultiply しており、
+2つの mix セマンティクスが乖離している。
+→ 両オペランドを premultiply → mix → un-premultiply（`merge_adjustment` に合わせる）。
+
+**LOW-GPU-06 | bug | `blur` の半径がプレビュー縮尺に追従しない**
+（**解決済み**: `OVERHAUL-2-03` / `SWEEP-5-20`（#672）。`BlurProcessor::process` で `composition_scale(ctx)` の幾何平均を `radius` に乗算し、`image.sharpen` / `image.glow` / `image.drop_shadow` 側の重複補正を撤去。回帰テスト `blur_radius_scales_with_preview_resolution` を追加）
+`crates/ravel-nodes/src/blur.rs`（`process` が `params.f32_or("radius", 5.0)` を
+そのまま `sanitized_radius` に渡す）
+半径を評価解像度のピクセル数として使うので、`ViewerResolution` が `Half` /
+`Quarter` のとき（既定は `Half`）、同じ半径が合成座標で 2 倍 / 4 倍ぼけて見える。
+フル解像度の書き出しとプレビューで絵が変わる。
+→ `process` で `radius` に `composition_scale` の幾何平均を掛ける。
+その際 `comp.sharpen` 側の補正を外す（二重に掛かる）。
+
+**LOW-GPU-07 | bug | `comp.radial_blur`（zoom）で中心の縦線に継ぎ目が出る**
+（**解決済み**: `OVERHAUL-2-03` / `SWEEP-5-20`（#672）。`comp_distort.wgsl` のズームサンプリング式が中心線で厳密に左右対称であることを確認（ショーケースの縦線はチェッカー境界がちょうど `x = W/2` に乗る反対称入力によるもの）。偶数幅・奇数幅とも対称であることを `radial_blur_zoom_is_symmetric_across_the_center_line` で固定）
+`comp.radial_blur`（`mode = zoom`、`zoom = 0.4`）
+チェッカー入力で、中心を通る縦線に沿って左右の絵が食い違う。仕様か未確認
+（ショーケース生成器の FX Blur & Distort コンプで目視確認、2026-10-07）。
+→ サンプル方向の計算で中心の左右に符号の扱いの差が無いかを確かめる。

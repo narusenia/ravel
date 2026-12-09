@@ -14,8 +14,8 @@
 |---|---|---|
 | critical | 4 | 1件1ファイル |
 | high | 37 | 1件1ファイル |
-| medium | 92 | 領域別7ファイル（`medium-*.md`） |
-| low | 16 | [low.md](low.md) 1ファイル |
+| medium | 93 | 領域別7ファイル（`medium-*.md`） |
+| low | 19 | [low.md](low.md) 1ファイル |
 
 ## critical（4件 — 起票分すべて解決）
 
@@ -74,7 +74,7 @@
 - [medium-core-evaluator.md](medium-core-evaluator.md) — `MED-CORE-01` `02` `03` `04` `05` `06` `07` `08` `09`（2 件） `10` `11` `12` `13` `15`
   （`MED-CORE-04` は 2026-08-03 に一度未解決へ戻し、2026-10-06 に評価ワーカーの
   スタック固定で閉じた）
-- [medium-gpu-nodes.md](medium-gpu-nodes.md) — `MED-GPU-01` `02` `03` `04` `05` `07` `08` `09` `10`
+- [medium-gpu-nodes.md](medium-gpu-nodes.md) — `MED-GPU-01` `02` `03` `04` `05` `07` `08` `09` `10` `11`
 - [medium-ui-rendering.md](medium-ui-rendering.md) — `MED-UI-01` `02` `03` `04` `05` `06` `07`
   （起票分すべて解決。[`../medium/ui-rendering.md`](../medium/ui-rendering.md) は
   「問題なしと確認した箇所」だけが残る）
@@ -82,6 +82,6 @@
 - [medium-build-ci-deps.md](medium-build-ci-deps.md) — `MED-BLD-01` `02` `04` `05` `06`
 - [medium-docs-repo.md](medium-docs-repo.md) — `MED-DOC-01` `02` `03` `04`（起票分すべて解決）
 
-## low（16件）
+## low（19件）
 
-[low.md](low.md) — `LOW-GPU-01` / `LOW-AUD-01` / `LOW-CORE-05` `06` / `LOW-APP-01` `02` `07` `08` `11` `14` `15` `17` `18` `24` / `LOW-BLD-01` `02`
+[low.md](low.md) — `LOW-GPU-01` `02` `06` `07` / `LOW-AUD-01` / `LOW-CORE-05` `06` / `LOW-APP-01` `02` `07` `08` `11` `14` `15` `17` `18` `24` / `LOW-BLD-01` `02`

@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | critical | 0 | — |
 | high | 11 | [high/](high/) — 1件1ファイル |
-| medium | 27 | [medium/](medium/) — 領域別6ファイル |
-| low | 51 | [low/backlog.md](low/backlog.md) — 1ファイル |
+| medium | 26 | [medium/](medium/) — 領域別6ファイル |
+| low | 48 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の
 `**解決済み**` 行に結果を記録する。一覧は [closed/README.md](closed/README.md)。

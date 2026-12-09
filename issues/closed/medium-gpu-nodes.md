@@ -418,3 +418,28 @@ shape.line → attribute.curveu → field.attribute("u") → field.ramp
 
 **関連**: `M6-expression/style-attributes.md` 単位 6 の注記（完了条件をこの制約に
 合わせて直してある）、同 単位 1 / 単位 3（`stroke_align`）
+
+---
+
+## MED-GPU-11 | bug | `geometry.blast` でプリミティブを消すと、消した図形の頂点が点として描画される
+
+> **解決済み**: `OVERHAUL-2-03` / `SWEEP-5-18`（#672）。`ravel_core::geometry::blast_with_options` を追加し、`geometry.blast` に `remove_unused_points`（既定 `true`）を導入。`domain = primitive` で削除されたプリミティブのみが参照していた孤立頂点を削除しつつ、元からどのプリミティブにも属さない点群は温存する。
+
+**該当**: `geometry.blast`（`domain = primitive`）→ `rasterize`
+
+プリミティブ削除は**点を残す**仕様（`procedural-geometry.md` のノード表）。
+残った孤立点（どのプリミティブにも参照されない点）を `rasterize` が描くため、
+消した rect の 4 隅に 1px 弱の点が見える。
+
+**再現**: `shape.rect`（180x120）→ `attribute.set`（primitive、bool `kill` = true）→
+`geometry.merge`（ellipse・star と合流）→ `geometry.blast`（primitive、group `kill`）→
+`rasterize`。フェーズ F のショーケース生成器（`test/node-showcase-project` ブランチの
+`crates/ravel-cli/examples/showcase_project.rs`、Geometry Ops コンプ）で目視確認
+（2026-10-07）。
+
+**実害**: 中程度。「消したはずのものが残って見える」形で出力に混ざる。
+
+**修正方針**: 原因を先に切り分ける — (a) `rasterize` が孤立点を描くのが意図か
+（点群の可視化として）、(b) primitive 削除で参照を失った点を落とすべきか。
+(a) が意図なら `blast` の primitive 削除に「未参照の点も消す」オプションを足し、
+既定をどちらにするか決める。

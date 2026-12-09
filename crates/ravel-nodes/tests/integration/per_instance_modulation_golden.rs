@@ -33,8 +33,8 @@ use ravel_core::registry::NodeRegistry;
 use ravel_core::types::{FrameBuffer, FrameRate};
 use ravel_nodes::builtin::register_builtins;
 use ravel_nodes::field::{
-    AddFieldProcessor, ApplyFieldProcessor, AttributeFieldProcessor, ConstantFieldProcessor,
-    FalloffFieldProcessor, MultiplyFieldProcessor, TimeFieldProcessor,
+    ApplyFieldProcessor, AttributeFieldProcessor, ConstantFieldProcessor, FalloffFieldProcessor,
+    TimeFieldProcessor,
 };
 use ravel_nodes::rasterize::RasterizeProcessor;
 use ravel_nodes::scatter::GridProcessor;
@@ -95,8 +95,7 @@ fn processor(node: &Node) -> Arc<dyn NodeProcessor> {
         "field.falloff" => Arc::new(FalloffFieldProcessor::from_node(node)),
         "field.attribute" => Arc::new(AttributeFieldProcessor::from_node(node)),
         "field.time" => Arc::new(TimeFieldProcessor),
-        "field.multiply" => Arc::new(MultiplyFieldProcessor),
-        "field.add" => Arc::new(AddFieldProcessor),
+        "field.math" => Arc::new(ravel_nodes::field::MathFieldProcessor),
         "field.apply" => Arc::new(ApplyFieldProcessor::from_node(node)),
         "image.rasterize" => Arc::new(RasterizeProcessor::from_node(node)),
         other => panic!("no CPU processor wired for {other}"),
@@ -506,7 +505,7 @@ fn stagger_row() -> (Graph, Evaluator) {
             4,
             &[("value", ParameterValue::Float(STAGGER))],
         ),
-        node(&registry, "field.multiply", 5, &[]),
+        node(&registry, "field.math", 5, &[("op", text("multiply"))]),
         node(
             &registry,
             "field.time",
@@ -516,7 +515,7 @@ fn stagger_row() -> (Graph, Evaluator) {
             // parameter, and `frame` to the frame rate.
             &[("mode", text("seconds"))],
         ),
-        node(&registry, "field.add", 7, &[]),
+        node(&registry, "field.math", 7, &[("op", text("add"))]),
         node(
             &registry,
             "field.apply",
@@ -748,7 +747,7 @@ fn staggered_pieces() -> (Graph, Evaluator) {
             7,
             &[("value", ParameterValue::Float(STAGGER))],
         ),
-        node(&registry, "field.multiply", 8, &[]),
+        node(&registry, "field.math", 8, &[("op", text("multiply"))]),
         node(
             &registry,
             "field.apply",

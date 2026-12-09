@@ -22,6 +22,36 @@ pub enum VectorArity {
 }
 
 impl VectorArity {
+    /// Parse a `"vec2"` / `"vec3"` / `"vec4"` dimension selector.
+    pub fn from_dim(dim: &str) -> Option<Self> {
+        match dim {
+            "vec2" => Some(Self::Vec2),
+            "vec3" => Some(Self::Vec3),
+            "vec4" => Some(Self::Vec4),
+            _ => None,
+        }
+    }
+
+    /// Infer arity from a wire [`ravel_core::id::DataTypeId`].
+    pub fn from_data_type(ty: ravel_core::id::DataTypeId) -> Option<Self> {
+        match ty {
+            ravel_core::id::DataTypeId::VEC2 => Some(Self::Vec2),
+            ravel_core::id::DataTypeId::VEC3 => Some(Self::Vec3),
+            ravel_core::id::DataTypeId::VEC4 => Some(Self::Vec4),
+            _ => None,
+        }
+    }
+
+    /// Infer arity from component count (`2`, `3`, `4`).
+    pub fn from_components(count: usize) -> Option<Self> {
+        match count {
+            2 => Some(Self::Vec2),
+            3 => Some(Self::Vec3),
+            4 => Some(Self::Vec4),
+            _ => None,
+        }
+    }
+
     /// Number of component parameters this arity reads.
     pub const fn components(self) -> usize {
         match self {
@@ -95,23 +125,27 @@ fn vector_of_arity(
     }
 }
 
-/// `vector.split.vec2` / `vec3` / `vec4`: one vector in, one Scalar per
-/// component out.
-///
-/// Multi-output, so the value is a [`PortRecord`] in output-port order — the
-/// same convention `net.in` and `subnet` follow. An unconnected input splits
-/// into zeros rather than failing.
+/// `vector.split`: polymorphic vector splitter — any Vec2/Vec3/Vec4 in,
+/// `x`, `y`, `z`, `w` Scalar ports out (missing higher components are `0.0`).
 pub struct VectorSplitProcessor {
-    arity: VectorArity,
+    arity: Option<VectorArity>,
 }
 
 impl VectorSplitProcessor {
     pub const fn new(arity: VectorArity) -> Self {
-        Self { arity }
+        Self { arity: Some(arity) }
+    }
+
+    pub const fn polymorphic() -> Self {
+        Self { arity: None }
     }
 }
 
 impl NodeProcessor for VectorSplitProcessor {
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
     fn process(
         &self,
         node: &Node,
@@ -120,13 +154,12 @@ impl NodeProcessor for VectorSplitProcessor {
         _params: &ResolvedParams,
         _scope: &mut dyn EvalScope,
     ) -> anyhow::Result<Arc<dyn NodeData>> {
-        let c = vector_of_arity(inputs, 0, "vector", self.arity)?;
-        // Built from the node's declared outputs, not from the arity, because
-        // `PortRecord::extract` indexes by output-port position. Removing a
-        // port re-indexes the edges after it (`Graph::remove_output_port`), so
-        // a record laid out as `[x, y, z]` would hand a `z` edge that moved to
-        // index 1 the value of `y`. Reading the port names keeps the record in
-        // step with whatever the node actually declares.
+        let c = match self.arity {
+            Some(arity) => vector_of_arity(inputs, 0, "vector", arity)?,
+            None => vector_at(inputs, 0, "vector")?
+                .map(|(_, c)| c)
+                .unwrap_or([0.0; 4]),
+        };
         let record: Vec<Arc<dyn NodeData>> = node
             .outputs
             .iter()
@@ -147,24 +180,29 @@ impl NodeProcessor for VectorSplitProcessor {
     }
 }
 
-/// `vector.swizzle.vec2` / `vec3` / `vec4`: reorders (and repeats) the
-/// components named by the `pattern` parameter.
+/// `vector.swizzle`: reorders (and repeats) the components named by `pattern`.
 ///
-/// The output arity is the node's, so the pattern has to name exactly that
-/// many components; naming one the wired vector does not have is an error.
-/// An unconnected input reads as a zero Vec4, which keeps every pattern
-/// evaluable until something is wired in.
+/// The pattern length (2, 3, or 4) determines the output vector arity; naming
+/// a component the wired vector does not have is an evaluation error.
 pub struct VectorSwizzleProcessor {
-    arity: VectorArity,
+    arity: Option<VectorArity>,
 }
 
 impl VectorSwizzleProcessor {
     pub const fn new(arity: VectorArity) -> Self {
-        Self { arity }
+        Self { arity: Some(arity) }
+    }
+
+    pub const fn polymorphic() -> Self {
+        Self { arity: None }
     }
 }
 
 impl NodeProcessor for VectorSwizzleProcessor {
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
     fn process(
         &self,
         _node: &Node,
@@ -175,10 +213,19 @@ impl NodeProcessor for VectorSwizzleProcessor {
     ) -> anyhow::Result<Arc<dyn NodeData>> {
         let (arity, c) = vector_at(inputs, 0, "vector")?.unwrap_or((4, [0.0; 4]));
         let pattern = params.str_or(VECTOR_SWIZZLE_PATTERN, "");
-        let want = self.arity.components();
-        if pattern.chars().count() != want {
-            anyhow::bail!("`pattern` {pattern:?} must name exactly {want} components");
-        }
+        let len = pattern.chars().count();
+        let target_arity = match self.arity {
+            Some(fixed) => {
+                let want = fixed.components();
+                if len != want {
+                    anyhow::bail!("`pattern` {pattern:?} must name exactly {want} components");
+                }
+                fixed
+            }
+            None => VectorArity::from_components(len).ok_or_else(|| {
+                anyhow::anyhow!("`pattern` {pattern:?} must name 2, 3, or 4 components, got {len}")
+            })?,
+        };
         let mut out = [0.0f32; 4];
         for (slot, name) in out.iter_mut().zip(pattern.chars()) {
             let index = VECTOR_COMPONENT_KEYS
@@ -196,7 +243,7 @@ impl NodeProcessor for VectorSwizzleProcessor {
             }
             *slot = c[index];
         }
-        Ok(self.arity.value(out))
+        Ok(target_arity.value(out))
     }
 }
 
@@ -218,41 +265,53 @@ impl NodeProcessor for VectorLengthProcessor {
     }
 }
 
-/// `vector.normalize.vec2` / `vec3` / `vec4`: the input scaled to unit
-/// length.
-///
-/// The zero vector normalizes to the zero vector: dividing by its length
-/// would be `0/0`, and a NaN propagates silently through every downstream
-/// node. A non-finite length (an infinite component) takes the same branch
-/// for the same reason.
+/// `vector.normalize`: scales a vector to unit length, selecting arity from
+/// `dim` (or the wired output port / fixed test arity).
 pub struct VectorNormalizeProcessor {
-    arity: VectorArity,
+    arity: Option<VectorArity>,
 }
 
 impl VectorNormalizeProcessor {
     pub const fn new(arity: VectorArity) -> Self {
-        Self { arity }
+        Self { arity: Some(arity) }
+    }
+
+    pub const fn polymorphic() -> Self {
+        Self { arity: None }
     }
 }
 
 impl NodeProcessor for VectorNormalizeProcessor {
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
     fn process(
         &self,
-        _node: &Node,
+        node: &Node,
         _ctx: &EvalContext,
         inputs: &[Option<Arc<dyn NodeData>>],
-        _params: &ResolvedParams,
+        params: &ResolvedParams,
         _scope: &mut dyn EvalScope,
     ) -> anyhow::Result<Arc<dyn NodeData>> {
-        let c = vector_of_arity(inputs, 0, "vector", self.arity)?;
-        let length = magnitude(self.arity.components(), c);
+        let arity = self
+            .arity
+            .or_else(|| VectorArity::from_dim(params.str_or("dim", "")))
+            .or_else(|| {
+                node.outputs
+                    .first()
+                    .and_then(|o| VectorArity::from_data_type(o.data_type))
+            })
+            .unwrap_or(VectorArity::Vec2);
+        let c = vector_of_arity(inputs, 0, "vector", arity)?;
+        let length = magnitude(arity.components(), c);
         let mut out = [0.0f32; 4];
         if length.is_finite() && length > 0.0 {
             for (slot, value) in out.iter_mut().zip(c) {
                 *slot = value / length;
             }
         }
-        Ok(self.arity.value(out))
+        Ok(arity.value(out))
     }
 }
 
@@ -303,30 +362,47 @@ impl NodeProcessor for VectorDotProcessor {
     }
 }
 
-/// `vector.cross.vec2` / `vec3`: the cross product, which is a Scalar in 2D
-/// and a Vec3 in 3D — hence two templates rather than one.
+/// `vector.cross`: 2D scalar wedge (`dim = "vec2"`) or 3D cross product
+/// (`dim = "vec3"`).
 pub struct VectorCrossProcessor {
-    arity: VectorArity,
+    arity: Option<VectorArity>,
 }
 
 impl VectorCrossProcessor {
     pub const fn new(arity: VectorArity) -> Self {
-        Self { arity }
+        Self { arity: Some(arity) }
+    }
+
+    pub const fn polymorphic() -> Self {
+        Self { arity: None }
     }
 }
 
 impl NodeProcessor for VectorCrossProcessor {
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
     fn process(
         &self,
-        _node: &Node,
+        node: &Node,
         _ctx: &EvalContext,
         inputs: &[Option<Arc<dyn NodeData>>],
-        _params: &ResolvedParams,
+        params: &ResolvedParams,
         _scope: &mut dyn EvalScope,
     ) -> anyhow::Result<Arc<dyn NodeData>> {
-        let a = vector_of_arity(inputs, 0, "a", self.arity)?;
-        let b = vector_of_arity(inputs, 1, "b", self.arity)?;
-        Ok(match self.arity {
+        let arity = self
+            .arity
+            .or_else(|| VectorArity::from_dim(params.str_or("dim", "")))
+            .or_else(|| match node.outputs.first().map(|o| o.data_type) {
+                Some(ravel_core::id::DataTypeId::SCALAR) => Some(VectorArity::Vec2),
+                Some(ravel_core::id::DataTypeId::VEC3) => Some(VectorArity::Vec3),
+                _ => None,
+            })
+            .unwrap_or(VectorArity::Vec3);
+        let a = vector_of_arity(inputs, 0, "a", arity)?;
+        let b = vector_of_arity(inputs, 1, "b", arity)?;
+        Ok(match arity {
             VectorArity::Vec2 => Arc::new(Scalar(a[0] * b[1] - a[1] * b[0])) as Arc<dyn NodeData>,
             VectorArity::Vec3 => Arc::new(Vec3(
                 a[1] * b[2] - a[2] * b[1],
@@ -340,40 +416,53 @@ impl NodeProcessor for VectorCrossProcessor {
     }
 }
 
-/// `vector.construct.vec2` / `vec3` / `vec4`: combines the `x`, `y`, `z` and
-/// `w` Float parameters into one vector value.
-///
-/// Unset components are zero, which keeps an unconnected node evaluable
-/// instead of failing (`Vec2(0, 0)` matches the typed zero an unconnected
-/// vector port produces).
+/// `vector.construct`: combines `x`, `y`, `z`, `w` Float parameters into a
+/// `Vec2`, `Vec3`, or `Vec4` selected by `dim`.
 pub struct VectorConstructProcessor {
-    arity: VectorArity,
+    arity: Option<VectorArity>,
 }
 
 impl VectorConstructProcessor {
     pub const fn new(arity: VectorArity) -> Self {
-        Self { arity }
+        Self { arity: Some(arity) }
+    }
+
+    pub const fn polymorphic() -> Self {
+        Self { arity: None }
     }
 }
 
 impl NodeProcessor for VectorConstructProcessor {
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
     fn process(
         &self,
-        _node: &Node,
+        node: &Node,
         _ctx: &EvalContext,
         _inputs: &[Option<Arc<dyn NodeData>>],
         params: &ResolvedParams,
         _scope: &mut dyn EvalScope,
     ) -> anyhow::Result<Arc<dyn NodeData>> {
+        let arity = self
+            .arity
+            .or_else(|| VectorArity::from_dim(params.str_or("dim", "")))
+            .or_else(|| {
+                node.outputs
+                    .first()
+                    .and_then(|o| VectorArity::from_data_type(o.data_type))
+            })
+            .unwrap_or(VectorArity::Vec2);
         let mut c = [0.0f32; 4];
         for (slot, key) in c
             .iter_mut()
             .zip(VECTOR_COMPONENT_KEYS)
-            .take(self.arity.components())
+            .take(arity.components())
         {
             *slot = params.f32_or(key, 0.0);
         }
-        Ok(self.arity.value(c))
+        Ok(arity.value(c))
     }
 }
 
@@ -381,11 +470,21 @@ impl NodeProcessor for VectorConstructProcessor {
 mod tests {
     use super::*;
     use crate::builtin::{
-        VECTOR_CONSTRUCT_VEC2, VECTOR_CONSTRUCT_VEC3, VECTOR_CONSTRUCT_VEC4, VECTOR_CROSS_VEC2,
-        VECTOR_CROSS_VEC3, VECTOR_DOT, VECTOR_LENGTH, VECTOR_NORMALIZE_VEC2, VECTOR_NORMALIZE_VEC3,
-        VECTOR_NORMALIZE_VEC4, VECTOR_SPLIT_VEC2, VECTOR_SPLIT_VEC3, VECTOR_SWIZZLE_VEC2,
-        VECTOR_SWIZZLE_VEC3, register_builtins,
+        VECTOR_CONSTRUCT, VECTOR_CROSS, VECTOR_DOT, VECTOR_LENGTH, VECTOR_NORMALIZE, VECTOR_SPLIT,
+        VECTOR_SWIZZLE, register_builtins,
     };
+    const VECTOR_CONSTRUCT_VEC2: &str = VECTOR_CONSTRUCT;
+    const VECTOR_CONSTRUCT_VEC3: &str = VECTOR_CONSTRUCT;
+    const VECTOR_CONSTRUCT_VEC4: &str = VECTOR_CONSTRUCT;
+    const VECTOR_SPLIT_VEC2: &str = VECTOR_SPLIT;
+    const VECTOR_SPLIT_VEC3: &str = VECTOR_SPLIT;
+    const VECTOR_SWIZZLE_VEC2: &str = VECTOR_SWIZZLE;
+    const VECTOR_SWIZZLE_VEC3: &str = VECTOR_SWIZZLE;
+    const VECTOR_NORMALIZE_VEC2: &str = VECTOR_NORMALIZE;
+    const VECTOR_NORMALIZE_VEC3: &str = VECTOR_NORMALIZE;
+    const VECTOR_NORMALIZE_VEC4: &str = VECTOR_NORMALIZE;
+    const VECTOR_CROSS_VEC2: &str = VECTOR_CROSS;
+    const VECTOR_CROSS_VEC3: &str = VECTOR_CROSS;
     use ravel_core::eval::Evaluator;
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::InputPortIndex;
@@ -632,7 +731,7 @@ mod tests {
             .iter()
             .map(|v| v.downcast_ref::<Scalar>().unwrap().0)
             .collect();
-        assert_eq!(components, vec![1.5, -2.5, 0.25]);
+        assert_eq!(components, vec![1.5, -2.5, 0.25, 0.0]);
     }
 
     /// Each split output drives its own downstream edge: the `y` port alone
@@ -728,7 +827,7 @@ mod tests {
             )
             .unwrap();
         let record = out.downcast_ref::<PortRecord>().unwrap();
-        assert_eq!(record.0.len(), 2);
+        assert_eq!(record.0.len(), 4);
         assert!(
             record
                 .0
@@ -782,7 +881,7 @@ mod tests {
             .remove_output_port(NodeId::new(1), OutputPortIndex(2))
             .unwrap();
 
-        assert_eq!(graph.node(NodeId::new(1)).unwrap().outputs.len(), 2);
+        assert_eq!(graph.node(NodeId::new(1)).unwrap().outputs.len(), 3);
         let edges: Vec<_> = graph.edges().collect();
         assert_eq!(edges.len(), 1, "only the `z` edge is dropped");
         assert_eq!(edges[0].id, EdgeId::new(1));
@@ -832,7 +931,7 @@ mod tests {
         let outputs = &graph.node(NodeId::new(1)).unwrap().outputs;
         assert_eq!(
             outputs.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
-            ["x", "z"],
+            ["x", "z", "w"],
         );
 
         let mut ev = Evaluator::new();
@@ -846,7 +945,7 @@ mod tests {
         );
         let out = ev.evaluate(&graph, NodeId::new(1), &ctx()).unwrap();
         let record = out.downcast_ref::<PortRecord>().unwrap();
-        assert_eq!(record.0.len(), 2, "one port per surviving output");
+        assert_eq!(record.0.len(), 3, "one port per surviving output");
         let value = |port: usize| {
             PortRecord::extract(&out, record.0.len(), OutputPortIndex(port as u32))
                 .unwrap()
@@ -856,6 +955,7 @@ mod tests {
         };
         assert_eq!(value(0), 1.0, "output 0 is still `x`");
         assert_eq!(value(1), 3.0, "output 1 is now `z`, not `y`");
+        assert_eq!(value(2), 0.0, "output 2 is `w` (zero-padded for Vec3)");
     }
 
     // -----------------------------------------------------------------
@@ -1261,8 +1361,14 @@ mod tests {
     fn cross_rejects_a_mismatched_arity() {
         let reg = registry();
         let cross = reg.create_node(VECTOR_CROSS_VEC2, NodeId::new(1)).unwrap();
-        assert_eq!(cross.inputs[0].accepted_types, [DataTypeId::VEC2]);
-        assert_eq!(cross.inputs[1].accepted_types, [DataTypeId::VEC2]);
+        assert_eq!(
+            cross.inputs[0].accepted_types,
+            [DataTypeId::VEC2, DataTypeId::VEC3]
+        );
+        assert_eq!(
+            cross.inputs[1].accepted_types,
+            [DataTypeId::VEC2, DataTypeId::VEC3]
+        );
 
         let err = run(
             &VectorCrossProcessor::new(VectorArity::Vec2),

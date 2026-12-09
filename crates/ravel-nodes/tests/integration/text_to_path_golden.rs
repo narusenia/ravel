@@ -37,8 +37,7 @@ use ravel_core::registry::NodeRegistry;
 use ravel_core::types::{FrameBuffer, FrameRate, Vec2};
 use ravel_nodes::builtin::register_builtins;
 use ravel_nodes::field::{
-    ApplyFieldProcessor, AttributeFieldProcessor, ConstantFieldProcessor, MultiplyFieldProcessor,
-    NoiseFieldProcessor,
+    ApplyFieldProcessor, AttributeFieldProcessor, ConstantFieldProcessor, NoiseFieldProcessor,
 };
 use ravel_nodes::rasterize::RasterizeProcessor;
 use ravel_nodes::text::{FontProcessor, LayoutProcessor, ToPathProcessor};
@@ -107,7 +106,7 @@ fn processor(node: &Node) -> Arc<dyn NodeProcessor> {
         "text.to_path" => Arc::new(ToPathProcessor),
         "field.noise" => Arc::new(NoiseFieldProcessor::from_node(node)),
         "field.constant" => Arc::new(ConstantFieldProcessor),
-        "field.multiply" => Arc::new(MultiplyFieldProcessor),
+        "field.math" => Arc::new(ravel_nodes::field::MathFieldProcessor),
         "field.attribute" => Arc::new(AttributeFieldProcessor::from_node(node)),
         "field.apply" => Arc::new(ApplyFieldProcessor::from_node(node)),
         "image.rasterize" => Arc::new(RasterizeProcessor::from_node(node)),
@@ -301,7 +300,7 @@ fn wobbling_text() -> (Graph, Evaluator) {
             5,
             &[("value", ParameterValue::Float(WOBBLE))],
         ),
-        node(&registry, "field.multiply", 6, &[]),
+        node(&registry, "field.math", 6, &[("op", text("multiply"))]),
         node(
             &registry,
             "field.apply",

@@ -637,10 +637,10 @@ fn geo_graph(registry: &NodeRegistry, count: usize, stage: GeoStage) -> Graph {
             .unwrap();
         set_str_param(&mut attribute, "name", ravel_core::geometry::names::INDEX);
         set_bool_param(&mut attribute, "normalize", true);
-        let add = registry.create_node("field.add", nid(FIELD_ADD)).unwrap();
-        let multiply = registry
-            .create_node("field.multiply", nid(FIELD_MUL))
-            .unwrap();
+        let mut add = registry.create_node("field.math", nid(FIELD_ADD)).unwrap();
+        set_str_param(&mut add, "op", "add");
+        let mut multiply = registry.create_node("field.math", nid(FIELD_MUL)).unwrap();
+        set_str_param(&mut multiply, "op", "multiply");
 
         graph = graph
             .add_node(noise)

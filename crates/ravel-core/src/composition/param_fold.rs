@@ -24,8 +24,8 @@ use crate::animation::channel::AnimationChannel;
 use crate::graph::{Graph, Node, Parameter, ParameterValue};
 use crate::id::{DataTypeId, EdgeId, NodeId, OutputPortIndex};
 use crate::registry::builtin::{
-    ATTRIBUTE_SET_DEFAULT_TYPE, VECTOR_COMPONENT_KEYS, VECTOR_CONSTRUCT_VEC2,
-    VECTOR_CONSTRUCT_VEC3, VECTOR_CONSTRUCT_VEC4, attribute_set_value_defaults,
+    ATTRIBUTE_SET_DEFAULT_TYPE, VECTOR_COMPONENT_KEYS, VECTOR_CONSTRUCT,
+    attribute_set_value_defaults,
 };
 use std::sync::Arc;
 
@@ -211,13 +211,13 @@ fn folded_parameters(
 ///
 /// Arity 1 needs no construct: a scalar edge drives a scalar parameter port
 /// directly, so the fold leaves that port alone.
-fn construct_kind(arity: usize) -> Option<(&'static str, DataTypeId)> {
+fn construct_kind(arity: usize) -> Option<(&'static str, &'static str, DataTypeId)> {
     match arity {
-        2 => Some((VECTOR_CONSTRUCT_VEC2, DataTypeId::VEC2)),
-        3 => Some((VECTOR_CONSTRUCT_VEC3, DataTypeId::VEC3)),
+        2 => Some((VECTOR_CONSTRUCT, "vec2", DataTypeId::VEC2)),
+        3 => Some((VECTOR_CONSTRUCT, "vec3", DataTypeId::VEC3)),
         // A 4-component parameter port accepts VEC4 alongside COLOR
         // (`ParameterValue::port_accepted_types`), so the vec4 construct fits.
-        4 => Some((VECTOR_CONSTRUCT_VEC4, DataTypeId::VEC4)),
+        4 => Some((VECTOR_CONSTRUCT, "vec4", DataTypeId::VEC4)),
         _ => None,
     }
 }
@@ -225,9 +225,10 @@ fn construct_kind(arity: usize) -> Option<(&'static str, DataTypeId)> {
 /// A `vector.construct` node of the given arity with its components seeded
 /// from `channels`, positioned to the left of `near`.
 fn construct_node(id: NodeId, arity: usize, channels: &[AnimationChannel], near: &Node) -> Node {
-    let (type_key, data_type) = construct_kind(arity).expect("arity checked by the caller");
+    let (type_key, dim, data_type) = construct_kind(arity).expect("arity checked by the caller");
     let mut node = Node::new(id, type_key)
         .with_output("vector", data_type)
+        .with_param("dim", ParameterValue::String(dim.into()))
         .with_position(
             near.metadata.position.0 + CONSTRUCT_OFFSET_X,
             near.metadata.position.1,
@@ -364,7 +365,7 @@ fn fold_one(
     }
     // The construct is only useful if the folded port accepts what it emits.
     let rescuable = construct_kind(components.len())
-        .is_some_and(|(_, emitted)| new_accepted.contains(&emitted));
+        .is_some_and(|(_, _, emitted)| new_accepted.contains(&emitted));
     if !rescuable {
         // No node rebuilds this shape into something the port takes. The
         // values themselves survive in the folded parameter.
@@ -724,7 +725,7 @@ mod tests {
         assert_eq!(folded.node_count(), 4, "one construct node was inserted");
         let construct = folded
             .nodes()
-            .find(|node| node.type_key == VECTOR_CONSTRUCT_VEC2)
+            .find(|node| node.type_key == VECTOR_CONSTRUCT)
             .expect("construct inserted");
         // Both original sources now drive the construct's components.
         let driven = |key: &str| {
@@ -778,7 +779,7 @@ mod tests {
         let folded = fold_graph(&graph);
         let construct = folded
             .nodes()
-            .find(|node| node.type_key == VECTOR_CONSTRUCT_VEC2)
+            .find(|node| node.type_key == VECTOR_CONSTRUCT)
             .expect("construct inserted");
         let x = construct
             .parameters
@@ -835,7 +836,7 @@ mod tests {
         );
         let construct = folded
             .nodes()
-            .find(|node| node.type_key == VECTOR_CONSTRUCT_VEC3)
+            .find(|node| node.type_key == VECTOR_CONSTRUCT)
             .expect("vec3 construct inserted");
         let z = construct.param_port_index("z").expect("z exposed");
         assert!(
@@ -1026,7 +1027,7 @@ mod tests {
         let folded = fold_graph(&graph);
         let construct = folded
             .nodes()
-            .find(|node| node.type_key == VECTOR_CONSTRUCT_VEC3)
+            .find(|node| node.type_key == VECTOR_CONSTRUCT)
             .expect("vec3 construct inserted");
         let driven = |key: &str| {
             let port = construct.param_port_index(key)?;
@@ -1118,7 +1119,7 @@ mod tests {
 
             let construct = folded
                 .nodes()
-                .find(|node| node.type_key == VECTOR_CONSTRUCT_VEC4)
+                .find(|node| node.type_key == VECTOR_CONSTRUCT)
                 .unwrap_or_else(|| panic!("{type_name}: vec4 construct inserted"));
             let driven = |key: &str| {
                 let port = construct.param_port_index(key)?;

@@ -1441,11 +1441,22 @@ fn backfill_template_params(graph: &Graph, registry: &NodeRegistry) -> Graph {
 pub fn canonical_node_type_key(type_key: &str) -> Option<&'static str> {
     match type_key {
         "video" | "media" => Some("image.media"),
-        "constant" => Some("value.constant"),
-        "constant.vec2" => Some("value.vec2"),
-        "constant.vec3" => Some("value.vec3"),
-        "constant.vec4" => Some("value.vec4"),
+        "constant" | "constant.vec2" | "constant.vec3" | "constant.vec4" | "value.vec2"
+        | "value.vec3" | "value.vec4" => Some("value.constant"),
         "constant.color" => Some("color.constant"),
+        "vector.construct.vec2" | "vector.construct.vec3" | "vector.construct.vec4" => {
+            Some("vector.construct")
+        }
+        "vector.split.vec2" | "vector.split.vec3" | "vector.split.vec4" => Some("vector.split"),
+        "vector.swizzle.vec2" | "vector.swizzle.vec3" | "vector.swizzle.vec4" => {
+            Some("vector.swizzle")
+        }
+        "vector.normalize.vec2" | "vector.normalize.vec3" | "vector.normalize.vec4" => {
+            Some("vector.normalize")
+        }
+        "vector.cross.vec2" | "vector.cross.vec3" => Some("vector.cross"),
+        "field.compose.vec2" | "field.compose.vec3" | "field.compose.vec4" => Some("field.compose"),
+        "field.add" | "field.multiply" | "field.max" => Some("field.math"),
         "subnet" => Some("graph.subnet"),
         "merge" => Some("image.merge"),
         "blur" => Some("image.blur"),
@@ -1521,8 +1532,9 @@ fn normalize_node_type_aliases(graph: &Graph) -> Graph {
             .subnet
             .as_ref()
             .map(|inner| normalize_node_type_aliases(inner));
-        let canonical = canonical_node_type_key(&node.type_key);
-        let effective_key = canonical.unwrap_or(&node.type_key);
+        let old_key = node.type_key.clone();
+        let canonical = canonical_node_type_key(&old_key);
+        let effective_key = canonical.unwrap_or(&old_key);
         let needs_int_upgrade = node.parameters.iter().any(|p| {
             is_upgraded_int_param(effective_key, &p.key)
                 && matches!(
@@ -1543,6 +1555,101 @@ fn normalize_node_type_aliases(graph: &Graph) -> Graph {
         let mut updated = (**node).clone();
         if let Some(key) = canonical {
             updated.type_key = key.to_string();
+        }
+        // Populate mode/dimension parameters and upgrade ports for legacy
+        // typed nodes collapsed into polymorphic equivalents (`OVERHAUL-2-04`).
+        let ensure_str_param = |node: &mut crate::graph::Node, key: &str, value: &str| {
+            if !node.parameters.iter().any(|p| p.key == key) {
+                node.parameters.insert(
+                    0,
+                    Parameter {
+                        key: key.into(),
+                        value: ParameterValue::String(value.into()),
+                    },
+                );
+            }
+        };
+        match old_key.as_str() {
+            "constant" => ensure_str_param(&mut updated, "type", "scalar"),
+            "constant.vec2" | "value.vec2" => ensure_str_param(&mut updated, "type", "vec2"),
+            "constant.vec3" | "value.vec3" => ensure_str_param(&mut updated, "type", "vec3"),
+            "constant.vec4" | "value.vec4" => ensure_str_param(&mut updated, "type", "vec4"),
+            "vector.construct.vec2" => ensure_str_param(&mut updated, "dim", "vec2"),
+            "vector.construct.vec3" => ensure_str_param(&mut updated, "dim", "vec3"),
+            "vector.construct.vec4" => ensure_str_param(&mut updated, "dim", "vec4"),
+            "vector.normalize.vec2" => {
+                ensure_str_param(&mut updated, "dim", "vec2");
+                if let Some(input) = updated.inputs.first_mut() {
+                    input.accepted_types =
+                        vec![DataTypeId::VEC2, DataTypeId::VEC3, DataTypeId::VEC4];
+                }
+            }
+            "vector.normalize.vec3" => {
+                ensure_str_param(&mut updated, "dim", "vec3");
+                if let Some(input) = updated.inputs.first_mut() {
+                    input.accepted_types =
+                        vec![DataTypeId::VEC2, DataTypeId::VEC3, DataTypeId::VEC4];
+                }
+            }
+            "vector.normalize.vec4" => {
+                ensure_str_param(&mut updated, "dim", "vec4");
+                if let Some(input) = updated.inputs.first_mut() {
+                    input.accepted_types =
+                        vec![DataTypeId::VEC2, DataTypeId::VEC3, DataTypeId::VEC4];
+                }
+            }
+            "vector.split.vec2" | "vector.split.vec3" | "vector.split.vec4" => {
+                if let Some(input) = updated.inputs.first_mut() {
+                    input.accepted_types =
+                        vec![DataTypeId::VEC2, DataTypeId::VEC3, DataTypeId::VEC4];
+                }
+                for key in crate::registry::builtin::VECTOR_COMPONENT_KEYS {
+                    if !updated.outputs.iter().any(|o| o.name == key) {
+                        updated.outputs.push(crate::graph::OutputPort {
+                            name: key.into(),
+                            data_type: DataTypeId::SCALAR,
+                        });
+                    }
+                }
+            }
+            "vector.cross.vec2" => {
+                ensure_str_param(&mut updated, "dim", "vec2");
+                for input in &mut updated.inputs {
+                    input.accepted_types = vec![DataTypeId::VEC2, DataTypeId::VEC3];
+                }
+                if let Some(out) = updated.outputs.first_mut() {
+                    out.name = "result".into();
+                    out.data_type = DataTypeId::SCALAR;
+                }
+            }
+            "vector.cross.vec3" => {
+                ensure_str_param(&mut updated, "dim", "vec3");
+                for input in &mut updated.inputs {
+                    input.accepted_types = vec![DataTypeId::VEC2, DataTypeId::VEC3];
+                }
+                if let Some(out) = updated.outputs.first_mut() {
+                    out.name = "result".into();
+                    out.data_type = DataTypeId::VEC3;
+                }
+            }
+            "field.compose.vec2" | "field.compose.vec3" | "field.compose.vec4" => {
+                let dim = old_key.rsplit('.').next().unwrap_or("vec2");
+                ensure_str_param(&mut updated, "dim", dim);
+                for key in crate::registry::builtin::VECTOR_COMPONENT_KEYS {
+                    if !updated.inputs.iter().any(|i| i.name == key) {
+                        updated.inputs.push(crate::graph::InputPort {
+                            name: key.into(),
+                            accepted_types: vec![DataTypeId::FIELD],
+                            is_param: false,
+                            is_variadic: false,
+                        });
+                    }
+                }
+            }
+            "field.add" => ensure_str_param(&mut updated, "op", "add"),
+            "field.multiply" => ensure_str_param(&mut updated, "op", "multiply"),
+            "field.max" => ensure_str_param(&mut updated, "op", "max"),
+            _ => {}
         }
         if needs_int_upgrade {
             let key = updated.type_key.clone();
@@ -3626,6 +3733,97 @@ mod tests {
         // Idempotent, and already-canonical keys are untouched.
         let again = doc.clone().normalize_node_type_aliases();
         assert_eq!(again, doc);
+    }
+
+    #[test]
+    fn normalize_node_type_aliases_upgrades_arity_split_nodes_to_polymorphic() {
+        use crate::graph::{Node, ParameterValue};
+        use crate::id::{DataTypeId, NodeId};
+
+        let network = Graph::new()
+            .add_node(
+                Node::new(NodeId::new(1), "value.vec3")
+                    .with_output("value", DataTypeId::VEC3)
+                    .with_param("value", ParameterValue::vec3(1.0, 2.0, 3.0)),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(NodeId::new(2), "vector.construct.vec4")
+                    .with_output("vector", DataTypeId::VEC4),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(NodeId::new(3), "vector.split.vec2")
+                    .with_input("vector", &[DataTypeId::VEC2])
+                    .with_output("x", DataTypeId::SCALAR)
+                    .with_output("y", DataTypeId::SCALAR),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(NodeId::new(4), "vector.cross.vec2")
+                    .with_input("a", &[DataTypeId::VEC2])
+                    .with_input("b", &[DataTypeId::VEC2])
+                    .with_output("cross", DataTypeId::SCALAR),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(NodeId::new(5), "field.compose.vec3")
+                    .with_input("x", &[DataTypeId::FIELD])
+                    .with_input("y", &[DataTypeId::FIELD])
+                    .with_input("z", &[DataTypeId::FIELD])
+                    .with_output("field", DataTypeId::FIELD),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(NodeId::new(6), "field.multiply")
+                    .with_input("left", &[DataTypeId::FIELD])
+                    .with_input("right", &[DataTypeId::FIELD])
+                    .with_output("field", DataTypeId::FIELD),
+            )
+            .unwrap();
+
+        let doc = Document::new()
+            .with_composition(test_comp().add_layer(Layer::new(LayerId::new(1), "L", network)))
+            .normalize_node_type_aliases();
+        let net = &doc.get_composition(CompId::new(1)).unwrap().layers[0].network;
+
+        let param_str = |id: u64, key: &str| {
+            net.node(NodeId::new(id))
+                .unwrap()
+                .parameters
+                .iter()
+                .find(|p| p.key == key)
+                .and_then(|p| p.value.as_str())
+                .map(str::to_string)
+        };
+
+        assert_eq!(net.node(NodeId::new(1)).unwrap().type_key, "value.constant");
+        assert_eq!(param_str(1, "type").as_deref(), Some("vec3"));
+
+        assert_eq!(
+            net.node(NodeId::new(2)).unwrap().type_key,
+            "vector.construct"
+        );
+        assert_eq!(param_str(2, "dim").as_deref(), Some("vec4"));
+
+        let split = net.node(NodeId::new(3)).unwrap();
+        assert_eq!(split.type_key, "vector.split");
+        assert_eq!(split.outputs.len(), 4);
+        assert_eq!(split.inputs[0].accepted_types.len(), 3);
+
+        let cross = net.node(NodeId::new(4)).unwrap();
+        assert_eq!(cross.type_key, "vector.cross");
+        assert_eq!(param_str(4, "dim").as_deref(), Some("vec2"));
+        assert_eq!(cross.outputs[0].name, "result");
+        assert_eq!(cross.outputs[0].data_type, DataTypeId::SCALAR);
+
+        let compose = net.node(NodeId::new(5)).unwrap();
+        assert_eq!(compose.type_key, "field.compose");
+        assert_eq!(param_str(5, "dim").as_deref(), Some("vec3"));
+        assert_eq!(compose.inputs.len(), 4);
+
+        assert_eq!(net.node(NodeId::new(6)).unwrap().type_key, "field.math");
+        assert_eq!(param_str(6, "op").as_deref(), Some("multiply"));
     }
 
     #[test]

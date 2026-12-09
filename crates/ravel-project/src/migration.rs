@@ -164,6 +164,14 @@ fn apply_step(manifest: &mut Value, from: u32) -> Result<u32, MigrationError> {
             })?;
             Ok(15)
         }
+        15 => {
+            migrate_v15_to_v16(manifest).map_err(|reason| MigrationError::StepFailed {
+                from: 15,
+                to: 16,
+                reason,
+            })?;
+            Ok(16)
+        }
         other => Err(MigrationError::NoStep(other)),
     }
 }
@@ -485,6 +493,19 @@ fn migrate_v13_to_v14(_manifest: &mut Value) -> Result<(), String> {
 /// with [`MigrationError::TooNew`] instead of opening graphs whose renamed
 /// nodes have no registered processors.
 fn migrate_v14_to_v15(_manifest: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// `v15 → v16`: arity-split constant, vector, and binary field nodes collapsed
+/// into polymorphic equivalents (`value.constant`, `vector.construct`,
+/// `vector.split`, `vector.swizzle`, `vector.normalize`, `vector.cross`,
+/// `field.compose`, `field.math`) (`OVERHAUL-2-04`).
+///
+/// Pre-v16 archives are rewritten on load by
+/// [`Document::normalize_node_type_aliases`](ravel_core::composition::Document::normalize_node_type_aliases),
+/// which maps legacy type keys and populates the corresponding `type` / `dim` /
+/// `op` selector parameters.
+fn migrate_v15_to_v16(_manifest: &mut Value) -> Result<(), String> {
     Ok(())
 }
 

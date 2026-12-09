@@ -8,10 +8,10 @@ use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams, ResolvedValue};
 use ravel_core::geometry::{
     AddField, AngleField, AttributeField, BlendField, CombineMode, ComponentField, ComponentMask,
-    ComposeField, ConstantField, CurlNoiseField, CurveRemapField, DirectionToField, Domain,
-    ExpressionField, FalloffField, FalloffShape, FieldApply, FieldValue, Geometry, GradientField,
-    LengthField, MaxField, MultiplyField, NoiseField, NoiseType, RadialField, RampField, TimeField,
-    TimeMode, apply_field, component_index,
+    ComposeField, ConstantField, CurlNoiseField, CurveRemapField, DirectionToField, DivideField,
+    Domain, ExpressionField, FalloffField, FalloffShape, FieldApply, FieldValue, Geometry,
+    GradientField, LengthField, MaxField, MinField, MultiplyField, NoiseField, NoiseType,
+    RadialField, RampField, SubtractField, TimeField, TimeMode, apply_field, component_index,
 };
 use ravel_core::graph::{Node, ParameterValue};
 use ravel_core::types::{NodeData, Vec2};
@@ -368,6 +368,37 @@ binary_processor!(AddFieldProcessor, AddField, "field.add");
 binary_processor!(MultiplyFieldProcessor, MultiplyField, "field.multiply");
 binary_processor!(MaxFieldProcessor, MaxField, "field.max");
 
+/// `field.math`: unified binary field arithmetic (`add`, `subtract`,
+/// `multiply`, `divide`, `min`, `max`).
+pub struct MathFieldProcessor;
+
+impl NodeProcessor for MathFieldProcessor {
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
+    fn process(
+        &self,
+        _node: &Node,
+        _ctx: &EvalContext,
+        inputs: &[Option<Arc<dyn NodeData>>],
+        params: &ResolvedParams,
+        _scope: &mut dyn EvalScope,
+    ) -> anyhow::Result<Arc<dyn NodeData>> {
+        let left = field_input(inputs, 0, "field.math")?;
+        let right = field_input(inputs, 1, "field.math")?;
+        let field = match params.str_or("op", "add") {
+            "subtract" => FieldValue::new(SubtractField { left, right }),
+            "multiply" => FieldValue::new(MultiplyField { left, right }),
+            "divide" => FieldValue::new(DivideField { left, right }),
+            "min" => FieldValue::new(MinField { left, right }),
+            "max" => FieldValue::new(MaxField { left, right }),
+            _ => FieldValue::new(AddField { left, right }),
+        };
+        Ok(Arc::new(field))
+    }
+}
+
 pub struct BlendFieldProcessor;
 
 impl BlendFieldProcessor {
@@ -450,32 +481,46 @@ impl NodeProcessor for ComponentFieldProcessor {
     }
 }
 
-/// `field.compose.vec2` / `vec3` / `vec4`: one scalar field per component in,
-/// a vector field out.
-///
-/// The arity is the processor's, not the wiring's: an unconnected `FIELD`
-/// port evaluates to the typed zero (`ConstantField(0.0)`), so a half-wired
-/// compose answers zeros in the slots nothing drives instead of failing.
+/// `field.compose`: one scalar field per component (`x`, `y`, `z`, `w`) in,
+/// a vector field out with arity selected by `dim` (`"vec2"` / `"vec3"` /
+/// `"vec4"`). Unconnected component ports evaluate to `ConstantField(0.0)`.
 pub struct ComposeFieldProcessor {
-    components: usize,
+    components: Option<usize>,
 }
 
 impl ComposeFieldProcessor {
     pub const fn new(components: usize) -> Self {
-        Self { components }
+        Self {
+            components: Some(components),
+        }
+    }
+
+    pub const fn polymorphic() -> Self {
+        Self { components: None }
     }
 }
 
 impl NodeProcessor for ComposeFieldProcessor {
+    fn rebuild_on_node_change(&self) -> bool {
+        false
+    }
+
     fn process(
         &self,
         _node: &Node,
         _ctx: &EvalContext,
         inputs: &[Option<Arc<dyn NodeData>>],
-        _params: &ResolvedParams,
+        params: &ResolvedParams,
         _scope: &mut dyn EvalScope,
     ) -> anyhow::Result<Arc<dyn NodeData>> {
-        let sources = (0..self.components)
+        let count = self
+            .components
+            .unwrap_or_else(|| match params.str_or("dim", "vec2") {
+                "vec3" => 3,
+                "vec4" => 4,
+                _ => 2,
+            });
+        let sources = (0..count)
             .map(|slot| optional_field_input(inputs, slot, "field.compose"))
             .collect::<anyhow::Result<Vec<_>>>()?;
         Ok(Arc::new(FieldValue::new(ComposeField::new(sources))))
@@ -1940,9 +1985,7 @@ mod tests {
     // ---- field transforms: length / component / compose / angle -----------
 
     use crate::builtin::{
-        FIELD_COMPONENTS, FIELD_COMPOSE_VEC2, FIELD_COMPOSE_VEC3, FIELD_COMPOSE_VEC4,
-        VECTOR_CONSTRUCT_VEC3, VECTOR_LENGTH, VECTOR_SPLIT_VEC2, VECTOR_SPLIT_VEC3,
-        VECTOR_SPLIT_VEC4,
+        FIELD_COMPONENTS, FIELD_COMPOSE, FIELD_MATH, VECTOR_CONSTRUCT, VECTOR_LENGTH, VECTOR_SPLIT,
     };
     use ravel_core::geometry::Field;
     use ravel_core::types::{PortRecord, Scalar, Vec3, Vec4};
@@ -2219,31 +2262,33 @@ mod tests {
     /// `type_key` promises.
     #[test]
     fn compose_and_component_round_trip() {
-        for (type_key, components, expected_type) in [
-            (FIELD_COMPOSE_VEC2, 2, AttributeType::Vec2),
-            (FIELD_COMPOSE_VEC3, 3, AttributeType::Vec3),
-            (FIELD_COMPOSE_VEC4, 4, AttributeType::Vec4),
+        for (dim, components, expected_type) in [
+            ("vec2", 2, AttributeType::Vec2),
+            ("vec3", 3, AttributeType::Vec3),
+            ("vec4", 4, AttributeType::Vec4),
         ] {
             let values = [1.5f32, -2.5, 0.25, -7.0];
             let sources: Vec<Arc<dyn NodeData>> = values[..components]
                 .iter()
                 .map(|value| scalar_field(*value))
                 .collect();
+            let node = compose_node(FIELD_COMPOSE, components)
+                .with_param("dim", ParameterValue::String(dim.into()));
             let composed = run(
-                &compose_node(type_key, components),
-                Arc::new(ComposeFieldProcessor::new(components)),
+                &node,
+                Arc::new(ComposeFieldProcessor::polymorphic()),
                 &sources,
             );
             assert_eq!(
                 typed_sample(composed.as_ref()).attr_type(),
                 expected_type,
-                "{type_key}"
+                "{dim}"
             );
             for (slot, expected) in values[..components].iter().enumerate() {
                 assert_eq!(
                     component_of(composed.clone(), FIELD_COMPONENTS[slot]),
                     *expected,
-                    "{type_key} component {slot}"
+                    "{dim} component {slot}"
                 );
             }
         }
@@ -2258,7 +2303,7 @@ mod tests {
     #[test]
     fn an_unwired_compose_slot_is_zero() {
         let composed = run_opt(
-            &compose_node(FIELD_COMPOSE_VEC2, 2),
+            &compose_node(FIELD_COMPOSE, 2),
             Arc::new(ComposeFieldProcessor::new(2)),
             &[Some(scalar_field(4.0)), None],
         )
@@ -2272,7 +2317,7 @@ mod tests {
     #[test]
     fn a_compose_slot_wired_to_a_non_field_is_an_error() {
         let err = run_opt(
-            &compose_node(FIELD_COMPOSE_VEC2, 2),
+            &compose_node(FIELD_COMPOSE, 2),
             Arc::new(ComposeFieldProcessor::new(2)),
             &[
                 Some(scalar_field(4.0)),
@@ -2412,25 +2457,25 @@ mod tests {
         let cases: Vec<(VectorArity, &str, AttributeArray, Arc<dyn NodeData>)> = vec![
             (
                 VectorArity::Vec2,
-                VECTOR_SPLIT_VEC2,
+                VECTOR_SPLIT,
                 AttributeArray::Vec2(vec![Vec2(1.5, -2.5)]),
                 Arc::new(Vec2(1.5, -2.5)),
             ),
             (
                 VectorArity::Vec2,
-                VECTOR_SPLIT_VEC2,
+                VECTOR_SPLIT,
                 AttributeArray::Vec2(vec![Vec2(f32::INFINITY, f32::NAN)]),
                 Arc::new(Vec2(f32::INFINITY, f32::NAN)),
             ),
             (
                 VectorArity::Vec3,
-                VECTOR_SPLIT_VEC3,
+                VECTOR_SPLIT,
                 AttributeArray::Vec3(vec![Vec3(1.5, -2.5, 0.25)]),
                 Arc::new(Vec3(1.5, -2.5, 0.25)),
             ),
             (
                 VectorArity::Vec4,
-                VECTOR_SPLIT_VEC4,
+                VECTOR_SPLIT,
                 AttributeArray::Vec4(vec![Vec4(1.5, -2.5, 0.25, -0.75)]),
                 Arc::new(Vec4(1.5, -2.5, 0.25, -0.75)),
             ),
@@ -2468,18 +2513,19 @@ mod tests {
         let sources: Vec<Arc<dyn NodeData>> =
             values.iter().map(|value| scalar_field(*value)).collect();
         let composed = run(
-            &compose_node(FIELD_COMPOSE_VEC3, 3),
+            &compose_node(FIELD_COMPOSE, 3),
             Arc::new(ComposeFieldProcessor::new(3)),
             &sources,
         );
         let AttributeArray::Vec3(column) = typed_sample(composed.as_ref()) else {
-            panic!("field.compose.vec3 answers a Vec3 column");
+            panic!("field.compose vec3 answers a Vec3 column");
         };
 
         // Through the evaluator, so the component parameters are resolved the
         // way `vector.construct` reads them.
-        let mut construct = Node::new(NodeId::new(1), VECTOR_CONSTRUCT_VEC3)
-            .with_output("vector", DataTypeId::VEC3);
+        let mut construct = Node::new(NodeId::new(1), VECTOR_CONSTRUCT)
+            .with_output("vector", DataTypeId::VEC3)
+            .with_param("dim", ParameterValue::String("vec3".into()));
         for (key, value) in FIELD_COMPONENTS[..3].iter().zip(values) {
             construct = construct.with_param(*key, ParameterValue::Float(value));
         }
@@ -2517,5 +2563,33 @@ mod tests {
         let backend = Arc::new(GpuFieldBackend::new(gpu, buffers));
         let proc = GpuApplyFieldProcessor::new(backend);
         assert!(!proc.rebuild_on_node_change());
+    }
+
+    #[test]
+    fn field_math_covers_all_six_ops_including_safe_divide_by_zero() {
+        let eval_op = |op: &str, l: f32, r: f32| -> f32 {
+            let node = Node::new(NodeId::new(1), FIELD_MATH)
+                .with_input("left", &[DataTypeId::FIELD])
+                .with_input("right", &[DataTypeId::FIELD])
+                .with_output("field", DataTypeId::FIELD)
+                .with_param("op", ParameterValue::String(op.into()));
+            let out = run(
+                &node,
+                Arc::new(MathFieldProcessor),
+                &[scalar_field(l), scalar_field(r)],
+            );
+            let AttributeArray::F32(vals) = typed_sample(out.as_ref()) else {
+                panic!("expected F32 sample for {op}");
+            };
+            vals[0]
+        };
+
+        assert!((eval_op("add", 6.0, 2.0) - 8.0).abs() < 1e-6);
+        assert!((eval_op("subtract", 6.0, 2.0) - 4.0).abs() < 1e-6);
+        assert!((eval_op("multiply", 6.0, 2.0) - 12.0).abs() < 1e-6);
+        assert!((eval_op("divide", 6.0, 2.0) - 3.0).abs() < 1e-6);
+        assert_eq!(eval_op("divide", 6.0, 0.0), 0.0, "divide by zero returns 0");
+        assert!((eval_op("min", 6.0, 2.0) - 2.0).abs() < 1e-6);
+        assert!((eval_op("max", 6.0, 2.0) - 6.0).abs() < 1e-6);
     }
 }

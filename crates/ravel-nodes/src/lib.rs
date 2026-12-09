@@ -400,11 +400,11 @@ mod tests {
         }
 
         // A processor that reads the node at construction must say so.
-        let constant = Node::new(NodeId::new(99), "value.constant")
-            .with_output("value", DataTypeId::SCALAR)
-            .with_param("value", ParameterValue::Float(1.0));
+        let expr = Node::new(NodeId::new(99), "field.expression")
+            .with_output("field", DataTypeId::FIELD)
+            .with_param("expression", ParameterValue::String("frame".into()));
         let proc =
-            processor_for_node(&constant, &gpu, &mut shaders, &pool, &frames).expect("processor");
+            processor_for_node(&expr, &gpu, &mut shaders, &pool, &frames).expect("processor");
         assert!(
             proc.rebuild_on_node_change(),
             "a node-state processor must keep the conservative default"

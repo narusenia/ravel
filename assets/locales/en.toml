@@ -863,8 +863,9 @@ confirm = "Render this?\n  {command}\nStart"
 
 [node."value.constant"]
 label = "Constant"
-description = "Outputs a fixed scalar value."
+description = "Outputs a fixed scalar or vector value."
 [node."value.constant".params]
+type = "Output value type (scalar, vec2, vec3, or vec4)."
 value = "The value to output."
 
 [node."color.constant"]
@@ -872,24 +873,6 @@ label = "RGB Color"
 description = "Outputs a fixed RGBA color."
 [node."color.constant".params]
 color = "The color to output."
-
-[node."value.vec2"]
-label = "Constant Vec2"
-description = "Outputs a fixed 2-component vector."
-[node."value.vec2".params]
-value = "The vector value to output."
-
-[node."value.vec3"]
-label = "Constant Vec3"
-description = "Outputs a fixed 3-component vector."
-[node."value.vec3".params]
-value = "The vector value to output."
-
-[node."value.vec4"]
-label = "Constant Vec4"
-description = "Outputs a fixed 4-component vector."
-[node."value.vec4".params]
-value = "The vector value to output."
 
 [node."image.media"]
 label = "Media"
@@ -965,87 +948,45 @@ input = "Input"
 output = "Output"
 curve = "Curve"
 
-[node."vector.construct.vec2"]
-label = "Construct Vec2"
-description = "Builds a 2-component vector from scalar components."
-[node."vector.construct.vec2".params]
+[node."vector.construct"]
+label = "Construct Vector"
+description = "Builds a 2-, 3-, or 4-component vector from scalar components."
+[node."vector.construct".params]
+dim = "Output vector arity (vec2, vec3, or vec4)."
 x = "X component."
 y = "Y component."
+z = "Z component (used for vec3 and vec4)."
+w = "W component (used for vec4)."
 
-[node."vector.construct.vec3"]
-label = "Construct Vec3"
-description = "Builds a 3-component vector from scalar components."
-[node."vector.construct.vec3".params]
-x = "X component."
-y = "Y component."
-z = "Z component."
+[node."vector.split"]
+label = "Split Vector"
+description = "Splits any vector into x, y, z, and w scalar outputs (unused higher components output 0)."
 
-[node."vector.construct.vec4"]
-label = "Construct Vec4"
-description = "Builds a 4-component vector from scalar components."
-[node."vector.construct.vec4".params]
-x = "X component."
-y = "Y component."
-z = "Z component."
-w = "W component."
-
-[node."vector.split.vec2"]
-label = "Split Vec2"
-description = "Splits a 2-component vector into one scalar output per component."
-
-[node."vector.split.vec3"]
-label = "Split Vec3"
-description = "Splits a 3-component vector into one scalar output per component."
-
-[node."vector.split.vec4"]
-label = "Split Vec4"
-description = "Splits a 4-component vector into one scalar output per component."
-
-[node."vector.swizzle.vec2"]
-label = "Swizzle Vec2"
-description = "Reorders or repeats components of the input vector into a 2-component vector."
-[node."vector.swizzle.vec2".params]
-pattern = "Component names to read, one per output component (for example xy or yx)."
-
-[node."vector.swizzle.vec3"]
-label = "Swizzle Vec3"
-description = "Reorders or repeats components of the input vector into a 3-component vector."
-[node."vector.swizzle.vec3".params]
-pattern = "Component names to read, one per output component (for example xyz or zyx)."
-
-[node."vector.swizzle.vec4"]
-label = "Swizzle Vec4"
-description = "Reorders or repeats components of the input vector into a 4-component vector."
-[node."vector.swizzle.vec4".params]
-pattern = "Component names to read, one per output component (for example xyzw or xxxx)."
+[node."vector.swizzle"]
+label = "Swizzle Vector"
+description = "Reorders or repeats components of the input vector; the pattern length (2 to 4) sets the output vector type."
+[node."vector.swizzle".params]
+pattern = "Component names to read, one per output component (for example xy, zyx, or xxxx)."
 
 [node."vector.length"]
 label = "Vector Length"
 description = "Outputs the magnitude of the input vector."
 
-[node."vector.normalize.vec2"]
-label = "Normalize Vec2"
-description = "Scales a 2-component vector to unit length. A zero vector stays zero."
-
-[node."vector.normalize.vec3"]
-label = "Normalize Vec3"
-description = "Scales a 3-component vector to unit length. A zero vector stays zero."
-
-[node."vector.normalize.vec4"]
-label = "Normalize Vec4"
-description = "Scales a 4-component vector to unit length. A zero vector stays zero."
+[node."vector.normalize"]
+label = "Normalize Vector"
+description = "Scales a vector to unit length. A zero vector stays zero."
+[node."vector.normalize".params]
+dim = "Vector arity (vec2, vec3, or vec4)."
 
 [node."vector.dot"]
 label = "Vector Dot"
 description = "Outputs the dot product of two vectors of the same arity."
 
-[node."vector.cross.vec2"]
-label = "Cross Vec2"
-description = "Outputs the scalar 2D cross product of two 2-component vectors."
-
-[node."vector.cross.vec3"]
-label = "Cross Vec3"
-description = "Outputs the vector cross product of two 3-component vectors."
+[node."vector.cross"]
+label = "Cross Product"
+description = "Outputs the 2D scalar cross product (vec2) or 3D vector cross product (vec3)."
+[node."vector.cross".params]
+dim = "Vector arity (vec2 outputs a scalar; vec3 outputs a Vec3)."
 
 [node."geometry.transform"]
 label = "Geometry Transform"
@@ -2068,17 +2009,11 @@ description = "A field defined by a text expression, evaluated at every sample p
 expression = "Expression text. `@P` names the sample position and `@name` reads a geometry attribute."
 default = "Value returned where the expression cannot answer: a source that does not compile, and an attribute the sampled geometry does not carry."
 
-[node."field.add"]
-label = "Field Add"
-description = "Adds two fields sample by sample."
-
-[node."field.multiply"]
-label = "Field Multiply"
-description = "Multiplies two fields sample by sample."
-
-[node."field.max"]
-label = "Field Max"
-description = "Takes the larger of two fields sample by sample."
+[node."field.math"]
+label = "Field Math"
+description = "Combines two fields sample by sample with add, subtract, multiply, divide, min, or max."
+[node."field.math".params]
+op = "Arithmetic operation (add, subtract, multiply, divide, min, or max). Division by zero returns 0."
 
 [node."field.blend"]
 label = "Field Blend"
@@ -2100,17 +2035,11 @@ description = "Reads one component of a vector field as a scalar field."
 [node."field.component".params]
 component = "Component to read (x, y, z, w). A component the field does not have reads 0."
 
-[node."field.compose.vec2"]
-label = "Field Compose Vec2"
-description = "Builds a 2-component vector field from two scalar fields."
-
-[node."field.compose.vec3"]
-label = "Field Compose Vec3"
-description = "Builds a 3-component vector field from three scalar fields."
-
-[node."field.compose.vec4"]
-label = "Field Compose Vec4"
-description = "Builds a 4-component vector field from four scalar fields."
+[node."field.compose"]
+label = "Field Compose"
+description = "Builds a 2-, 3-, or 4-component vector field from scalar fields."
+[node."field.compose".params]
+dim = "Output vector field arity (vec2, vec3, or vec4)."
 
 [node."field.attribute"]
 label = "Attribute Field"

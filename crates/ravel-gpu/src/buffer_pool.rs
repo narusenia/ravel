@@ -246,6 +246,9 @@ impl BufferPool {
         if let Some(id) = chosen {
             if let Some(ids) = self.by_key.get_mut(&key) {
                 ids.retain(|&x| x != id);
+                if ids.is_empty() {
+                    self.by_key.remove(&key);
+                }
             }
             self.lru.remove(id);
             if let Some(share) = &mut self.share {
@@ -290,6 +293,9 @@ impl BufferPool {
             if let Some(evicted) = self.idle.remove(&id) {
                 if let Some(ids) = self.by_key.get_mut(&evicted.key) {
                     ids.retain(|&x| x != id);
+                    if ids.is_empty() {
+                        self.by_key.remove(&evicted.key);
+                    }
                 }
                 tracing::debug!(
                     "buffer pool: evicted {} bytes (idle now {})",

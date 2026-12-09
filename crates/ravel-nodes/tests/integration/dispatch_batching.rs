@@ -104,6 +104,54 @@ fn identical_parameters_create_no_new_bind_groups_or_uniforms() {
     );
 }
 
+/// Animating parameters every frame creates zero uniform buffers and zero bind
+/// groups once the dynamic-offset slab and pooled texture bind groups have
+/// warmed up.
+#[test]
+fn animating_parameters_create_no_new_bind_groups_or_uniforms() {
+    let Some(gpu) = try_context() else {
+        eprintln!("skipping: no GPU adapter available");
+        return;
+    };
+    let mut shaders = ShaderManager::new(gpu.clone());
+    let pool = test_pool(&gpu);
+    let node = Node::new(NodeId::new(1), "image.blur")
+        .with_input("image", &[DataTypeId::FRAME_BUFFER])
+        .with_output("output", DataTypeId::FRAME_BUFFER);
+    let processor = BlurProcessor::new(gpu.clone(), &mut shaders, pool, &node);
+    let input: Arc<dyn NodeData> = Arc::new(gradient_fb(8, 8));
+
+    let evaluate_with_radius = |scope: &mut Evaluator, radius: f32| {
+        let mut params = ResolvedParams::default();
+        params.set("radius", ravel_core::eval::ResolvedValue::Float(radius));
+        let out = processor
+            .process(&node, &ctx(), &[Some(input.clone())], &params, scope)
+            .expect("image.blur");
+        let fb = readback(&out);
+        assert_eq!((fb.width, fb.height), (8, 8));
+    };
+
+    // Warm the pool texture assignments.
+    let mut scope = Evaluator::new();
+    for step in 0..4 {
+        evaluate_with_radius(&mut scope, 1.0 + step as f32 * 0.5);
+    }
+
+    let before = gpu.dispatch_stats();
+    for step in 4..14 {
+        evaluate_with_radius(&mut scope, 1.0 + step as f32 * 0.75);
+    }
+    let stats = before.delta(&gpu.dispatch_stats());
+    assert_eq!(
+        stats.uniform_buffers_created, 0,
+        "animating blur radius must reuse the dynamic-offset uniform slab"
+    );
+    assert_eq!(
+        stats.bind_groups_created, 0,
+        "animating blur radius must reuse cached bind groups"
+    );
+}
+
 /// A frame that runs four dispatches across three GPU nodes submits once:
 /// the shared encoder flushes at the frame's readback.
 #[test]

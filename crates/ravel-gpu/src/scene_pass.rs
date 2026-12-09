@@ -42,11 +42,10 @@
 //! reads its record by `instance_index`.
 
 use std::collections::HashMap;
+use std::num::NonZeroU64;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-
-use wgpu::util::DeviceExt as _;
 
 use crate::binding::{BindingDesc, BindingKind, ShaderVisibility};
 use crate::buffer_pool::{BufferPool, BufferUsage, PooledBuffer};
@@ -64,6 +63,15 @@ const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const MIN_OBJECT_BYTES: usize = 256;
 
 static NEXT_MESH_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_SCENE_PIPELINE_ID: AtomicU64 = AtomicU64::new(1);
+
+/// Maximum cached texture bind groups held by [`SceneScratch`]. Pool eviction
+/// invalidates evicted textures immediately; this is only a secondary cap.
+const SCENE_TEXTURE_CACHE_CAPACITY: usize = 128;
+
+/// Maximum cached quad bind groups held by [`SceneScratch`]. Normally only one
+/// entry exists (one placeholder + one uniform size).
+const SCENE_QUAD_GROUP_CACHE_CAPACITY: usize = 32;
 
 /// One vertex of a static mesh, in the layout the vertex shader reads.
 ///
@@ -280,6 +288,7 @@ impl DepthBuffer {
 /// The two mesh pipelines (depth-writing and depth-testing) and the three
 /// bind-group layouts of the shader contract.
 pub struct ScenePipelines {
+    id: u64,
     opaque: wgpu::RenderPipeline,
     blended: wgpu::RenderPipeline,
     objects_layout: wgpu::BindGroupLayout,
@@ -411,6 +420,7 @@ impl ScenePipelines {
             })
         };
         Self {
+            id: NEXT_SCENE_PIPELINE_ID.fetch_add(1, Ordering::Relaxed),
             opaque: build(true, "scene mesh opaque"),
             blended: build(false, "scene mesh blended"),
             objects_layout,
@@ -481,17 +491,130 @@ pub struct ScenePass<'a> {
     pub calls: &'a [SceneCall<'a>],
 }
 
-fn buffer_with(
-    device: &wgpu::Device,
-    label: &str,
-    bytes: &[u8],
-    usage: wgpu::BufferUsages,
-) -> wgpu::Buffer {
-    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some(label),
-        contents: bytes,
-        usage,
-    })
+/// Creation counts reported by one [`record`] call back to [`DispatchState`].
+#[derive(Default)]
+pub(crate) struct SceneRecordCounters {
+    pub(crate) buffers_created: u64,
+    pub(crate) bind_groups_created: u64,
+}
+
+struct ScratchBuffer {
+    buffer: wgpu::Buffer,
+    capacity: u64,
+    generation: u64,
+}
+
+struct CachedObjectsGroup {
+    pipeline_id: u64,
+    objects_gen: u64,
+    lights_gen: u64,
+    group: wgpu::BindGroup,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct QuadGroupKey {
+    pipeline_id: u64,
+    placeholder_id: u64,
+    uniform_size: u64,
+    slab_generation: u64,
+    storage_gens: [u64; 3],
+}
+
+/// Reusable per-context GPU buffers and bind groups for [`ScenePass`].
+///
+/// A 3D scene rewrites object transforms, lights, and path-quad geometry every
+/// frame, so caching by content would miss continuously. Instead this struct
+/// holds grow-only `STORAGE | COPY_DST` buffers overwritten through
+/// `queue.write_buffer`, and caches the bind groups that point at them — so
+/// frame 2+ of a steady scene performs zero unpooled buffer or bind-group
+/// allocations.
+#[derive(Default)]
+pub(crate) struct SceneScratch {
+    objects_buf: Option<ScratchBuffer>,
+    lights_buf: Option<ScratchBuffer>,
+    /// High-water byte length written to `lights_buf` in the previous pass.
+    /// When a later pass supplies fewer lights, the tail up to this offset is
+    /// zeroed so `arrayLength(&lights)` in WGSL never reads stale lights.
+    lights_dirty_end: usize,
+    objects_group: Option<CachedObjectsGroup>,
+    textures: HashMap<(u64, u64), (wgpu::BindGroup, u64)>,
+    quad_storage: [Option<ScratchBuffer>; 3],
+    quad_groups: HashMap<QuadGroupKey, wgpu::BindGroup>,
+    pad_scratch: Vec<u8>,
+    next_generation: u64,
+    tick: u64,
+}
+
+struct ScratchUpload<'a> {
+    label: &'a str,
+    bytes: &'a [u8],
+    min_bytes: usize,
+    zero_pad_to: usize,
+}
+
+impl SceneScratch {
+    fn ensure_and_upload(
+        slot: &mut Option<ScratchBuffer>,
+        pad_scratch: &mut Vec<u8>,
+        next_generation: &mut u64,
+        counters: &mut SceneRecordCounters,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        upload: ScratchUpload<'_>,
+    ) -> (u64, bool) {
+        let write_len = upload.bytes.len().max(upload.min_bytes).next_multiple_of(4);
+        let required = write_len as u64;
+        let reallocated = slot
+            .as_ref()
+            .is_none_or(|existing| existing.capacity < required);
+        if reallocated {
+            let capacity = required.next_power_of_two().max(upload.min_bytes as u64);
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(upload.label),
+                size: capacity,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            *next_generation += 1;
+            counters.buffers_created += 1;
+            *slot = Some(ScratchBuffer {
+                buffer,
+                capacity,
+                generation: *next_generation,
+            });
+        }
+        let target = slot.as_ref().expect("scratch buffer just ensured");
+        // Fresh buffers are zero-initialized by wgpu, so tail-clearing a
+        // previous frame's bytes is only needed when reusing an existing one.
+        let padded_len = if reallocated {
+            write_len
+        } else {
+            write_len.max(upload.zero_pad_to.next_multiple_of(4))
+        };
+        if upload.bytes.len() == padded_len {
+            queue.write_buffer(&target.buffer, 0, upload.bytes);
+        } else {
+            pad_scratch.clear();
+            pad_scratch.extend_from_slice(upload.bytes);
+            pad_scratch.resize(padded_len, 0);
+            queue.write_buffer(&target.buffer, 0, pad_scratch);
+        }
+        (target.generation, reallocated)
+    }
+
+    /// Drop cached bind groups referencing any evicted pooled texture id so
+    /// evicted textures are never pinned in VRAM.
+    pub(crate) fn evict_textures(&mut self, textures: &[u64]) {
+        self.textures
+            .retain(|(_, texture_id), _| !textures.contains(texture_id));
+        self.quad_groups
+            .retain(|key, _| !textures.contains(&key.placeholder_id));
+    }
+
+    /// Drop cached quad bind groups when the shared uniform slab reallocates.
+    pub(crate) fn invalidate_uniform_groups(&mut self) {
+        self.quad_groups.clear();
+    }
 }
 
 fn texture_group(
@@ -509,104 +632,213 @@ fn texture_group(
     })
 }
 
-/// Record `pass` into `encoder`.
+/// Record `pass` into `encoder`, reusing grow-only scratch buffers and cached
+/// bind groups across frames.
 ///
-/// Nothing here is cached across passes: the object buffer is new bytes every
-/// frame by construction, and the bind groups over it and over a pooled
-/// texture are cheap next to the draws they feed. The mesh buffers are the
-/// expensive part and they arrive already built.
+/// `uniform_slab` carries `(buffer, generation)` when `pass` has any
+/// [`SceneCall::Quads`], and `quad_uniforms` is parallel to `pass.calls` with
+/// `Some((dynamic_offset, uniform_size))` for each quad call.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn record(
     device: &wgpu::Device,
+    queue: &wgpu::Queue,
     encoder: &mut wgpu::CommandEncoder,
+    scratch: &mut SceneScratch,
+    uniform_slab: Option<(&wgpu::Buffer, u64)>,
     pass: &ScenePass<'_>,
+    quad_uniforms: &[Option<(u32, u64)>],
+    counters: &mut SceneRecordCounters,
 ) {
-    let mut objects = pass.objects.to_vec();
-    if objects.len() < MIN_OBJECT_BYTES {
-        objects.resize(MIN_OBJECT_BYTES, 0);
-    }
-    let objects_buffer = buffer_with(device, pass.label, &objects, wgpu::BufferUsages::STORAGE);
-    let mut lights = pass.lights.to_vec();
-    if lights.len() < MIN_OBJECT_BYTES {
-        lights.resize(MIN_OBJECT_BYTES, 0);
-    }
-    let lights_buffer = buffer_with(device, pass.label, &lights, wgpu::BufferUsages::STORAGE);
-    let objects_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some(pass.label),
-        layout: &pass.pipelines.objects_layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: objects_buffer.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: lights_buffer.as_entire_binding(),
-            },
-        ],
-    });
+    let (objects_gen, _) = SceneScratch::ensure_and_upload(
+        &mut scratch.objects_buf,
+        &mut scratch.pad_scratch,
+        &mut scratch.next_generation,
+        counters,
+        device,
+        queue,
+        ScratchUpload {
+            label: pass.label,
+            bytes: pass.objects,
+            min_bytes: MIN_OBJECT_BYTES,
+            zero_pad_to: MIN_OBJECT_BYTES,
+        },
+    );
+    let lights_zero_pad = MIN_OBJECT_BYTES.max(scratch.lights_dirty_end);
+    let (lights_gen, _) = SceneScratch::ensure_and_upload(
+        &mut scratch.lights_buf,
+        &mut scratch.pad_scratch,
+        &mut scratch.next_generation,
+        counters,
+        device,
+        queue,
+        ScratchUpload {
+            label: pass.label,
+            bytes: pass.lights,
+            min_bytes: MIN_OBJECT_BYTES,
+            zero_pad_to: lights_zero_pad,
+        },
+    );
+    scratch.lights_dirty_end = pass.lights.len().max(MIN_OBJECT_BYTES);
 
-    let mut textures: HashMap<u64, wgpu::BindGroup> = HashMap::new();
-    let mut texture_for = |texture: &TextureBinding| -> u64 {
-        textures
-            .entry(texture.id)
-            .or_insert_with(|| texture_group(device, &pass.pipelines.texture_layout, texture));
-        texture.id
-    };
+    let objects_group_hit = scratch.objects_group.as_ref().is_some_and(|cached| {
+        cached.pipeline_id == pass.pipelines.id
+            && cached.objects_gen == objects_gen
+            && cached.lights_gen == lights_gen
+    });
+    if !objects_group_hit {
+        let objects_buffer = &scratch
+            .objects_buf
+            .as_ref()
+            .expect("objects buffer ensured")
+            .buffer;
+        let lights_buffer = &scratch
+            .lights_buf
+            .as_ref()
+            .expect("lights buffer ensured")
+            .buffer;
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(pass.label),
+            layout: &pass.pipelines.objects_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: objects_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: lights_buffer.as_entire_binding(),
+                },
+            ],
+        });
+        counters.bind_groups_created += 1;
+        scratch.objects_group = Some(CachedObjectsGroup {
+            pipeline_id: pass.pipelines.id,
+            objects_gen,
+            lights_gen,
+            group,
+        });
+    }
+
     // Resolve every call's texture group up front: the render pass borrows
     // the groups for its whole life, so none can be created inside it.
-    let call_textures: Vec<Option<u64>> = pass
-        .calls
-        .iter()
-        .map(|call| match call {
+    let mut call_textures: Vec<Option<(u64, u64)>> = Vec::with_capacity(pass.calls.len());
+    for call in pass.calls {
+        match call {
             SceneCall::Mesh { texture, .. } => {
-                Some(texture_for(texture.unwrap_or(pass.placeholder)))
-            }
-            SceneCall::Quads { .. } => None,
-        })
-        .collect();
-
-    // The path batch: shared storage, one bind group per call (the uniform
-    // differs), the texture slot filled by the placeholder.
-    let quad_storage: Vec<wgpu::Buffer> = pass
-        .quads
-        .as_ref()
-        .map(|batch| {
-            batch
-                .storage
-                .iter()
-                .map(|bytes| buffer_with(device, pass.label, bytes, wgpu::BufferUsages::STORAGE))
-                .collect()
-        })
-        .unwrap_or_default();
-    let quad_groups: Vec<Option<wgpu::BindGroup>> = pass
-        .calls
-        .iter()
-        .map(|call| match (call, &pass.quads) {
-            (SceneCall::Quads { uniform, .. }, Some(batch)) => {
-                let uniform = buffer_with(device, pass.label, uniform, wgpu::BufferUsages::UNIFORM);
-                let mut entries = vec![wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                }];
-                for (index, buffer) in quad_storage.iter().enumerate() {
-                    entries.push(wgpu::BindGroupEntry {
-                        binding: index as u32 + 1,
-                        resource: buffer.as_entire_binding(),
-                    });
+                let tex = texture.unwrap_or(pass.placeholder);
+                let key = (pass.pipelines.id, tex.id);
+                scratch.tick += 1;
+                let tick = scratch.tick;
+                if let Some((_, entry_tick)) = scratch.textures.get_mut(&key) {
+                    *entry_tick = tick;
+                } else {
+                    if scratch.textures.len() >= SCENE_TEXTURE_CACHE_CAPACITY
+                        && let Some(oldest) = scratch
+                            .textures
+                            .iter()
+                            .min_by_key(|(_, (_, t))| *t)
+                            .map(|(k, _)| *k)
+                    {
+                        scratch.textures.remove(&oldest);
+                    }
+                    let group = texture_group(device, &pass.pipelines.texture_layout, tex);
+                    counters.bind_groups_created += 1;
+                    scratch.textures.insert(key, (group, tick));
                 }
-                entries.push(wgpu::BindGroupEntry {
-                    binding: quad_storage.len() as u32 + 1,
-                    resource: wgpu::BindingResource::TextureView(&pass.placeholder.view),
-                });
-                Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some(pass.label),
-                    layout: batch.pipeline.bind_group_layout(),
-                    entries: &entries,
-                }))
+                call_textures.push(Some(key));
             }
-            _ => None,
-        })
-        .collect();
+            SceneCall::Quads { .. } => call_textures.push(None),
+        }
+    }
+
+    // The path batch: grow-only shared storage buffers + cached bind group over
+    // the shared dynamic-offset uniform slab.
+    let mut storage_gens = [0u64; 3];
+    if let Some(batch) = &pass.quads {
+        let mut any_reallocated = false;
+        for (i, bytes) in batch.storage.iter().enumerate() {
+            let (generation, reallocated) = SceneScratch::ensure_and_upload(
+                &mut scratch.quad_storage[i],
+                &mut scratch.pad_scratch,
+                &mut scratch.next_generation,
+                counters,
+                device,
+                queue,
+                ScratchUpload {
+                    label: pass.label,
+                    bytes,
+                    min_bytes: 4,
+                    zero_pad_to: 0,
+                },
+            );
+            storage_gens[i] = generation;
+            any_reallocated |= reallocated;
+        }
+        if any_reallocated {
+            scratch.quad_groups.clear();
+        }
+    }
+
+    let mut call_quads: Vec<Option<(QuadGroupKey, u32)>> = Vec::with_capacity(pass.calls.len());
+    for (index, call) in pass.calls.iter().enumerate() {
+        match (
+            call,
+            &pass.quads,
+            quad_uniforms.get(index).copied().flatten(),
+        ) {
+            (SceneCall::Quads { .. }, Some(batch), Some((dynamic_offset, uniform_size))) => {
+                let (slab_buffer, slab_generation) =
+                    uniform_slab.expect("uniform slab present for SceneCall::Quads");
+                let key = QuadGroupKey {
+                    pipeline_id: batch.pipeline.id(),
+                    placeholder_id: pass.placeholder.id,
+                    uniform_size,
+                    slab_generation,
+                    storage_gens,
+                };
+                if !scratch.quad_groups.contains_key(&key) {
+                    if scratch.quad_groups.len() >= SCENE_QUAD_GROUP_CACHE_CAPACITY {
+                        scratch.quad_groups.clear();
+                    }
+                    let mut entries = Vec::with_capacity(5);
+                    entries.push(wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer: slab_buffer,
+                            offset: 0,
+                            size: NonZeroU64::new(uniform_size),
+                        }),
+                    });
+                    for (slot_index, slot) in scratch.quad_storage.iter().enumerate() {
+                        let buffer = &slot.as_ref().expect("quad storage ensured").buffer;
+                        entries.push(wgpu::BindGroupEntry {
+                            binding: slot_index as u32 + 1,
+                            resource: buffer.as_entire_binding(),
+                        });
+                    }
+                    entries.push(wgpu::BindGroupEntry {
+                        binding: scratch.quad_storage.len() as u32 + 1,
+                        resource: wgpu::BindingResource::TextureView(&pass.placeholder.view),
+                    });
+                    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some(pass.label),
+                        layout: batch.pipeline.bind_group_layout(),
+                        entries: &entries,
+                    });
+                    counters.bind_groups_created += 1;
+                    scratch.quad_groups.insert(key, group);
+                }
+                call_quads.push(Some((key, dynamic_offset)));
+            }
+            _ => call_quads.push(None),
+        }
+    }
+
+    let objects_group = &scratch
+        .objects_group
+        .as_ref()
+        .expect("objects group ensured")
+        .group;
 
     let color_attachments = [Some(wgpu::RenderPassColorAttachment {
         view: &pass.color.view,
@@ -643,14 +875,14 @@ pub(crate) fn record(
                 if buffers.index_count == 0 {
                     continue;
                 }
-                let texture = call_textures[index].expect("mesh calls resolved a texture");
+                let texture_key = call_textures[index].expect("mesh calls resolved a texture");
                 render.set_pipeline(match class {
                     DrawClass::Opaque => &pass.pipelines.opaque,
                     DrawClass::Blended => &pass.pipelines.blended,
                 });
-                render.set_bind_group(0, &objects_group, &[]);
+                render.set_bind_group(0, objects_group, &[]);
                 render.set_bind_group(1, &buffers.colors, &[]);
-                render.set_bind_group(2, &textures[&texture], &[]);
+                render.set_bind_group(2, &scratch.textures[&texture_key].0, &[]);
                 render.set_vertex_buffer(
                     0,
                     buffers.leases().vertices.raw().slice(..buffers.vertex_len),
@@ -662,11 +894,12 @@ pub(crate) fn record(
                 render.draw_indexed(0..buffers.index_count, 0, *object..*object + 1);
             }
             SceneCall::Quads { instances, .. } => {
-                let (Some(batch), Some(group)) = (&pass.quads, &quad_groups[index]) else {
+                let (Some(batch), Some((key, dynamic_offset))) = (&pass.quads, &call_quads[index])
+                else {
                     continue;
                 };
                 render.set_pipeline(batch.pipeline.pipeline());
-                render.set_bind_group(0, group, &[]);
+                render.set_bind_group(0, &scratch.quad_groups[key], &[*dynamic_offset]);
                 render.draw(0..6, instances.clone());
             }
         }

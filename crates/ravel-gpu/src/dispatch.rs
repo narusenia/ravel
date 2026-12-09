@@ -10,16 +10,18 @@
 //! [`GpuContext::draw_quads`]. Both record into the same batch. The context
 //! then does the three things every processor used to repeat by hand:
 //!
-//! * **Uniform reuse.** The uniform bytes key the cache directly; an
-//!   identical parameter block binds the same `wgpu::Buffer` instead of
-//!   paying a `create_buffer_init` per dispatch.
+//! * **Dynamic-offset uniform slab.** Every uniform block is appended into a
+//!   single per-context slab buffer at `min_uniform_buffer_offset_alignment`
+//!   boundaries and uploaded once per batch flush. Animating parameters never
+//!   allocates a new `wgpu::Buffer`.
 //! * **Bind group reuse.** The bind group is cached by the identity of
 //!   everything it references — the pipeline, the texture identities, and
-//!   the uniform content — so re-evaluating a node with unchanged parameters
-//!   over the same pooled textures creates nothing new. A [`QuadDraw`] is the
-//!   exception and is stated as one in [`QuadDraw::storage`]: its buffers hold
-//!   the frame's flattened geometry, which is new bytes every draw, so neither
-//!   they nor the bind group referencing them can be reused.
+//!   the uniform binding size + slab generation, **never** the uniform bytes
+//!   themselves — so animating parameters across frames over pooled textures
+//!   creates zero new bind groups. A [`QuadDraw`] is the exception and is
+//!   stated as one in [`QuadDraw::storage`]: its buffers hold the frame's
+//!   flattened geometry, which is new bytes every draw, so neither they nor
+//!   the bind group referencing them can be reused.
 //! * **Frame batching.** The dispatch is recorded into one command encoder
 //!   shared by the whole frame instead of one encoder plus `queue.submit`
 //!   per node. Batched work is submitted only at well-defined flush points:
@@ -36,14 +38,13 @@
 //! contents the recording expected. [`TexturePool::acquire`] therefore skips
 //! textures the pending batch still uses (see `DispatchState::is_pending_use`).
 //!
-//! Both caches are bounded LRU maps (`UNIFORM_CACHE_CAPACITY`,
-//! `BIND_GROUP_CACHE_CAPACITY`). A cached bind group holds texture views
-//! and a view pins the underlying texture, so the caches must not outlive
-//! the pool's accounting: when [`TexturePool`](crate::TexturePool) evicts a
-//! texture it invalidates every bind group referencing it
-//! (`DispatchState::evict_textures`), and the bytes it reports as freed
-//! really are freed. The LRU capacity is the secondary bound, limiting how
-//! many entries can pile up between pool evictions.
+//! The bind-group cache is a bounded LRU map (`BIND_GROUP_CACHE_CAPACITY`). A
+//! cached bind group holds texture views and a view pins the underlying
+//! texture, so the cache must not outlive the pool's accounting: when
+//! [`TexturePool`](crate::TexturePool) evicts a texture it invalidates every
+//! bind group referencing it (`DispatchState::evict_textures`), and the bytes
+//! it reports as freed really are freed. The LRU capacity is the secondary
+//! bound, limiting how many entries can pile up between pool evictions.
 //!
 //! [`GpuContext::dispatch_compute`]: crate::GpuContext::dispatch_compute
 //! [`GpuContext::draw_quads`]: crate::GpuContext::draw_quads
@@ -52,10 +53,12 @@
 //! [`TexturePool::acquire`]: crate::TexturePool::acquire
 
 use std::collections::{HashMap, HashSet};
+use std::num::NonZeroU64;
 use std::sync::Arc;
 
 use crate::compute::ComputePipeline;
 use crate::raster::RasterPipeline;
+use crate::scene_pass::{SceneRecordCounters, SceneScratch};
 
 /// Dispatches the shared encoder holds before it flushes itself.
 ///
@@ -64,9 +67,12 @@ use crate::raster::RasterPipeline;
 /// many pool textures the pending batch can keep out of circulation).
 const MAX_PENDING_DISPATCHES: u32 = 64;
 
-/// Uniform buffers kept for content-addressed reuse. Uniforms are a few tens
-/// of bytes each, so a generous cap costs little and covers scrubbing.
-const UNIFORM_CACHE_CAPACITY: usize = 256;
+/// Initial byte capacity of the shared dynamic-offset uniform slab.
+///
+/// At 256-byte dynamic-offset alignment this holds 256 uniform slots per batch
+/// — 4x [`MAX_PENDING_DISPATCHES`] — so typical frames never grow or overflow
+/// the slab.
+const INITIAL_UNIFORM_SLAB_BYTES: usize = 64 * 1024;
 
 /// Bind groups kept for identity-based reuse. Each entry pins its textures
 /// through their views; the pool invalidates entries when it evicts their
@@ -236,12 +242,15 @@ pub struct DispatchSnapshot {
     /// validation cost scales with, so it is the quantity a native-backend
     /// comparison has to match.
     pub dispatches: u64,
-    /// Uniform buffers created (uniform cache misses).
+    /// Uniform buffers created (initial slab allocation plus any growth).
     pub uniform_buffers_created: u64,
     /// Bind groups created: cache misses, plus one per [`QuadRun`] of a
     /// [`QuadDraw`], whose groups reference buffers rebuilt for that draw and
     /// are never cached.
     pub bind_groups_created: u64,
+    /// Scratch storage buffers created by [`ScenePass`](crate::ScenePass)
+    /// (objects, lights, and path-quad storage initial allocations plus growth).
+    pub scene_buffers_created: u64,
 }
 
 impl DispatchSnapshot {
@@ -256,27 +265,111 @@ impl DispatchSnapshot {
             bind_groups_created: later
                 .bind_groups_created
                 .wrapping_sub(self.bind_groups_created),
+            scene_buffers_created: later
+                .scene_buffers_created
+                .wrapping_sub(self.scene_buffers_created),
         }
     }
 }
 
-/// Identity of a uniform block: the bytes themselves. Blocks are a few tens
-/// of bytes, so keying on the content directly — rather than on a hash that
-/// could in principle collide and bind the wrong parameters — costs nothing.
-type UniformKey = Box<[u8]>;
+/// Dynamic-offset uniform slab shared across all passes in a batch.
+///
+/// Passes append serialized uniform bytes into `staging`, padded to
+/// `min_uniform_buffer_offset_alignment`, and record the byte offset as a
+/// dynamic bind-group offset. At `flush`, the whole staged range is uploaded
+/// once via `queue.write_buffer` right before `queue.submit`, and the cursor
+/// resets to 0 for the next batch.
+#[derive(Default)]
+struct UniformSlab {
+    buffer: Option<wgpu::Buffer>,
+    capacity: usize,
+    alignment: usize,
+    generation: u64,
+    staging: Vec<u8>,
+}
+
+impl UniformSlab {
+    fn alignment(&mut self, device: &wgpu::Device) -> usize {
+        if self.alignment == 0 {
+            self.alignment = (device.limits().min_uniform_buffer_offset_alignment as usize).max(4);
+        }
+        self.alignment
+    }
+
+    fn aligned_len(&mut self, device: &wgpu::Device, byte_len: usize) -> usize {
+        if byte_len == 0 {
+            return 0;
+        }
+        let align = self.alignment(device);
+        byte_len.div_ceil(align) * align
+    }
+
+    fn needs_flush_or_realloc(&self, needed: usize) -> bool {
+        self.buffer.is_none() || self.staging.len() + needed > self.capacity
+    }
+
+    fn reallocate(&mut self, device: &wgpu::Device, needed: usize) {
+        let align = self.alignment(device);
+        let min_cap = needed
+            .max(INITIAL_UNIFORM_SLAB_BYTES)
+            .max(self.capacity.saturating_mul(2));
+        let capacity = min_cap.next_power_of_two().div_ceil(align) * align;
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ravel uniform slab"),
+            size: capacity as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.buffer = Some(buffer);
+        self.capacity = capacity;
+        self.generation += 1;
+    }
+
+    fn push(&mut self, bytes: &[u8]) -> (u32, u64) {
+        debug_assert!(!bytes.is_empty(), "uniform block must be non-empty");
+        let offset = self.staging.len();
+        let padded = bytes.len().div_ceil(self.alignment) * self.alignment;
+        debug_assert!(
+            offset + padded <= self.capacity,
+            "ensure_uniform_capacity must run before push"
+        );
+        self.staging.extend_from_slice(bytes);
+        self.staging.resize(offset + padded, 0);
+        (
+            u32::try_from(offset).expect("uniform slab offset exceeds u32"),
+            bytes.len() as u64,
+        )
+    }
+
+    fn as_binding(&self) -> Option<(&wgpu::Buffer, u64)> {
+        self.buffer.as_ref().map(|buf| (buf, self.generation))
+    }
+
+    fn upload_and_reset(&mut self, queue: &wgpu::Queue) {
+        if !self.staging.is_empty() {
+            if let Some(buffer) = &self.buffer {
+                queue.write_buffer(buffer, 0, &self.staging);
+            }
+            self.staging.clear();
+        }
+    }
+}
 
 /// Identity of a bind group: everything the group references.
 ///
 /// Textures key by their pooled identity, which is never reused, so a stale
 /// entry cannot alias a re-created texture. The pipeline keys by the address
 /// of the shared [`ComputePipeline`]; the entry holds an `Arc` clone so that
-/// address stays valid for as long as the entry can be handed out.
+/// address stays valid for as long as the entry can be handed out. Uniform
+/// contents live in [`UniformSlab`] and are passed as dynamic offsets, so only
+/// the binding size and slab generation participate in the key.
 #[derive(PartialEq, Eq, Hash)]
 struct BindGroupKey {
     pipeline: usize,
     inputs: Vec<u64>,
     output: u64,
-    uniform: UniformKey,
+    uniform_size: u64,
+    slab_generation: u64,
 }
 
 struct BindGroupEntry {
@@ -321,58 +414,72 @@ pub(crate) struct DispatchState {
     /// identity is needed.
     buffers_used: HashSet<u64>,
     buffers_written: HashSet<u64>,
-    uniforms: HashMap<UniformKey, (wgpu::Buffer, u64)>,
+    uniform_slab: UniformSlab,
     bind_groups: HashMap<BindGroupKey, BindGroupEntry>,
+    scene_scratch: SceneScratch,
+    /// Whether the current unsubmitted batch already recorded a [`ScenePass`]
+    /// into `scene_scratch`. A second `ScenePass` in the same batch flushes
+    /// first so its `queue.write_buffer` uploads never overwrite data the
+    /// earlier pass has not executed with yet.
+    scene_scratch_in_batch: bool,
     tick: u64,
     submits: u64,
     dispatches: u64,
     uniform_buffers_created: u64,
     bind_groups_created: u64,
+    scene_buffers_created: u64,
 }
 
 impl DispatchState {
-    /// The buffer for `bytes`, creating it only on a content miss.
-    fn uniform_buffer(&mut self, device: &wgpu::Device, label: &str, bytes: &[u8]) -> wgpu::Buffer {
-        self.tick += 1;
-        let tick = self.tick;
-        if let Some((buffer, entry_tick)) = self.uniforms.get_mut(bytes) {
-            *entry_tick = tick;
-            return buffer.clone();
+    /// Ensure the shared dynamic-offset uniform slab can accommodate `needed`
+    /// additional aligned bytes in the current batch.
+    ///
+    /// If appending `needed` bytes would exceed the slab's capacity, the
+    /// current batch is flushed first (submitting every pass that referenced
+    /// earlier offsets in the slab) and the staging cursor resets to 0. Only if
+    /// `needed` still exceeds the slab capacity — or on first use — is a new
+    /// `wgpu::Buffer` allocated.
+    fn ensure_uniform_capacity(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        needed: usize,
+    ) {
+        if needed == 0 {
+            return;
         }
-        use wgpu::util::DeviceExt as _;
-        let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(label),
-            contents: bytes,
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        self.uniform_buffers_created += 1;
-        self.uniforms.insert(bytes.into(), (buffer.clone(), tick));
-        while self.uniforms.len() > UNIFORM_CACHE_CAPACITY {
-            let Some(oldest) = self
-                .uniforms
-                .iter()
-                .min_by_key(|(_, (_, tick))| tick)
-                .map(|(key, _)| key.clone())
-            else {
-                break;
-            };
-            self.uniforms.remove(&oldest);
+        if self.uniform_slab.needs_flush_or_realloc(needed) {
+            if self.encoder.is_some() {
+                let _ = self.flush(queue);
+            }
+            if self.uniform_slab.buffer.is_none() || needed > self.uniform_slab.capacity {
+                self.uniform_slab.reallocate(device, needed);
+                self.uniform_buffers_created += 1;
+                // Drop bind groups pointing at the previous slab buffer.
+                self.bind_groups.retain(|key, _| key.uniform_size == 0);
+                self.scene_scratch.invalidate_uniform_groups();
+            }
         }
-        buffer
     }
 
-    /// The bind group for this exact (pipeline, textures, uniform) tuple.
+    /// The bind group for this (pipeline, textures, uniform_size, slab) tuple.
     fn bind_group(
         &mut self,
         device: &wgpu::Device,
         dispatch: &ComputeDispatch<'_>,
-        buffer: Option<&wgpu::Buffer>,
+        uniform_size: Option<u64>,
     ) -> wgpu::BindGroup {
+        let slab_generation = if uniform_size.is_some() {
+            self.uniform_slab.generation
+        } else {
+            0
+        };
         let key = BindGroupKey {
             pipeline: Arc::as_ptr(dispatch.pipeline) as usize,
             inputs: dispatch.inputs.iter().map(|input| input.id).collect(),
             output: dispatch.output.id,
-            uniform: dispatch.uniform.into(),
+            uniform_size: uniform_size.unwrap_or(0),
+            slab_generation,
         };
         self.tick += 1;
         let tick = self.tick;
@@ -394,10 +501,19 @@ impl DispatchState {
         });
         // A parameterless pass declares no slot at `N + 1`; binding one anyway
         // would not match the layout.
-        if let Some(buffer) = buffer {
+        if let Some(size) = uniform_size {
+            let slab = self
+                .uniform_slab
+                .buffer
+                .as_ref()
+                .expect("uniform slab ensured before bind_group");
             entries.push(wgpu::BindGroupEntry {
                 binding: dispatch.inputs.len() as u32 + 1,
-                resource: buffer.as_entire_binding(),
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: slab,
+                    offset: 0,
+                    size: NonZeroU64::new(size),
+                }),
             });
         }
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -424,7 +540,8 @@ impl DispatchState {
                     pipeline: key.pipeline,
                     inputs: key.inputs.clone(),
                     output: key.output,
-                    uniform: key.uniform.clone(),
+                    uniform_size: key.uniform_size,
+                    slab_generation: key.slab_generation,
                 })
             else {
                 break;
@@ -445,17 +562,29 @@ impl DispatchState {
         if self.pending_dispatches >= MAX_PENDING_DISPATCHES {
             let _ = self.flush(queue);
         }
-        let buffer = (!dispatch.uniform.is_empty())
-            .then(|| self.uniform_buffer(device, dispatch.label, dispatch.uniform));
-        let group = self.bind_group(device, dispatch, buffer.as_ref());
+        let uniform_slot = if dispatch.uniform.is_empty() {
+            None
+        } else {
+            let needed = self
+                .uniform_slab
+                .aligned_len(device, dispatch.uniform.len());
+            self.ensure_uniform_capacity(device, queue, needed);
+            Some(self.uniform_slab.push(dispatch.uniform))
+        };
+        let group = self.bind_group(device, dispatch, uniform_slot.map(|(_, size)| size));
+        let dynamic_offsets = uniform_slot.map(|(offset, _)| offset);
         let encoder = self.encoder.get_or_insert_with(|| {
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("ravel dispatch batch"),
             })
         });
-        dispatch
-            .pipeline
-            .dispatch(encoder, &group, dispatch.width, dispatch.height);
+        dispatch.pipeline.dispatch(
+            encoder,
+            &group,
+            dynamic_offsets.as_slice(),
+            dispatch.width,
+            dispatch.height,
+        );
         for input in dispatch.inputs {
             self.used.insert(texture_ptr(&input.texture));
         }
@@ -482,11 +611,28 @@ impl DispatchState {
         if self.pending_dispatches >= MAX_PENDING_DISPATCHES {
             let _ = self.flush(queue);
         }
-        let uniform = self.uniform_buffer(device, dispatch.label, dispatch.uniform);
+        assert!(
+            !dispatch.uniform.is_empty(),
+            "BufferDispatch requires a non-empty uniform block"
+        );
+        let needed = self
+            .uniform_slab
+            .aligned_len(device, dispatch.uniform.len());
+        self.ensure_uniform_capacity(device, queue, needed);
+        let (uniform_offset, uniform_size) = self.uniform_slab.push(dispatch.uniform);
+        let slab = self
+            .uniform_slab
+            .buffer
+            .as_ref()
+            .expect("uniform slab ensured");
         let mut entries = Vec::with_capacity(dispatch.buffers.len() + 1);
         entries.push(wgpu::BindGroupEntry {
             binding: 0,
-            resource: uniform.as_entire_binding(),
+            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer: slab,
+                offset: 0,
+                size: NonZeroU64::new(uniform_size),
+            }),
         });
         for (index, binding) in dispatch.buffers.iter().enumerate() {
             entries.push(wgpu::BindGroupEntry {
@@ -505,9 +651,13 @@ impl DispatchState {
                 label: Some("ravel dispatch batch"),
             })
         });
-        dispatch
-            .pipeline
-            .dispatch(encoder, &group, dispatch.width, dispatch.height);
+        dispatch.pipeline.dispatch(
+            encoder,
+            &group,
+            &[uniform_offset],
+            dispatch.width,
+            dispatch.height,
+        );
         for binding in dispatch.buffers {
             self.mark_buffer_use(binding.buffer.id(), binding.written);
         }
@@ -531,7 +681,13 @@ impl DispatchState {
         if self.pending_dispatches >= MAX_PENDING_DISPATCHES {
             let _ = self.flush(queue);
         }
-        let (uniform, storage) = {
+        assert!(
+            !draw.uniform.is_empty(),
+            "QuadDraw requires a non-empty uniform block"
+        );
+        let needed = self.uniform_slab.aligned_len(device, draw.uniform.len());
+        self.ensure_uniform_capacity(device, queue, needed);
+        let ((uniform_offset, uniform_size), storage) = {
             // The span name is read by `ravel-nodes/examples/perf_baseline.rs`
             // and recorded in `docs/dev/perf-baseline.md`: it
             // separates the cost of writing the draw data from the CPU
@@ -542,7 +698,7 @@ impl DispatchState {
             );
             let _guard = upload.enter();
             use wgpu::util::DeviceExt as _;
-            let uniform = self.uniform_buffer(device, draw.label, draw.uniform);
+            let slot = self.uniform_slab.push(draw.uniform);
             let storage: Vec<wgpu::Buffer> = draw
                 .storage
                 .iter()
@@ -554,7 +710,7 @@ impl DispatchState {
                     })
                 })
                 .collect();
-            (uniform, storage)
+            (slot, storage)
         };
 
         // One group per run: everything but the texture is shared, so the runs
@@ -565,12 +721,17 @@ impl DispatchState {
         //
         // That makes this the one recording path whose bind group and buffers
         // are dropped before the batch is submitted — the compute path holds
-        // both alive in `self.bind_groups` / the uniform cache. It is safe
+        // both alive in `self.bind_groups` / the uniform slab. It is safe
         // because the command buffer keeps its own reference to every resource
         // a recorded pass touches, so the Rust handles going out of scope here
         // does not free anything the pending encoder still needs. Do not
         // "fix" this by extending the caches: an entry keyed by these buffers
         // would never be reused and would pin their VRAM until eviction.
+        let slab = self
+            .uniform_slab
+            .buffer
+            .as_ref()
+            .expect("uniform slab ensured");
         let groups: Vec<(wgpu::BindGroup, std::ops::Range<u32>)> = draw
             .runs
             .iter()
@@ -578,7 +739,11 @@ impl DispatchState {
                 let mut entries = Vec::with_capacity(storage.len() + 2);
                 entries.push(wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: uniform.as_entire_binding(),
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: slab,
+                        offset: 0,
+                        size: NonZeroU64::new(uniform_size),
+                    }),
                 });
                 for (index, buffer) in storage.iter().enumerate() {
                     entries.push(wgpu::BindGroupEntry {
@@ -606,7 +771,7 @@ impl DispatchState {
             })
         });
         draw.pipeline
-            .draw_quads(encoder, &draw.target.view, &groups);
+            .draw_quads(encoder, &draw.target.view, &groups, uniform_offset);
         for run in draw.runs {
             self.used.insert(texture_ptr(&run.texture.texture));
         }
@@ -617,7 +782,7 @@ impl DispatchState {
     }
 
     /// Record a [`ScenePass`](crate::ScenePass) into the shared encoder,
-    /// flushing first if the batch is full.
+    /// flushing first if the batch is full or already uses `scene_scratch`.
     ///
     /// The colour attachment joins the used and written sets for the same
     /// reason a [`QuadDraw`]'s does, and so does every texture a call
@@ -628,15 +793,53 @@ impl DispatchState {
         queue: &wgpu::Queue,
         pass: &crate::scene_pass::ScenePass<'_>,
     ) {
-        if self.pending_dispatches >= MAX_PENDING_DISPATCHES {
+        if self.pending_dispatches >= MAX_PENDING_DISPATCHES || self.scene_scratch_in_batch {
             let _ = self.flush(queue);
         }
+        let mut total_quad_uniform_bytes = 0usize;
+        if pass.quads.is_some() {
+            for call in pass.calls {
+                if let crate::scene_pass::SceneCall::Quads { uniform, .. } = call {
+                    assert!(
+                        !uniform.is_empty(),
+                        "SceneCall::Quads requires a non-empty uniform block"
+                    );
+                    total_quad_uniform_bytes +=
+                        self.uniform_slab.aligned_len(device, uniform.len());
+                }
+            }
+        }
+        self.ensure_uniform_capacity(device, queue, total_quad_uniform_bytes);
+        let quad_uniforms: Vec<Option<(u32, u64)>> = pass
+            .calls
+            .iter()
+            .map(|call| match (call, &pass.quads) {
+                (crate::scene_pass::SceneCall::Quads { uniform, .. }, Some(_)) => {
+                    Some(self.uniform_slab.push(uniform))
+                }
+                _ => None,
+            })
+            .collect();
+        let uniform_slab = self.uniform_slab.as_binding();
         let encoder = self.encoder.get_or_insert_with(|| {
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("ravel dispatch batch"),
             })
         });
-        crate::scene_pass::record(device, encoder, pass);
+        let mut counters = SceneRecordCounters::default();
+        crate::scene_pass::record(
+            device,
+            queue,
+            encoder,
+            &mut self.scene_scratch,
+            uniform_slab,
+            pass,
+            &quad_uniforms,
+            &mut counters,
+        );
+        self.scene_buffers_created += counters.buffers_created;
+        self.bind_groups_created += counters.bind_groups_created;
+        self.scene_scratch_in_batch = true;
         for call in pass.calls {
             if let crate::scene_pass::SceneCall::Mesh { buffers, .. } = call {
                 for id in buffers.buffer_ids() {
@@ -656,6 +859,7 @@ impl DispatchState {
     /// Submit the pending batch, if any. Afterwards every pooled texture is
     /// safe to reuse again.
     pub(crate) fn flush(&mut self, queue: &wgpu::Queue) -> Option<wgpu::SubmissionIndex> {
+        self.uniform_slab.upload_and_reset(queue);
         let submission = self
             .encoder
             .take()
@@ -664,6 +868,7 @@ impl DispatchState {
             self.submits += 1;
         }
         self.pending_dispatches = 0;
+        self.scene_scratch_in_batch = false;
         self.used.clear();
         self.written.clear();
         self.buffers_used.clear();
@@ -734,6 +939,7 @@ impl DispatchState {
         self.bind_groups.retain(|key, _| {
             !textures.contains(&key.output) && !key.inputs.iter().any(|id| textures.contains(id))
         });
+        self.scene_scratch.evict_textures(textures);
     }
 
     /// Number of cached bind groups (test observation point for the
@@ -749,6 +955,7 @@ impl DispatchState {
             dispatches: self.dispatches,
             uniform_buffers_created: self.uniform_buffers_created,
             bind_groups_created: self.bind_groups_created,
+            scene_buffers_created: self.scene_buffers_created,
         }
     }
 }
@@ -920,8 +1127,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    /// Distinct uniform contents must not alias: each gets its own buffer and
-    /// the readback sees the right value for each dispatch.
+    /// Distinct uniform contents in the same batch must not alias: both share
+    /// the single dynamic-offset slab buffer, and each readback sees the value
+    /// written at its own dynamic offset.
     #[test]
     fn different_uniform_contents_do_not_alias() {
         let Some(ctx) = try_context() else {
@@ -942,8 +1150,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         rig.dispatch_scale(&input_binding, &binding_a, 1.0, 4, 4);
         rig.dispatch_scale(&input_binding, &binding_b, 4.0, 4, 4);
         let stats = before.delta(&ctx.dispatch_stats());
-        assert_eq!(stats.uniform_buffers_created, 2);
-        assert_eq!(stats.bind_groups_created, 2);
+        assert_eq!(
+            stats.uniform_buffers_created, 1,
+            "different uniforms share the single dynamic-offset slab"
+        );
+        assert_eq!(
+            stats.bind_groups_created, 2,
+            "two distinct output textures each build one bind group"
+        );
 
         let a = read_texture_pixels(&ctx, &out_a, 4, 4);
         let b = read_texture_pixels(&ctx, &out_b, 4, 4);
@@ -956,6 +1170,50 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             b.chunks_exact(4)
                 .all(|px| px[..3].iter().all(|&v| (v - 2.0).abs() < 1e-6)),
             "scale 4.0 doubles to 2.0"
+        );
+    }
+
+    /// Animating parameters every frame creates zero uniform buffers and zero
+    /// bind groups once the first frame has warmed the slab and bind group.
+    #[test]
+    fn animating_uniforms_create_zero_buffers_or_bind_groups() {
+        let Some(ctx) = try_context() else {
+            eprintln!("skipping: no GPU adapter available");
+            return;
+        };
+        let mut rig = rig(&ctx);
+        let key = rw_key(4, 4);
+        let input = rig.pool.acquire(key);
+        upload_texture(&ctx, &input, bytemuck::cast_slice(&[0.5f32; 4 * 4 * 4]));
+        let input_binding = input.binding();
+        let output = rig.pool.acquire(key);
+        let output_binding = output.binding();
+
+        // Warm frame 0: allocates the shared uniform slab + bind group.
+        rig.dispatch_scale(&input_binding, &output_binding, 1.0, 4, 4);
+        let _ = read_texture_pixels(&ctx, &output, 4, 4);
+
+        let before = ctx.dispatch_stats();
+        for frame in 1..=20u32 {
+            let scale = 1.0 + frame as f32 * 0.25;
+            rig.dispatch_scale(&input_binding, &output_binding, scale, 4, 4);
+            let pixels = read_texture_pixels(&ctx, &output, 4, 4);
+            let expected = 0.5 * scale;
+            assert!(
+                pixels
+                    .chunks_exact(4)
+                    .all(|px| px[..3].iter().all(|&v| (v - expected).abs() < 1e-5)),
+                "frame {frame}: expected {expected}"
+            );
+        }
+        let stats = before.delta(&ctx.dispatch_stats());
+        assert_eq!(
+            stats.uniform_buffers_created, 0,
+            "changing uniforms every frame must not allocate uniform buffers"
+        );
+        assert_eq!(
+            stats.bind_groups_created, 0,
+            "changing uniforms every frame must reuse the cached bind group"
         );
     }
 

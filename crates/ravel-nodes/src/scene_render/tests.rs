@@ -1828,3 +1828,97 @@ fn a_3d_grid_of_boxes_renders_with_the_nearest_layer_in_front() {
     );
     assert_eq!(px(&out, 2, 6)[3], 0.0, "left of the first box");
 }
+
+#[test]
+fn consecutive_3d_renders_allocate_zero_scene_buffers_or_uniforms() {
+    let rig = Rig::new();
+    let processor = rig.processor();
+    let mesh_geo = Arc::new(flat_quad(0.0, 8.0, 16.0, 24.0, 0.0, RED));
+    let path_geo = Arc::new(path_square(4.0, 4.0, 20.0, 20.0, -5.0, BLUE));
+
+    let scene_at = |x: f32| {
+        Scene::from_camera(pixel_camera(64, 40))
+            .with_object(SceneObject::geometry(
+                Arc::clone(&mesh_geo),
+                Transform3D::from_translation([x, 0.0, 0.0]),
+            ))
+            .with_object(SceneObject::geometry(
+                Arc::clone(&path_geo),
+                Transform3D::from_translation([x, 0.0, 0.0]),
+            ))
+    };
+
+    // Frame 0 warms the grow-only scene scratch buffers and dynamic uniform slab.
+    let _ = frame(&run(&processor, &scene_at(0.0), &ctx(64, 40)));
+
+    let before = rig.gpu.dispatch_stats();
+    for step in 1..=5 {
+        let x = step as f32 * 4.0;
+        let out = frame(&run(&processor, &scene_at(x), &ctx(64, 40)));
+        assert_color(
+            px(&out, x as u32 + 2, 12),
+            RED,
+            4e-3,
+            "animated mesh still renders at its updated transform",
+        );
+    }
+    let stats = before.delta(&rig.gpu.dispatch_stats());
+    assert_eq!(
+        stats.scene_buffers_created, 0,
+        "frame 2+ of a 3D scene must allocate zero unpooled scene buffers"
+    );
+    assert_eq!(
+        stats.uniform_buffers_created, 0,
+        "frame 2+ of a 3D scene must allocate zero uniform buffers"
+    );
+}
+
+#[test]
+fn shrinking_lights_between_frames_does_not_leak_stale_light_records() {
+    use ravel_core::scene::{Light, LightKind};
+
+    let rig = Rig::new();
+    let processor = rig.processor();
+    let mut quad = flat_quad(0.0, 0.0, 16.0, 16.0, 0.0, Color::WHITE);
+    quad.points_mut()
+        .insert(
+            names::N,
+            AttributeArray::Vec3(vec![Vec3(0.0, 0.0, -1.0); 4]),
+        )
+        .unwrap();
+    let quad = Arc::new(quad);
+
+    // Frame 0: 12 ambient lights (> MIN_OBJECT_BYTES) so lights_buf grows past
+    // its initial 256-byte floor.
+    let mut many_lights = Scene::from_camera(pixel_camera(16, 16)).with_object(
+        SceneObject::geometry(Arc::clone(&quad), Transform3D::IDENTITY),
+    );
+    for _ in 0..12 {
+        many_lights = many_lights.with_light(Light {
+            kind: LightKind::Ambient,
+            color: [1.0, 1.0, 1.0],
+            intensity: 0.1,
+        });
+    }
+    let _ = frame(&run(&processor, &many_lights, &ctx(16, 16)));
+
+    // Frame 1: shrink to a single 0.25 ambient light. If stale tail records from
+    // Frame 0 survived in the reused buffer, the surface would read ~1.15+.
+    let one_light = Scene::from_camera(pixel_camera(16, 16))
+        .with_object(SceneObject::geometry(
+            Arc::clone(&quad),
+            Transform3D::IDENTITY,
+        ))
+        .with_light(Light {
+            kind: LightKind::Ambient,
+            color: [1.0, 1.0, 1.0],
+            intensity: 0.25,
+        });
+    let out = frame(&run(&processor, &one_light, &ctx(16, 16)));
+    assert_color(
+        px(&out, 8, 8),
+        Color::new(0.25, 0.25, 0.25, 1.0),
+        4e-3,
+        "shrinking lights must zero the reused light buffer tail",
+    );
+}

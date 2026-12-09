@@ -28,7 +28,7 @@
 //! corrects within the same evaluation; tightening it would mean the budget
 //! calling into the pool, which the lock order forbids.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use ravel_core::cache_budget::SharedCacheBudget;
@@ -100,20 +100,22 @@ fn descriptor(key: TextureKey) -> wgpu::TextureDescriptor<'static> {
 // LRU budget accounting (GPU-independent, unit-tested directly)
 // ===========================================================================
 
-struct LruEntry {
-    id: u64,
-    bytes: u64,
-    tick: u64,
-}
-
 /// Tracks idle (evictable) entries against a byte budget and decides which to
 /// evict, oldest first, when the budget is exceeded.
+///
+/// Backed by a `HashMap` (by tracking id) plus a `BTreeMap` (by monotonic
+/// insertion tick), so `insert`, `remove`, and each eviction step run in
+/// `O(log n)` rather than scanning a linear vector.
 pub struct LruBudget {
     budget: u64,
     used: u64,
     next_id: u64,
     next_tick: u64,
-    entries: Vec<LruEntry>,
+    /// Tracking id -> `(byte_size, insertion_tick)`.
+    by_id: HashMap<u64, (u64, u64)>,
+    /// Insertion tick -> tracking id (monotonically increasing, so
+    /// `pop_first` always returns the oldest entry).
+    by_tick: BTreeMap<u64, u64>,
 }
 
 impl LruBudget {
@@ -124,7 +126,8 @@ impl LruBudget {
             used: 0,
             next_id: 0,
             next_tick: 0,
-            entries: Vec::new(),
+            by_id: HashMap::new(),
+            by_tick: BTreeMap::new(),
         }
     }
 
@@ -137,13 +140,13 @@ impl LruBudget {
     /// Number of tracked idle entries.
     #[inline]
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.by_id.len()
     }
 
     /// Whether no idle entries are tracked.
     #[inline]
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.by_id.is_empty()
     }
 
     /// Register a newly idle entry of `bytes`, returning its tracking id.
@@ -153,20 +156,18 @@ impl LruBudget {
         let tick = self.next_tick;
         self.next_tick += 1;
         self.used += bytes;
-        self.entries.push(LruEntry { id, bytes, tick });
+        self.by_id.insert(id, (bytes, tick));
+        self.by_tick.insert(tick, id);
         id
     }
 
     /// Remove a tracked entry by id (e.g. when it is reused), returning its
     /// byte size if it was present.
     pub fn remove(&mut self, id: u64) -> Option<u64> {
-        if let Some(pos) = self.entries.iter().position(|e| e.id == id) {
-            let entry = self.entries.remove(pos);
-            self.used -= entry.bytes;
-            Some(entry.bytes)
-        } else {
-            None
-        }
+        let (bytes, tick) = self.by_id.remove(&id)?;
+        self.by_tick.remove(&tick);
+        self.used -= bytes;
+        Some(bytes)
     }
 
     /// Replace the byte allowance.
@@ -185,19 +186,13 @@ impl LruBudget {
     pub fn evict_overflow(&mut self) -> Vec<u64> {
         let mut evicted = Vec::new();
         while self.used > self.budget {
-            // Find the entry with the smallest tick (least recently inserted).
-            let Some(oldest) = self
-                .entries
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, e)| e.tick)
-                .map(|(i, _)| i)
-            else {
+            let Some((_, id)) = self.by_tick.pop_first() else {
                 break;
             };
-            let entry = self.entries.remove(oldest);
-            self.used -= entry.bytes;
-            evicted.push(entry.id);
+            if let Some((bytes, _)) = self.by_id.remove(&id) {
+                self.used -= bytes;
+                evicted.push(id);
+            }
         }
         evicted
     }
@@ -390,6 +385,13 @@ impl TexturePool {
         self.total_created
     }
 
+    /// Number of key buckets currently retained in `by_key` (test observation
+    /// point verifying empty buckets are removed).
+    #[cfg(test)]
+    pub(crate) fn key_bucket_count(&self) -> usize {
+        self.by_key.len()
+    }
+
     /// The shared device state for textures allocated by this pool.
     #[inline]
     pub fn device_state(&self) -> GpuDeviceState {
@@ -471,6 +473,9 @@ impl TexturePool {
         if let Some(id) = chosen {
             if let Some(ids) = self.by_key.get_mut(&key) {
                 ids.retain(|&x| x != id);
+                if ids.is_empty() {
+                    self.by_key.remove(&key);
+                }
             }
             self.lru.remove(id);
             if let Some(share) = &mut self.share {
@@ -531,6 +536,9 @@ impl TexturePool {
             if let Some(tex) = self.idle.remove(&id) {
                 if let Some(ids) = self.by_key.get_mut(&tex.key) {
                     ids.retain(|&x| x != id);
+                    if ids.is_empty() {
+                        self.by_key.remove(&tex.key);
+                    }
                 }
                 evicted_texture_ids.push(tex.id);
                 tracing::debug!(
@@ -760,5 +768,43 @@ mod tests {
         assert_eq!(Arc::as_ptr(&t1.texture), ptr0);
         assert_eq!(pool.idle_count(), 0);
         assert_eq!(pool.total_created(), 1);
+        assert_eq!(
+            pool.key_bucket_count(),
+            0,
+            "acquiring the last idle texture of a key drops its empty bucket"
+        );
+    }
+
+    #[test]
+    fn many_distinct_resolutions_do_not_grow_by_key_unboundedly() {
+        let Some(ctx) = try_context() else {
+            eprintln!("skipping: no GPU adapter available");
+            return;
+        };
+        // Budget holds at most ~4 small textures at once, forcing eviction as
+        // distinct resolutions stream through the pool.
+        let budget = 64u64 * 64 * 4 * 4;
+        let mut pool = TexturePool::new(ctx, budget);
+        for dim in 16u32..144 {
+            let key = TextureKey::new(
+                dim,
+                dim,
+                TextureFormat::Rgba8Unorm,
+                TextureUsage::TEXTURE_BINDING | TextureUsage::COPY_DST,
+            );
+            let tex = pool.acquire(key);
+            pool.release(tex);
+        }
+        assert!(
+            pool.key_bucket_count() <= pool.idle_count(),
+            "evicted resolutions must not leave empty buckets behind ({} buckets for {} idle textures)",
+            pool.key_bucket_count(),
+            pool.idle_count()
+        );
+        assert!(
+            pool.key_bucket_count() < 16,
+            "key bucket count should stay bounded by the budget, got {}",
+            pool.key_bucket_count()
+        );
     }
 }

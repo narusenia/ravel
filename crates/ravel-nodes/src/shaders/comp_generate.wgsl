@@ -76,12 +76,13 @@ fn perlin_2d(p: vec2<f32>, seed: u32, phase: f32) -> f32 {
 
 fn simplex_corner(dx: f32, dy: f32, lattice_x: i32, lattice_y: i32, seed: u32, phase: f32) -> f32 {
     let attenuation = 0.5 - dx * dx - dy * dy;
-    if (attenuation <= 0.0) {
-        return 0.0;
+    var result = 0.0;
+    if (attenuation > 0.0) {
+        let gradient = lattice_gradient(lattice_x, lattice_y, seed, phase);
+        let attenuation2 = attenuation * attenuation;
+        result = attenuation2 * attenuation2 * (gradient.x * dx + gradient.y * dy);
     }
-    let gradient = lattice_gradient(lattice_x, lattice_y, seed, phase);
-    let attenuation2 = attenuation * attenuation;
-    return attenuation2 * attenuation2 * (gradient.x * dx + gradient.y * dy);
+    return result;
 }
 
 /// 2D Simplex gradient noise with phase-rotated unit gradients in about [-1, 1].
@@ -136,24 +137,24 @@ fn cellular_2d(p: vec2<f32>, seed: u32, phase: f32) -> f32 {
     return 2.0 * clamp(sqrt(min_dist_sq), 0.0, 1.0) - 1.0;
 }
 
+// Use a single-exit if/else chain rather than `switch` with early `return`:
+// Windows DX12's FXC compiler rejects inlined `switch` statements with early
+// returns inside a loop nested under another `switch` ("no storage type for
+// block output").
 fn noise_octave(noise_type: u32, p: vec2<f32>, seed: u32, phase: f32) -> f32 {
-    switch (noise_type) {
-        case 1u: {
-            return simplex_2d(p, seed, phase);
-        }
-        case 2u: {
-            return 2.0 * abs(perlin_2d(p, seed, phase)) - 1.0;
-        }
-        case 3u: {
-            return 1.0 - 2.0 * abs(perlin_2d(p, seed, phase));
-        }
-        case 4u: {
-            return cellular_2d(p, seed, phase);
-        }
-        default: {
-            return perlin_2d(p, seed, phase);
-        }
+    var result = 0.0;
+    if (noise_type == 1u) {
+        result = simplex_2d(p, seed, phase);
+    } else if (noise_type == 2u) {
+        result = 2.0 * abs(perlin_2d(p, seed, phase)) - 1.0;
+    } else if (noise_type == 3u) {
+        result = 1.0 - 2.0 * abs(perlin_2d(p, seed, phase));
+    } else if (noise_type == 4u) {
+        result = cellular_2d(p, seed, phase);
+    } else {
+        result = perlin_2d(p, seed, phase);
     }
+    return result;
 }
 
 fn fractal_noise(p: vec2<f32>, noise_type: u32) -> f32 {
@@ -182,66 +183,61 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = vec2<f32>(f32(gid.x) + 0.5, f32(gid.y) + 0.5);
     var out = vec4<f32>(0.0);
 
-    switch (params.mode.x) {
-        case 0u: {
-            let s = params.a.xy;
-            let e = params.a.zw;
-            let v = e - s;
-            let len2 = dot(v, v);
-            var t = 0.0;
-            if (len2 > 0.0) {
-                if (params.mode.w == 1u) {
-                    t = length(p - s) / sqrt(len2);
-                } else {
-                    t = dot(p - s, v) / len2;
-                }
-            }
-            out = ramp_at(t);
-        }
-        case 1u: {
-            let noise_type = params.mode.w & 0xffu;
-            let invert = (params.mode.w >> 8u) != 0u;
-            let q = (p - params.a.zw) / max(params.a.x, 1e-3);
-            let raw = 0.5 + 0.5 * fractal_noise(q, noise_type);
-            var v = clamp((raw - 0.5) * params.b.z + 0.5 + params.b.w, 0.0, 1.0);
-            if (invert) {
-                v = 1.0 - v;
-            }
-            out = mix(params.c, params.d, v);
-        }
-        case 2u: {
-            let q = (p - 0.5 * size) / size.y * params.a.z;
-            var z = vec2<f32>(0.0);
-            var k = vec2<f32>(0.0);
+    if (params.mode.x == 0u) {
+        let s = params.a.xy;
+        let e = params.a.zw;
+        let v = e - s;
+        let len2 = dot(v, v);
+        var t = 0.0;
+        if (len2 > 0.0) {
             if (params.mode.w == 1u) {
-                z = vec2<f32>(params.a.x, params.a.y) + q;
-                k = params.b.xy;
+                t = length(p - s) / sqrt(len2);
             } else {
-                k = vec2<f32>(params.a.x, params.a.y) + q;
-            }
-            var n = 0u;
-            var escaped = false;
-            for (; n < params.mode.y; n = n + 1u) {
-                z = vec2<f32>(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + k;
-                if (dot(z, z) > 256.0) {
-                    escaped = true;
-                    break;
-                }
-            }
-            if (escaped) {
-                // Smooth escape time (no banding), as a fraction of the iteration cap;
-                // the square root spreads the cheap outer escapes over the ramp.
-                let mu = f32(n) + 1.0 - log2(max(log2(dot(z, z)) * 0.5, 1e-6));
-                out = ramp_at(sqrt(clamp(mu / f32(params.mode.y), 0.0, 1.0)));
-            } else {
-                out = params.c;
+                t = dot(p - s, v) / len2;
             }
         }
-        default: {
-            let cell = floor((p - params.b.xy) / max(params.a.xy, vec2<f32>(1e-3)));
-            let odd = (i32(cell.x) + i32(cell.y)) & 1;
-            out = select(params.c, params.d, odd != 0);
+        out = ramp_at(t);
+    } else if (params.mode.x == 1u) {
+        let noise_type = params.mode.w & 0xffu;
+        let invert = (params.mode.w >> 8u) != 0u;
+        let q = (p - params.a.zw) / max(params.a.x, 1e-3);
+        let raw = 0.5 + 0.5 * fractal_noise(q, noise_type);
+        var v = clamp((raw - 0.5) * params.b.z + 0.5 + params.b.w, 0.0, 1.0);
+        if (invert) {
+            v = 1.0 - v;
         }
+        out = mix(params.c, params.d, v);
+    } else if (params.mode.x == 2u) {
+        let q = (p - 0.5 * size) / size.y * params.a.z;
+        var z = vec2<f32>(0.0);
+        var k = vec2<f32>(0.0);
+        if (params.mode.w == 1u) {
+            z = params.a.xy + q;
+            k = params.b.xy;
+        } else {
+            k = params.a.xy + q;
+        }
+        var n = 0u;
+        var escaped = false;
+        for (; n < params.mode.y; n = n + 1u) {
+            z = vec2<f32>(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + k;
+            if (dot(z, z) > 256.0) {
+                escaped = true;
+                break;
+            }
+        }
+        if (escaped) {
+            // Smooth escape time (no banding), as a fraction of the iteration cap;
+            // the square root spreads the cheap outer escapes over the ramp.
+            let mu = f32(n) + 1.0 - log2(max(log2(dot(z, z)) * 0.5, 1e-6));
+            out = ramp_at(sqrt(clamp(mu / f32(params.mode.y), 0.0, 1.0)));
+        } else {
+            out = params.c;
+        }
+    } else {
+        let cell = floor((p - params.b.xy) / max(params.a.xy, vec2<f32>(1e-3)));
+        let odd = (i32(cell.x) + i32(cell.y)) & 1;
+        out = select(params.c, params.d, odd != 0);
     }
     textureStore(output_tex, vec2<i32>(i32(gid.x), i32(gid.y)), out);
 }

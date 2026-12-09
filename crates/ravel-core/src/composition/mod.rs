@@ -891,17 +891,16 @@ impl Composition {
 /// one (`docs/implementation/M2-format/asset-identity.md`).
 pub type MediaAssets = im::HashMap<AssetId, MediaAssetEntry>;
 
-/// Unified document snapshot containing the node graph and all compositions.
+/// Unified document snapshot containing all compositions, media assets, and
+/// exposed parameters.
 ///
-/// This is the unit of undo: `UndoStack<Document>` captures both the DAG
-/// and the composition map in a single structurally-shared snapshot.
+/// This is the unit of undo: `UndoStack<Document>` captures the composition
+/// map and its layer networks in a single structurally-shared snapshot.
 ///
 /// The whole document serializes deterministically (id-sorted maps) so RON
-/// persistence stays diff-friendly; `graph` (the legacy flat graph) is
-/// serialized as-is.
+/// persistence stays diff-friendly.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Document {
-    pub graph: Graph,
     #[serde(with = "compositions_serde")]
     pub compositions: im::HashMap<CompId, std::sync::Arc<Composition>>,
     pub root_comp: Option<CompId>,
@@ -1537,9 +1536,8 @@ fn check_param_ports(graph: &Graph) -> Result<(), DocumentValidationError> {
 }
 
 impl Document {
-    pub fn new(graph: Graph) -> Self {
+    pub fn new() -> Self {
         Self {
-            graph,
             compositions: im::HashMap::new(),
             root_comp: None,
             media_assets: im::HashMap::new(),
@@ -1551,7 +1549,6 @@ impl Document {
     /// recursive compatibility normalization; full [`Self::validate`] calls
     /// it again as its first invariant.
     pub fn validate_subnet_depth(&self) -> Result<(), DocumentValidationError> {
-        check_subnet_depth(&self.graph)?;
         for composition in self.compositions.values() {
             for layer in &composition.layers {
                 check_subnet_depth(&layer.network)?;
@@ -1562,12 +1559,10 @@ impl Document {
 
     /// Upgrade legacy pre-exposed parameter pins (an input port shadowing a
     /// same-named, type-matching parameter) to `is_param` ports in every
-    /// graph of the document — the flat graph, each layer network, and
-    /// nested subnets. Run on load: documents persisted before parameter
-    /// ports existed deserialize with `is_param: false`, and the evaluator
-    /// only overlays `is_param` ports.
+    /// layer network and nested subnet of the document. Run on load: documents
+    /// persisted before parameter ports existed deserialize with
+    /// `is_param: false`, and the evaluator only overlays `is_param` ports.
     pub fn normalize_param_ports(mut self) -> Self {
-        self.graph = normalize_param_ports(&self.graph);
         let comp_ids: Vec<CompId> = self.compositions.keys().copied().collect();
         for id in comp_ids {
             let Some(comp) = self.compositions.get(&id) else {
@@ -1600,11 +1595,11 @@ impl Document {
         self
     }
 
-    /// Upgrade template-declared variadic input groups in every graph of the
-    /// document. Existing slots are flagged in place and an empty trailing
-    /// slot is appended when needed; nested subnets are included. Run on load.
+    /// Upgrade template-declared variadic input groups in every layer network
+    /// of the document. Existing slots are flagged in place and an empty
+    /// trailing slot is appended when needed; nested subnets are included.
+    /// Run on load.
     pub fn normalize_variadic_input_ports(mut self, registry: &NodeRegistry) -> Self {
-        self.graph = normalize_variadic_input_ports(&self.graph, registry);
         let comp_ids: Vec<CompId> = self.compositions.keys().copied().collect();
         for id in comp_ids {
             let Some(comp) = self.compositions.get(&id) else {
@@ -1888,12 +1883,10 @@ impl Document {
         (document, report.into_inner())
     }
 
-    /// Apply a graph rewrite to every graph the document owns: the flat
-    /// graph and each layer network of each composition. Rewrites that must
-    /// also reach nested subnets compose this with
-    /// [`graph_walk::map_subnets`].
+    /// Apply a graph rewrite to every layer network of each composition in
+    /// the document. Rewrites that must also reach nested subnets compose this
+    /// with [`graph_walk::map_subnets`].
     pub(crate) fn map_graphs(mut self, upgrade: impl Fn(&Graph) -> Graph) -> Self {
-        self.graph = upgrade(&self.graph);
         let comp_ids: Vec<CompId> = self.compositions.keys().copied().collect();
         for id in comp_ids {
             let Some(comp) = self.compositions.get(&id) else {
@@ -1908,13 +1901,11 @@ impl Document {
         self
     }
 
-    /// Rewrite renamed node type keys (`video` → `media`) in every graph of
-    /// the document — the flat graph, each layer network, and nested
-    /// subnets. Run on load, before the registry-dependent normalizations,
-    /// so persisted documents that predate the rename behave exactly like
-    /// freshly written ones. Idempotent.
+    /// Rewrite renamed node type keys (`video` → `media`) in every layer
+    /// network and nested subnet of the document. Run on load, before the
+    /// registry-dependent normalizations, so persisted documents that predate
+    /// the rename behave exactly like freshly written ones. Idempotent.
     pub fn normalize_node_type_aliases(mut self) -> Self {
-        self.graph = normalize_node_type_aliases(&self.graph);
         let comp_ids: Vec<CompId> = self.compositions.keys().copied().collect();
         for id in comp_ids {
             let Some(comp) = self.compositions.get(&id) else {
@@ -2120,7 +2111,6 @@ impl Document {
         }
 
         let mut watermarks = IdWatermarks::default();
-        scan_graph(&self.graph, &mut watermarks);
         if let Some(root) = self.root_comp {
             watermarks.comp = watermarks.comp.max(root.raw());
         }
@@ -2206,7 +2196,6 @@ impl Document {
         }
 
         let mut found = Vec::new();
-        scan_graph(&self.graph, None, None, &mut found);
         for (comp_id, comp) in &self.compositions {
             for layer in &comp.layers {
                 scan_graph(&layer.network, Some(*comp_id), Some(layer.id), &mut found);
@@ -2308,11 +2297,9 @@ impl Document {
                 }
             }
         }
-        // Node ids are document-globally unique (REQ-LAYER-009), across the
-        // flat graph and every layer network (subnets included).
+        // Node ids are document-globally unique (REQ-LAYER-009), across every
+        // layer network (subnets included).
         let mut node_ids = std::collections::HashSet::new();
-        check_unique_node_ids(&self.graph, &mut node_ids)?;
-        check_param_ports(&self.graph)?;
         for comp in self.compositions.values() {
             for layer in &comp.layers {
                 check_unique_node_ids(&layer.network, &mut node_ids)?;
@@ -2346,7 +2333,7 @@ impl Document {
 
 impl Default for Document {
     fn default() -> Self {
-        Self::new(Graph::new())
+        Self::new()
     }
 }
 
@@ -2935,11 +2922,9 @@ mod tests {
             100,
         )
         .add_layer(Layer::new(LayerId::new(200), "L", network));
-        let document = Document::new(Graph::new().add_node(v4_rect(10, 1.0, 2.0)).unwrap())
-            .with_composition(comp);
+        let document = Document::new().with_composition(comp);
 
         let folded = document.fold_component_params();
-        assert_eq!(center(&folded.graph, 10), vec![1.0, 2.0]);
         let network = &folded.get_composition(CompId::new(100)).unwrap().layers[0].network;
         assert_eq!(center(network, 20), vec![3.0, 4.0]);
         let subnet = network
@@ -2995,11 +2980,9 @@ mod tests {
             100,
         )
         .add_layer(Layer::new(LayerId::new(200), "L", network));
-        let document = Document::new(Graph::new().add_node(v5_curve(10, "0:0,1:1")).unwrap())
-            .with_composition(comp);
+        let document = Document::new().with_composition(comp);
 
         let upgraded = document.upgrade_curve_params();
-        assert_eq!(remapped(&upgraded.graph, 10, 1.0), 1.0);
         let network = &upgraded.get_composition(CompId::new(100)).unwrap().layers[0].network;
         assert_eq!(remapped(network, 20, 1.0), 2.0);
         let subnet = network
@@ -3125,7 +3108,11 @@ mod tests {
                 .add_node(Node::new(NodeId::new(raw), "subnet").with_subnet(graph))
                 .unwrap();
         }
-        let document = Document::new(graph);
+        let document = Document::new().with_composition(test_comp().add_layer(Layer::new(
+            LayerId::new(1),
+            "Deep",
+            graph,
+        )));
         assert_eq!(
             document.validate(),
             Err(DocumentValidationError::SubnetDepthExceeded {
@@ -3490,10 +3477,7 @@ mod tests {
             .unwrap()
             .add_node(Node::new(NodeId::new(11), "subnet").with_subnet(inner))
             .unwrap();
-        let flat = Graph::new()
-            .add_node(Node::new(NodeId::new(30), "video"))
-            .unwrap();
-        let doc = Document::new(flat).with_composition(test_comp().add_layer(Layer::new(
+        let doc = Document::new().with_composition(test_comp().add_layer(Layer::new(
             LayerId::new(1),
             "L1",
             network,
@@ -3505,7 +3489,6 @@ mod tests {
         let parsed: Document = ron::from_str(&text).unwrap();
         let doc = parsed.normalize_node_type_aliases();
 
-        assert_eq!(doc.graph.node(NodeId::new(30)).unwrap().type_key, "media");
         let comp = doc.get_composition(CompId::new(1)).unwrap();
         let network = &comp.layers[0].network;
         assert_eq!(network.node(NodeId::new(10)).unwrap().type_key, "media");
@@ -3669,7 +3652,7 @@ mod tests {
             .unwrap()
             .add_node(nested)
             .unwrap();
-        let doc = Document::new(Graph::new().add_node(legacy()).unwrap())
+        let doc = Document::new()
             .with_composition(test_comp().add_layer(Layer::new(LayerId::new(1), "Legacy", network)))
             .normalize_template_params(&registry);
 
@@ -3705,11 +3688,6 @@ mod tests {
             "a parameter the node already carries keeps its stored value"
         );
         assert_eq!(
-            keys(doc.graph.node(NodeId::new(1)).unwrap()),
-            ["sizing", "width", "height", "custom"],
-            "the flat graph is repaired too"
-        );
-        assert_eq!(
             keys(
                 layer_network
                     .node(NodeId::new(2))
@@ -3741,7 +3719,11 @@ mod tests {
 
         let in_node = Node::new(NodeId::new(1), crate::network::NET_IN_TYPE_KEY)
             .with_param("user_added", ParameterValue::Float(3.0));
-        let doc = Document::new(Graph::new().add_node(in_node).unwrap());
+        let doc = Document::new().with_composition(test_comp().add_layer(Layer::new(
+            LayerId::new(1),
+            "L",
+            Graph::new().add_node(in_node).unwrap(),
+        )));
         assert_eq!(
             doc.clone().normalize_template_params(&NodeRegistry::new()),
             doc
@@ -3999,7 +3981,10 @@ mod tests {
             )
             .unwrap();
 
-        let doc = Document::new(flat)
+        let graph_layer = Layer::new(LayerId::new(13), "Graph", flat).with_time(0, 0, 300);
+        let comp = comp.add_layer(graph_layer);
+
+        let doc = Document::new()
             .with_composition(comp)
             .with_media_asset_entry(
                 AssetId::new(1),
@@ -4077,7 +4062,7 @@ mod tests {
     /// must read as a project with no external contract, not fail the load.
     #[test]
     fn a_document_without_declarations_reads_as_zero_declarations() {
-        let doc = Document::new(Graph::new()).with_composition(test_comp());
+        let doc = Document::new().with_composition(test_comp());
         let text = ron::to_string(&doc).unwrap();
 
         // The v6 shape is this document minus the field v7 added. The field is
@@ -4189,12 +4174,7 @@ mod tests {
         )
         .add_layer(layer);
 
-        let flat = Graph::new()
-            .add_node(
-                Node::new(NodeId::new(5), "constant").with_output("value", DataTypeId::SCALAR),
-            )
-            .unwrap();
-        let doc = Document::new(flat).with_composition(comp);
+        let doc = Document::new().with_composition(comp);
 
         let watermarks = doc.id_watermarks();
         assert_eq!(watermarks.node, 10_002, "subnet contents must be scanned");
@@ -4278,7 +4258,7 @@ mod tests {
             )
         };
         let doc = |layer: Layer| {
-            Document::new(Graph::new()).with_composition(
+            Document::new().with_composition(
                 Composition::new(
                     CompId::new(1),
                     "Comp",

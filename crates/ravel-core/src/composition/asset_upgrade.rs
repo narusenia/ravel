@@ -133,9 +133,8 @@ pub(super) fn upgrade(mut document: Document, legacy: &LegacyAssetKeys) -> Docum
         .map(|(id, entry)| (entry.name.as_str(), *id))
         .collect();
 
-    // Collected before anything is written back: every graph resolves against
-    // the same table.
-    let graph = upgrade_graph(&document.graph, &by_name);
+    // Collected before anything is written back: every layer network resolves
+    // against the same table.
     let comp_ids: Vec<_> = document.compositions.keys().copied().collect();
     let mut compositions = document.compositions.clone();
     for comp_id in comp_ids {
@@ -148,7 +147,6 @@ pub(super) fn upgrade(mut document: Document, legacy: &LegacyAssetKeys) -> Docum
         }
         compositions.insert(comp_id, Arc::new(updated));
     }
-    document.graph = graph;
     document.compositions = compositions;
     document
 }

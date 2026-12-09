@@ -66,7 +66,7 @@ fn document() -> Arc<Document> {
     let mut comp = Composition::new(comp_id(), "comp", RES, FPS, 100);
     comp.background_color = Color::new(0.0, 0.0, 0.0, 1.0);
     comp.layers.push_back(layer);
-    Arc::new(Document::new(Graph::new()).with_composition(comp))
+    Arc::new(Document::new().with_composition(comp))
 }
 
 /// A ramp whose brightness follows the frame number, so two frames of one

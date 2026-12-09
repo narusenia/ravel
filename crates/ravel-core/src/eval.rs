@@ -6663,7 +6663,7 @@ mod tests {
             "L",
             network.clone(),
         ));
-        let document = Document::new(Graph::new()).with_composition(comp);
+        let document = Document::new().with_composition(comp);
         assert!(
             document.validate().is_ok(),
             "a hand-edited identifier must not make the document unopenable"

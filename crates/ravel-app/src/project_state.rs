@@ -505,7 +505,6 @@ fn document_node_ids(document: &Document) -> HashSet<NodeId> {
     }
 
     let mut ids = HashSet::new();
-    scan_graph(&document.graph, &mut ids);
     for comp in document.compositions.values() {
         for layer in &comp.layers {
             scan_graph(&layer.network, &mut ids);
@@ -1202,9 +1201,15 @@ impl ProjectState {
         &self.registry
     }
 
-    /// The same registry as a shared handle, for the overlay snapshot.
+    /// The same registry as a shared handle, for panels and the overlay snapshot.
     pub fn shared_registry(&self) -> Arc<NodeRegistry> {
         self.registry.clone()
+    }
+
+    /// Replace the shared node registry (e.g. when plugins or tests register
+    /// additional templates beyond the built-ins).
+    pub fn set_registry(&mut self, registry: Arc<NodeRegistry>) {
+        self.registry = registry;
     }
 
     /// The composition the UI is editing, resolved in the live document.

@@ -86,7 +86,7 @@ fn document() -> Arc<Document> {
     let layer = Layer::new(LayerId::new(1), "layer", network).with_time(0, 0, DURATION);
     let mut comp = Composition::new(comp_id(), "shot 010", RESOLUTION, FPS, DURATION);
     comp.layers.push_back(layer);
-    Arc::new(Document::new(Graph::new()).with_composition(comp))
+    Arc::new(Document::new().with_composition(comp))
 }
 
 /// Emits an opaque grey frame at the requested resolution.

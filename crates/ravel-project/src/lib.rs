@@ -327,18 +327,25 @@ impl ProjectFile {
         } else {
             let graph_text = archive.require_text(container::entry::GRAPH)?;
             let graph = GraphDoc::graph_from_ron(graph_text)?;
-            // The legacy flat graph is preserved on `Document::graph` but is
-            // NOT evaluated: evaluation pulls the root composition's layer
-            // networks (REQ-LAYER-007). A fresh root composition seeded from
-            // the manifest becomes the editable document content.
-            let root = Composition::new(
+            // v1/v2 projects stored a single flat graph instead of
+            // compositions. Migrate non-empty legacy graphs into a layer
+            // network on the seeded root composition so the content stays
+            // reachable without keeping a second graph slot on `Document`.
+            let mut root = Composition::new(
                 CompId::next(),
                 "Comp 1",
                 (manifest.resolution.width, manifest.resolution.height),
                 frame_rate_or_default(manifest.frame_rate),
                 300,
             );
-            Document::new(graph).with_composition(root)
+            if graph.node_count() > 0 {
+                root = root.add_layer(ravel_core::composition::Layer::new(
+                    ravel_core::id::LayerId::next(),
+                    "Legacy Graph",
+                    graph,
+                ));
+            }
+            Document::new().with_composition(root)
         };
         // Reject structurally invalid documents on every path (bad frame
         // rates, missing roots, duplicate or exhausted ids) before anything
@@ -926,16 +933,7 @@ mod tests {
         .add_layer(hero)
         .add_layer(matte);
 
-        // Legacy flat graph (preserved as-is).
-        let flat = Graph::new()
-            .add_node(
-                Node::new(NodeId::new(1), "constant")
-                    .with_output("value", DataTypeId::SCALAR)
-                    .with_param("value", ParameterValue::Float(0.0)),
-            )
-            .unwrap();
-
-        Document::new(flat)
+        Document::new()
             .with_composition(comp)
             .with_media_asset(demo_asset(), "/tmp/media/plate.mov")
             // The project's external contract (REQ-PROJ-006, format v7).
@@ -1748,38 +1746,49 @@ mod tests {
             matches!(stored, ParameterValue::IntChannel(_)),
             "re-typing an Int with one channel keeps it an int"
         );
-        project.document.graph = project
-            .document
-            .graph
-            .clone()
-            .add_node({
-                // From the template, so the node carries every parameter its
-                // type declares and the load-time backfill has nothing to add
-                // — the same reason the In node in `demo_document` carries
-                // `f`.
-                let mut registry = NodeRegistry::new();
-                register_builtins(&mut registry);
-                let mut polygon = registry
-                    .create_node("shape.polygon", NodeId::new(900))
-                    .expect("shape.polygon is a builtin");
-                polygon
-                    .parameters
-                    .iter_mut()
-                    .find(|p| p.key == "sides")
-                    .expect("shape.polygon declares sides")
-                    .value = stored.clone();
-                polygon
-            })
-            .unwrap();
+        let polygon = {
+            // From the template, so the node carries every parameter its
+            // type declares and the load-time backfill has nothing to add
+            // — the same reason the In node in `demo_document` carries
+            // `f`.
+            let mut registry = NodeRegistry::new();
+            register_builtins(&mut registry);
+            let mut polygon = registry
+                .create_node("shape.polygon", NodeId::new(900))
+                .expect("shape.polygon is a builtin");
+            polygon
+                .parameters
+                .iter_mut()
+                .find(|p| p.key == "sides")
+                .expect("shape.polygon declares sides")
+                .value = stored.clone();
+            polygon
+        };
+        let root_id = project.document.root_comp.expect("root comp");
+        let mut comp = (**project.document.get_composition(root_id).unwrap()).clone();
+        comp = comp.add_layer(Layer::new(
+            LayerId::new(900),
+            "Polygon",
+            Graph::new().add_node(polygon).unwrap(),
+        ));
+        project.document = project.document.with_composition(comp);
 
         let archive = project.to_archive().unwrap();
         let back = ProjectFile::from_archive(&archive).unwrap();
 
         assert_eq!(back.manifest.format_version, CURRENT_FORMAT_VERSION);
         assert_eq!(back.document, project.document);
+        let back_layer = back
+            .document
+            .get_composition(root_id)
+            .unwrap()
+            .layers
+            .iter()
+            .find(|l| l.id == LayerId::new(900))
+            .expect("the polygon layer");
         assert_eq!(
-            back.document
-                .graph
+            back_layer
+                .network
                 .node(NodeId::new(900))
                 .expect("the polygon node")
                 .parameters
@@ -1802,25 +1811,37 @@ mod tests {
         steps.insert(0, "first".to_string());
         steps.insert(24, "second".to_string());
         let stored = ParameterValue::StringSteps(steps);
-        project.document.graph = project
-            .document
-            .graph
-            .clone()
-            .add_node(
-                Node::new(NodeId::new(901), "text")
-                    .with_output("out", DataTypeId::PLAIN_TEXT)
-                    .with_param("content", stored.clone()),
-            )
-            .unwrap();
+        let root_id = project.document.root_comp.expect("root comp");
+        let mut comp = (**project.document.get_composition(root_id).unwrap()).clone();
+        comp = comp.add_layer(Layer::new(
+            LayerId::new(901),
+            "Text",
+            Graph::new()
+                .add_node(
+                    Node::new(NodeId::new(901), "text")
+                        .with_output("out", DataTypeId::PLAIN_TEXT)
+                        .with_param("content", stored.clone()),
+                )
+                .unwrap(),
+        ));
+        project.document = project.document.with_composition(comp);
 
         let archive = project.to_archive().unwrap();
         let back = ProjectFile::from_archive(&archive).unwrap();
 
         assert_eq!(back.manifest.format_version, CURRENT_FORMAT_VERSION);
         assert_eq!(back.document, project.document);
+        let back_layer = back
+            .document
+            .get_composition(root_id)
+            .unwrap()
+            .layers
+            .iter()
+            .find(|l| l.id == LayerId::new(901))
+            .expect("the text layer");
         assert_eq!(
-            back.document
-                .graph
+            back_layer
+                .network
                 .node(NodeId::new(901))
                 .expect("the text node")
                 .parameters
@@ -3483,12 +3504,10 @@ mod tests {
     fn deepest_nesting(document: &Document) -> usize {
         use ravel_core::composition::subnet_depth_exceeds;
 
-        let graphs = std::iter::once(&document.graph).chain(
-            document
-                .compositions
-                .values()
-                .flat_map(|comp| comp.layers.iter().map(|layer| &layer.network)),
-        );
+        let graphs = document
+            .compositions
+            .values()
+            .flat_map(|comp| comp.layers.iter().map(|layer| &layer.network));
         graphs
             .map(|graph| {
                 (0..)
@@ -3860,7 +3879,7 @@ mod tests {
                 InputPortIndex(0),
             )
             .unwrap();
-        let layer = Layer::new(LayerId::new(50_003), "big", Graph::new());
+        let layer = Layer::new(LayerId::new(50_003), "big", flat);
         let comp = Composition::new(
             CompId::new(50_004),
             "big comp",
@@ -3870,7 +3889,7 @@ mod tests {
         )
         .add_layer(layer);
         let project =
-            ProjectFile::from_document("Ids", "t", Document::new(flat).with_composition(comp));
+            ProjectFile::from_document("Ids", "t", Document::new().with_composition(comp));
 
         let dir = std::env::temp_dir().join(format!("ravel_project_ids_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -3965,14 +3984,15 @@ mod tests {
         let project = ProjectFile::from_archive(&archive).unwrap();
         assert_eq!(project.manifest.format_version, CURRENT_FORMAT_VERSION);
 
-        // The legacy flat graph is preserved on Document::graph …
-        assert_eq!(project.document.graph.node_count(), 2);
-        assert_eq!(project.document.graph.edge_count(), 1);
-        // … and the root composition is seeded from the manifest.
+        // The legacy flat graph is migrated into a layer on the root
+        // composition seeded from the manifest.
         let root_id = project.document.root_comp.expect("root comp");
         let root = project.document.get_composition(root_id).unwrap();
         assert_eq!(root.resolution, (1280, 720));
         assert_eq!(root.frame_rate, FrameRate::new(25, 1));
+        assert_eq!(root.layers.len(), 1);
+        assert_eq!(root.layers[0].network.node_count(), 2);
+        assert_eq!(root.layers[0].network.edge_count(), 1);
     }
 
     #[test]

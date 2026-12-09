@@ -286,7 +286,7 @@ mod tests {
         use crate::id::CompId;
         use crate::types::FrameRate;
 
-        let doc0 = Document::new(Graph::new());
+        let doc0 = Document::new();
         let mut stack = UndoStack::new(doc0);
 
         let comp = Composition::new(

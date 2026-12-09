@@ -292,3 +292,11 @@ CPU の adjustment merge（`comp/merge.rs:190-200`）は等価な mix の前に�
 チェッカー入力で、中心を通る縦線に沿って左右の絵が食い違う。仕様か未確認
 （ショーケース生成器の FX Blur & Distort コンプで目視確認、2026-10-07）。
 → サンプル方向の計算で中心の左右に符号の扱いの差が無いかを確かめる。
+
+**LOW-GPU-03 | perf | `transparent()` が呼び出しごとに全解像度のゼロ f32 フレームを確保**
+（**解決済み**: `OVERHAUL-2-05` / `SWEEP-2-05`（#673）。`comp::transparent_frame` に解像度ごとの有界 LRU キャッシュ（最大 8 解像度）を設けて `Arc<FrameBuffer>` を共有し、`comp::transparent` と `MediaProcessor::fallback_frame` の双方で再利用するようにした）
+`crates/ravel-nodes/src/comp/mod.rs:62-64`, `:121-129`（`media.rs:126` も同様）
+範囲外レイヤー、merge の入力欠落、オフラインメディアがそれぞれ
+`FrameBuffer::new_zeroed`（4K で約 33MB）をノードごと・フレームごとに確保する。
+`FrameBuffer.data` は `Arc<[f32]>` なので、解像度ごとに共有ゼロフレームを持てば clone は無料。
+→ 解像度ごとに1枚キャッシュ（thread-local か hooks 上）して Arc を clone。

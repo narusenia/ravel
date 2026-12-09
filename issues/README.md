@@ -7,9 +7,9 @@
 | 深刻度 | 未解決 | 場所 |
 | --- | --- | --- |
 | critical | 0 | — |
-| high | 11 | [high/](high/) — 1件1ファイル |
-| medium | 26 | [medium/](medium/) — 領域別6ファイル |
-| low | 48 | [low/backlog.md](low/backlog.md) — 1ファイル |
+| high | 10 | [high/](high/) — 1件1ファイル |
+| medium | 25 | [medium/](medium/) — 領域別6ファイル |
+| low | 47 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の
 `**解決済み**` 行に結果を記録する。一覧は [closed/README.md](closed/README.md)。
@@ -51,8 +51,6 @@
 
 ### ランタイムパフォーマンス（GPU / 書き出し / UI）
 
-- **[HIGH-42](high/HIGH-42-comp-matte-cpu-only-forces-double-readback.md)**
-  `CompMatteProcessor` が CPU 専用で、トラックマット 1 枚ごとに GPU リードバック 2 回と再アップロードを強制
 - **[HIGH-43](high/HIGH-43-gpu-uniform-and-bind-group-cache-thrashing.md)**
   GPU ディスパッチの Uniform / BindGroup キャッシュがアニメーション時に 100% ミスし、3D パスも毎フレーム未プールバッファを生成
 - **[HIGH-44](high/HIGH-44-render-export-strictly-serialized-single-thread.md)**
@@ -61,7 +59,7 @@
   NodeEditor グリッド（最大 8.3 万クワッド）・Viewer チェッカーボード（最大 1.4 万クワッド）・FieldOverlay（UI スレッド同期 4,096 点評価）の描画ボトルネック
 - **[HIGH-46](high/HIGH-46-properties-panel-deep-clones-every-render.md)**
   `PropertiesGpuiPanel::render` が毎レンダーで全セクションと 12 種以上のウィジェット配列をディープクローン
-- 関連 medium: [medium/core-evaluator.md](medium/core-evaluator.md)（`MED-CORE-19`〜`20`）、[medium/gpu-nodes.md](medium/gpu-nodes.md)（`MED-GPU-12`）、[medium/media-audio.md](medium/media-audio.md)（`MED-MED-12`, `MED-AUD-04`）、[medium/ui-rendering.md](medium/ui-rendering.md)（`MED-UI-08`〜`09`）
+- 関連 medium: [medium/core-evaluator.md](medium/core-evaluator.md)（`MED-CORE-19`〜`20`）、[medium/gpu-nodes.md](medium/gpu-nodes.md)（`MED-GPU-06`）、[medium/media-audio.md](medium/media-audio.md)（`MED-MED-12`, `MED-AUD-04`）、[medium/ui-rendering.md](medium/ui-rendering.md)（`MED-UI-08`〜`09`）
 
 ### UI 視認性・デザイン
 

@@ -41,7 +41,7 @@
 | OVERHAUL-2-02 | Noise 系統一と `evolution`・ノイズ種別・共通語彙の導入（`comp.noise` / `field.noise` / `field.curl_noise`） | REQ-MOGRAPH-001 | OVERHAUL-2-01, OVERHAUL-1-02 | ✅ | #671 |
 | OVERHAUL-2-03 | Procedural・Effects パラメータ刷新と出力バグ修正（`glow.threshold`・`blur`・`fractal` 改名・SWEEP-5-18〜5-20） | REQ-MOGRAPH-001 | OVERHAUL-2-02 | ✅ | #672 |
 | OVERHAUL-2-04 | 多態ポートによる型別ノード爆発の解消（`constant.vec*` / `vector.*` / `field.compose_*` 統合） | REQ-CORE-001 | OVERHAUL-2-01 | 🟡 | — |
-| OVERHAUL-2-05 | Image/Comp ノードの GPU 完結（`comp.matte` GPU 化・不要リードバック排除、SWEEP-2-01/2-05） | REQ-GPU-001 | OVERHAUL-2-03 | 🟡 | — |
+| OVERHAUL-2-05 | Image/Comp ノードの GPU 完結（`comp.matte` GPU 化・不要リードバック排除、SWEEP-2-01/2-05） | REQ-GPU-001 | OVERHAUL-2-03 | ✅ | #673 |
 
 ### Phase 3: アプリ層・状態管理・巨大パネルの解体
 
@@ -56,7 +56,7 @@
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
-| OVERHAUL-4-01 | GPU パイプライン性能改善（Uniform リング・3D バッファプール・プール帳簿、SWEEP-2-02〜2-04） | REQ-GPU-001 | OVERHAUL-2-05 | ⬜ | — |
+| OVERHAUL-4-01 | GPU パイプライン性能改善（Uniform リング・3D バッファプール・プール帳簿、SWEEP-2-02〜2-04） | REQ-GPU-001 | OVERHAUL-2-05 | 🟡 | — |
 | OVERHAUL-4-02 | 評価器・フォント・書き出し・音声ホットパス改善（SWEEP-2-06〜2-15） | REQ-CORE-006, REQ-RENDER-001 | OVERHAUL-1-04 | ⬜ | — |
 | OVERHAUL-4-03 | UI 描画ボトルネック解消（NodeEditor LOD・Viewer・FieldOverlay・Properties/Timeline/Outliner、SWEEP-2-16〜2-22） | REQ-UI-001 | OVERHAUL-3-03 | ⬜ | — |
 | OVERHAUL-4-04 | UI 視認性・サーフェス階層・Properties 再設計・i18n スナップショット（SWEEP-4-01〜4-10） | REQ-UI-001 | OVERHAUL-4-03 | ⬜ | — |

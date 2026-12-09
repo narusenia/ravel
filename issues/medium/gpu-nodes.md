@@ -31,15 +31,3 @@
 が `Tier::Vram` に対してやっているのと同じ形）。ロック順は
 プール → 予算を守る。`GPUBK-9`（デバイス共有の契約）が構築 API を触るので、
 そこに相乗りするのが安い。
-
-## MED-GPU-12 | perf | 状態を持つ 3 プロセッサが `rebuild_on_node_change() -> false` をオーバーライドし忘れ、パラメータ編集のたびにデコーダ/メッシュを破棄している
-
-**該当**: `crates/ravel-core/src/eval.rs:1037`, `crates/ravel-nodes/src/media.rs:271`, `crates/ravel-nodes/src/model/node.rs:91`, `crates/ravel-nodes/src/field/mod.rs:619`
-
-`NodeProcessor::rebuild_on_node_change` の既定値は `true` だが、内部キャッシュを持つ以下の 3 プロセッサが `false` を返していない:
-
-- `MediaProcessor`（`media.rs:271`）: どのパラメータを編集しても `self.open: Mutex<Option<OpenReader>>` が破棄され、FFmpeg デコーダを閉じて開き直す（`media.rs:85-87` のコメントの意図に反する）。
-- `MeshImportProcessor`（`model/node.rs:91`）: パラメータ編集ごとに `self.loaded: Mutex<Option<Arc<Loaded>>>` が破棄され、ディスクから glTF/OBJ を丸ごと再パースする。
-- `GpuApplyFieldProcessor`（`field/mod.rs:619`）: `field.apply` のパラメータ編集ごとにインスタンスが再生成される。
-
-**修正方針**: 3 プロセッサすべてで `fn rebuild_on_node_change(&self) -> bool { false }` を実装し、内部キャッシュキー（パス変更時のみ再オープン等）で正しく無効化されることを回帰テストで固定する。

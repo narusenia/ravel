@@ -1,5 +1,7 @@
 # [HIGH-42] `CompMatteProcessor` が CPU 専用で、トラックマット 1 枚ごとに GPU リードバック 2 回と再アップロードを強制する
 
+> **解決済み**: `OVERHAUL-2-05` / `SWEEP-2-01`（#673）。`comp_matte.wgsl` と `CompMatteGpuProcessor` を実装して `comp.matte.*` を GPU 完結化（サイズ不一致のパディング・クロップもシェーダ側で処理、GPU 入力時のリードバック 0 回をテストで固定）。`is_time_dependent() -> false` と `rebuild_on_node_change() -> false` を設定し、静止レイヤー＋静止マットで 2 フレーム目が評価器キャッシュに当たることを検証済み。
+
 | 項目 | 内容 |
 | --- | --- |
 | 深刻度 | high |

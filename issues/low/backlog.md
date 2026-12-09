@@ -86,13 +86,6 @@ f32 出力では約 24 回で仮数を使い切り、文書化された要件 1e
 
 ## ravel-gpu / ravel-nodes
 
-**LOW-GPU-03 | perf | `transparent()` が呼び出しごとに全解像度のゼロ f32 フレームを確保**
-`crates/ravel-nodes/src/comp/mod.rs:62-64`, `:121-129`（`media.rs:126` も同様）
-範囲外レイヤー、merge の入力欠落、オフラインメディアがそれぞれ
-`FrameBuffer::new_zeroed`（4K で約 33MB）をノードごと・フレームごとに確保する。
-`FrameBuffer.data` は `Arc<[f32]>` なので、解像度ごとに共有ゼロフレームを持てば clone は無料。
-→ 解像度ごとに1枚キャッシュ（thread-local か hooks 上）して Arc を clone。
-
 **LOW-GPU-04 | debt | TexturePool の帳簿: `by_key` エントリが削除されない、LRU 走査が O(n)、usage 完全一致キーで共有が制限される**
 `crates/ravel-gpu/src/texture_pool.rs:137-167`, `:240-293`
 `by_key` は distinct な `TextureKey` ごとのエントリを永久保持する（空になった Vec も drop されない）

@@ -60,7 +60,7 @@ impl NodeProcessor for FbSource {
 }
 
 fn merge_node(id: u64) -> Node {
-    Node::new(nid(id), "merge")
+    Node::new(nid(id), "image.merge")
         .with_input("A", &[DataTypeId::FRAME_BUFFER])
         .with_input("B", &[DataTypeId::FRAME_BUFFER])
         .with_output("output", DataTypeId::FRAME_BUFFER)
@@ -80,11 +80,11 @@ fn merge_node(id: u64) -> Node {
 /// GPU-resident inputs and adapts neither.
 fn fan_out_graph() -> Graph {
     let source = Node::new(nid(SRC), "test.source").with_output("output", DataTypeId::FRAME_BUFFER);
-    let blur = Node::new(nid(BLUR), "blur")
+    let blur = Node::new(nid(BLUR), "image.blur")
         .with_input("image", &[DataTypeId::FRAME_BUFFER])
         .with_output("output", DataTypeId::FRAME_BUFFER)
         .with_param("radius", ParameterValue::Float(2.0));
-    let cc = Node::new(nid(CC), "color_correct")
+    let cc = Node::new(nid(CC), "color.grade")
         .with_input("image", &[DataTypeId::FRAME_BUFFER])
         .with_output("output", DataTypeId::FRAME_BUFFER)
         .with_param("brightness", ParameterValue::Float(0.1))

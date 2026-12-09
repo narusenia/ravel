@@ -1925,8 +1925,8 @@ mod tests {
     fn an_undeclared_vector_is_named_by_its_axes() {
         let reg = registry();
         for (type_key, key, expected) in [
-            ("constant.vec3", "value", vec!["X", "Y", "Z"]),
-            ("constant.vec4", "value", vec!["X", "Y", "Z", "W"]),
+            ("value.vec3", "value", vec!["X", "Y", "Z"]),
+            ("value.vec4", "value", vec!["X", "Y", "Z", "W"]),
         ] {
             let mut node = reg.create_node(type_key, NodeId::new(31)).unwrap();
             for param in &mut node.parameters {
@@ -1953,7 +1953,7 @@ mod tests {
 
     #[test]
     fn multi_component_params_report_component_names() {
-        let color = Node::new(NodeId::new(30), "constant.color").with_param(
+        let color = Node::new(NodeId::new(30), "color.constant").with_param(
             "color",
             ParameterValue::Channel4([
                 AnimationChannel::keyframes(curve_0_to_10()),
@@ -2705,7 +2705,7 @@ mod tests {
         // media reference is a string holding an `AssetId`, so leaving it out
         // of this test would let the row rule regress for the one identifier
         // whose animated spelling differs from the other two.
-        let media = Node::new(NodeId::new(42), "media")
+        let media = Node::new(NodeId::new(42), "image.media")
             .with_param("asset_id", ParameterValue::StringSteps(steps_ten_twenty()));
         let mut layer = test_layer();
         layer.network = layer

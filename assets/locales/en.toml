@@ -861,40 +861,40 @@ confirm = "Render this?\n  {command}\nStart"
 # a type without an entry falls back to its raw type_key. `params.*` values
 # are short parameter descriptions.
 
-[node."constant"]
+[node."value.constant"]
 label = "Constant"
 description = "Outputs a fixed scalar value."
-[node."constant".params]
+[node."value.constant".params]
 value = "The value to output."
 
-[node."constant.color"]
+[node."color.constant"]
 label = "RGB Color"
 description = "Outputs a fixed RGBA color."
-[node."constant.color".params]
+[node."color.constant".params]
 color = "The color to output."
 
-[node."constant.vec2"]
+[node."value.vec2"]
 label = "Constant Vec2"
 description = "Outputs a fixed 2-component vector."
-[node."constant.vec2".params]
+[node."value.vec2".params]
 value = "The vector value to output."
 
-[node."constant.vec3"]
+[node."value.vec3"]
 label = "Constant Vec3"
 description = "Outputs a fixed 3-component vector."
-[node."constant.vec3".params]
+[node."value.vec3".params]
 value = "The vector value to output."
 
-[node."constant.vec4"]
+[node."value.vec4"]
 label = "Constant Vec4"
 description = "Outputs a fixed 4-component vector."
-[node."constant.vec4".params]
+[node."value.vec4".params]
 value = "The vector value to output."
 
-[node."media"]
+[node."image.media"]
 label = "Media"
 description = "Outputs the frame of an imported media asset (image or video) at the current time."
-[node."media".params]
+[node."image.media".params]
 asset_id = "The media asset to read, chosen from imported assets."
 
 [node."layer.ref"]
@@ -916,14 +916,14 @@ description = "Reads a composition's resolution, frame rate, duration, backgroun
 [node."comp.info".params]
 comp = "The composition to read. Defaults to the composition this network belongs to; anything else is a CompId in decimal."
 
-[node."subnet"]
+[node."graph.subnet"]
 label = "Subnet"
 description = "Groups a nested node network. Its inner net.in / net.out nodes become this node's ports."
 
-[node."merge"]
+[node."image.merge"]
 label = "Merge"
 description = "Composites image B over image A."
-[node."merge".params]
+[node."image.merge".params]
 operation = "Compositing operation: over, add, or multiply."
 mix = "Blend between the untouched A input (0) and the composited result (1)."
 
@@ -1263,24 +1263,24 @@ fill = "Fill the shapes of Path objects."
 stroke_width = "Stroke width of Path objects in scene units; the camera scales it at each object's center (0 for no stroke)."
 color = "Tint for meshes and Path objects without their own Cd. Element Cd/alpha attributes and a connected color input take priority over it."
 
-[node."blur"]
+[node."image.blur"]
 label = "Blur"
 description = "Blurs an image with a Gaussian kernel."
-[node."blur".params]
+[node."image.blur".params]
 radius = "Blur radius in pixels. Larger radii cost more; capped at 64."
 
-[node."transform"]
+[node."image.transform"]
 label = "Transform"
 description = "Applies a 2D transform (translate, rotate, scale) to an image."
-[node."transform".params]
+[node."image.transform".params]
 translate = "Offset in pixels."
 rotation = "Rotation in degrees."
 scale = "Uniform scale factor."
 
-[node."color_correct"]
-label = "Color Correct"
+[node."color.grade"]
+label = "Color Grade"
 description = "All-in-one grading: white balance, exposure, tone, saturation, curves, three-way wheels, fade and vignette."
-[node."color_correct".params]
+[node."color.grade".params]
 brightness = "Added before the contrast, so the contrast scales it (-1 to 1)."
 contrast = "Scales the distance from mid gray (1 is unchanged)."
 saturation = "Scales the distance from luminance (1 is unchanged, 0 is gray)."
@@ -1306,193 +1306,193 @@ fade = "Lifts black towards white by this fraction; white stays."
 vignette = "Darkens (negative) or lightens (positive) the edges."
 vignette_midpoint = "Distance from the center where the vignette starts (0 is the center, 1 the corners)."
 vignette_feather = "How softly the vignette ramps in beyond the midpoint."
-[node."color_correct".group]
+[node."color.grade".group]
 basic = "Basic"
 curves = "Curves"
 wheels = "Color wheels"
 creative = "Creative"
 
-[node."comp.solid"]
+[node."generate.solid"]
 label = "Solid"
 description = "Generates a frame of one color at the composition's resolution."
-[node."comp.solid".params]
+[node."generate.solid".params]
 color = "Color of every pixel."
 
-[node."comp.fill"]
+[node."color.fill"]
 label = "Fill (Image)"
 description = "Replaces an image's color with one color, keeping its alpha. Not the geometry Fill style."
-[node."comp.fill".params]
+[node."color.fill".params]
 color = "Color that replaces the RGB of every pixel (its alpha is ignored)."
 
-[node."comp.tint"]
+[node."color.tint"]
 label = "Tint"
 description = "Maps an image's luminance onto a gradient between two colors, keeping its alpha."
-[node."comp.tint".params]
+[node."color.tint".params]
 map_black = "Color that black maps to."
 map_white = "Color that white maps to."
 
-[node."comp.alpha"]
+[node."image.alpha"]
 label = "Alpha"
 description = "Inverts alpha, converts between luminance and alpha, or masks an image with a matte."
-[node."comp.alpha".params]
+[node."image.alpha".params]
 mode = "invert; luma_to_alpha (alpha = luminance x alpha); alpha_to_luma (opaque gray of the alpha); matte_alpha / matte_luma (multiply alpha by the matte's alpha or luminance; a matte of another size is stretched over the image)."
 
-[node."comp.brightness_contrast"]
+[node."color.brightness_contrast"]
 label = "Brightness / Contrast"
 description = "Scales an image's contrast about a pivot value, then offsets its brightness. Alpha is kept."
-[node."comp.brightness_contrast".params]
+[node."color.brightness_contrast".params]
 brightness = "Added to every channel after the contrast (-1 to 1)."
 contrast = "Scales the distance from the pivot (1 is unchanged)."
 pivot = "The value contrast leaves in place (0.5 is mid gray)."
 
-[node."comp.hue_saturation"]
+[node."color.hue_saturation"]
 label = "Hue / Saturation"
 description = "Rotates an image's hue and scales its saturation. Alpha is kept."
-[node."comp.hue_saturation".params]
+[node."color.hue_saturation".params]
 hue = "Hue rotation in degrees about the gray axis (120 turns red into green)."
 saturation = "Scales the distance from luminance (1 is unchanged, 0 is gray)."
 
-[node."comp.levels"]
+[node."color.levels"]
 label = "Levels"
 description = "Remaps an image's tones: an input range, a gamma, and an output range. Alpha is kept."
-[node."comp.levels".params]
+[node."color.levels".params]
 in_black = "Input value that maps to the output black (below it clips)."
 in_white = "Input value that maps to the output white (above it clips). At or below the black point it is a hard threshold."
 gamma = "Midtone curve; above 1 brightens, below 1 darkens (1 is unchanged)."
 out_black = "Output value the input black point becomes."
 out_white = "Output value the input white point becomes."
 
-[node."comp.curves"]
+[node."color.curves"]
 label = "Curves"
 description = "Remaps an image's tones through transfer curves: one for all channels and one per channel. Alpha is kept."
-[node."comp.curves".params]
+[node."color.curves".params]
 rgb = "Curve applied to every channel first (input on the x axis, output on y)."
 red = "Curve applied to the red channel after the RGB curve."
 green = "Curve applied to the green channel after the RGB curve."
 blue = "Curve applied to the blue channel after the RGB curve."
 
-[node."comp.lift_gamma_gain"]
+[node."color.lift_gamma_gain"]
 label = "Lift / Gamma / Gain"
 description = "Three-way grade on the shadows, midtones and highlights, one RGB value each. Alpha is kept."
-[node."comp.lift_gamma_gain".params]
+[node."color.lift_gamma_gain".params]
 lift = "RGB that black becomes (0 leaves it unchanged; negative crushes the shadows, positive lifts them)."
 gamma = "Per-channel midtone exponent (1 is unchanged; above 1 brightens that channel, below 1 darkens it)."
 gain = "RGB that white becomes (1 leaves it unchanged; above 1 pushes the highlights, below 1 pulls them down)."
 
-[node."comp.hsl_curves"]
+[node."color.hsl_curves"]
 label = "HSL Curves"
 description = "Adjusts hue, saturation and luminance as curves over the hue circle, to change one color range without touching the rest. Alpha is kept."
-[node."comp.hsl_curves".params]
+[node."color.hsl_curves".params]
 hue_vs_hue = "Hue shift by hue (x is the hue, 0 and 1 are red; 0.5 is no shift, a full unit is 360 degrees)."
 hue_vs_sat = "Saturation by hue (0.5 is unchanged; the scale is twice the value)."
 hue_vs_lum = "Luminance gain by hue (0.5 is unchanged; the gain is twice the value; grays are not affected)."
 
-[node."comp.directional_blur"]
+[node."image.directional_blur"]
 label = "Directional Blur"
 description = "Smears an image along one direction; the edges do not fade."
-[node."comp.directional_blur".params]
+[node."image.directional_blur".params]
 length = "Blur length in composition pixels."
 angle = "Direction in degrees. 0 smears horizontally only, 90 vertically."
 
-[node."comp.radial_blur"]
+[node."image.radial_blur"]
 label = "Radial Blur"
 description = "Blurs around a center point, by spinning or zooming. The center point itself does not change."
-[node."comp.radial_blur".params]
+[node."image.radial_blur".params]
 mode = "spin (rotate around the center) or zoom (smear toward the center)."
 angle = "Spin mode: total rotation of the blur in degrees."
 zoom = "Zoom mode: how far toward the center each pixel smears, as a fraction of its distance (0 to 1)."
 center = "Center point as a fraction of the frame (0.5, 0.5 is the middle)."
 
-[node."comp.sharpen"]
+[node."image.sharpen"]
 label = "Sharpen"
 description = "Sharpens with an unsharp mask: subtracts a blurred copy to boost edges. Alpha is kept."
-[node."comp.sharpen".params]
+[node."image.sharpen".params]
 amount = "Strength of the sharpening (0 does nothing)."
 radius = "Blur radius of the mask in composition pixels."
 
-[node."comp.warp"]
+[node."image.warp"]
 label = "Warp"
 description = "Displaces pixels by a map image. The map's red moves pixels across and green down; mid-gray moves nothing. Without a map the image passes through."
-[node."comp.warp".params]
+[node."image.warp".params]
 amount = "Displacement at full map value, in composition pixels (x, y). A map of another size is stretched over the image."
 
-[node."comp.lens_distortion"]
+[node."image.lens_distortion"]
 label = "Lens Distortion"
 description = "Barrel or pincushion distortion around a center point. An amount of 0 is the identity."
-[node."comp.lens_distortion".params]
+[node."image.lens_distortion".params]
 amount = "Distortion coefficient. Positive samples outward (barrel), negative inward (pincushion)."
 center = "Center point as a fraction of the frame (0.5, 0.5 is the middle)."
 
-[node."comp.ripple"]
+[node."image.ripple"]
 label = "Ripple"
 description = "Concentric waves radiating from a center point. An amplitude of 0 is the identity."
-[node."comp.ripple".params]
+[node."image.ripple".params]
 amplitude = "Wave height in composition pixels."
 wavelength = "Distance between wave crests in composition pixels."
 phase = "Wave offset in wavelengths; animate it to make the ripple travel."
 center = "Center point as a fraction of the frame (0.5, 0.5 is the middle)."
 
-[node."comp.mirror"]
+[node."image.mirror"]
 label = "Mirror"
 description = "Flips the image about the center of the frame."
-[node."comp.mirror".params]
+[node."image.mirror".params]
 mode = "horizontal (left and right swap), vertical (top and bottom swap) or both."
 
-[node."comp.tile"]
+[node."image.tile"]
 label = "Tile"
 description = "Repeats the image in a grid, each copy the whole image shrunk to fit. Copies wrap around at the edges; 1 by 1 is the original."
-[node."comp.tile".params]
+[node."image.tile".params]
 columns = "Copies across (rounded to a whole number, 1 to 256)."
 rows = "Copies down (rounded to a whole number, 1 to 256)."
 
-[node."comp.mask"]
+[node."image.mask"]
 label = "Mask"
 description = "Keeps the image where a geometry covers it and clears the alpha everywhere else. Without a geometry the image passes through."
-[node."comp.mask".params]
+[node."image.mask".params]
 invert = "Keep the image outside the geometry instead of inside."
 
-[node."comp.key"]
+[node."image.key"]
 label = "Key"
 description = "Removes a backdrop by color or brightness: pixels near the key color become transparent. Only alpha changes; there is no spill suppression or edge treatment."
-[node."comp.key".params]
+[node."image.key".params]
 mode = "chroma (compare hue and saturation, so a dim backdrop keys like a bright one) or luma (compare brightness only)."
 key_color = "The color to remove. In luma mode only its brightness counts."
 tolerance = "How far from the key color a pixel is still removed completely."
 softness = "Width of the soft edge beyond the tolerance, where the alpha ramps back to opaque. 0 is a hard edge."
 invert = "Keep only the pixels near the key color and remove the rest."
 
-[node."comp.time_remap"]
+[node."time.remap"]
 label = "Time Remap"
 description = "Shows the input at a different time: a curve maps the rendered frame (horizontal) to the input frame shown (vertical). The empty default curve changes nothing."
-[node."comp.time_remap".params]
+[node."time.remap".params]
 curve = "Rendered frame in, input frame out. A straight rising line at slope 1 changes nothing; a falling line plays backwards."
 interpolation = "nearest picks the closest input frame; blend mixes the two input frames around a fractional position."
 
-[node."comp.freeze_frame"]
+[node."time.freeze"]
 label = "Freeze Frame"
 description = "Shows one frame of the input on every frame."
-[node."comp.freeze_frame".params]
+[node."time.freeze".params]
 frame = "The input frame to hold (rounded to a whole number)."
 
-[node."comp.frame_blend"]
+[node."time.frame_blend"]
 label = "Frame Blend"
 description = "Mixes the input with a later (or earlier) frame to smooth motion. An offset of 0.5 averages the current frame and the next one."
-[node."comp.frame_blend".params]
+[node."time.frame_blend".params]
 offset = "Frames ahead of the current one to read. The whole part picks the frame; the fractional part is how much of the following frame is mixed in. 0 changes nothing."
 
-[node."comp.gradient"]
+[node."generate.gradient"]
 label = "Gradient"
 description = "Fills the frame with a gradient through any number of color stops. Positions are fractions of the frame."
-[node."comp.gradient".params]
+[node."generate.gradient".params]
 type = "linear (from start to end) or radial (centered on start, reaching the end color at the distance to end)."
 start = "Where the gradient begins, as a fraction of the frame (0, 0 is the top left)."
 end = "Where the gradient ends, as a fraction of the frame."
 stops = "The color stops. Outside the first and last stop the end colors hold."
 
-[node."comp.noise"]
+[node."generate.noise"]
 label = "Procedural Noise"
 description = "Fills the frame with fractal noise blended between two colors. The same seed always gives the same picture."
-[node."comp.noise".params]
+[node."generate.noise".params]
 scale = "Size of the largest features in composition pixels."
 octaves = "How many layers of finer detail are added (rounded to a whole number, 1 to 8)."
 roughness = "How strongly each finer layer shows, 0 to 1."
@@ -1500,14 +1500,14 @@ seed = "Picks the pattern (rounded to a whole number)."
 offset = "Slides the pattern, in composition pixels; animate it to make the noise drift."
 color_a = "Color where the noise is lowest."
 color_b = "Color where the noise is highest."
-[node."comp.noise".group]
+[node."generate.noise".group]
 pattern = "Pattern"
 colors = "Colors"
 
-[node."comp.fractal"]
-label = "Fractal"
+[node."generate.mandelbrot"]
+label = "Mandelbrot"
 description = "Draws the Mandelbrot set or a Julia set, colored by how quickly each point escapes."
-[node."comp.fractal".params]
+[node."generate.mandelbrot".params]
 type = "mandelbrot, or julia (uses the Julia constant)."
 center = "The point of the complex plane at the middle of the frame."
 zoom = "Magnification. 1 shows three units from top to bottom; very deep zooms lose precision."
@@ -1515,48 +1515,48 @@ iterations = "How many steps to try before a point counts as inside (1 to 1000).
 julia = "The Julia constant (real, imaginary). Only used by julia."
 stops = "Colors for the escape time, from quick to slow escapes."
 inside = "Color of points that never escape."
-[node."comp.fractal".group]
+[node."generate.mandelbrot".group]
 view = "View"
 colors = "Colors"
 
-[node."comp.checkerboard"]
+[node."generate.checkerboard"]
 label = "Checkerboard"
 description = "Fills the frame with alternating squares."
-[node."comp.checkerboard".params]
+[node."generate.checkerboard".params]
 size = "Width and height of one square in composition pixels."
 offset = "Slides the pattern, in composition pixels."
 color_a = "Color of the first square (the one the top left falls in, before the offset)."
 color_b = "Color of the other squares."
 
-[node."comp.glow"]
+[node."image.glow"]
 label = "Glow"
 description = "Adds a blurred copy of the image back onto itself, so bright shapes bleed light. The whole image glows; there is no brightness threshold."
-[node."comp.glow".params]
+[node."image.glow".params]
 radius = "How far the glow spreads, in composition pixels (up to 64 pixels at the output resolution)."
 intensity = "How strong the glow is. It can go above 1 for an overexposed look."
 color = "Tints the glow; white keeps the image's own colors."
 
-[node."comp.drop_shadow"]
+[node."image.drop_shadow"]
 label = "Drop Shadow"
 description = "Draws a blurred, shifted copy of the image's shape behind it. The shadow may extend past the frame."
-[node."comp.drop_shadow".params]
+[node."image.drop_shadow".params]
 color = "Color of the shadow (its alpha is ignored; use Opacity)."
 opacity = "How dark the shadow is, 0 to 1."
 offset = "How far the shadow is shifted right and down, in composition pixels."
 softness = "How much the shadow is blurred, in composition pixels."
 
-[node."comp.stroke"]
+[node."image.stroke"]
 label = "Stroke"
 description = "Draws an outline of a given width around the image's shape (where it is opaque). A width of 0 leaves the image unchanged."
-[node."comp.stroke".params]
+[node."image.stroke".params]
 color = "Color of the outline; its alpha scales the outline."
 width = "Outline width in composition pixels (up to 48 pixels at the output resolution)."
 position = "outside (the outline grows the shape) or inside (the outline replaces the rim of the shape)."
 
-[node."comp.emboss"]
+[node."image.emboss"]
 label = "Emboss"
 description = "Lights the image as if it were relief, using brightness and transparency as height. Flat areas stay as they are."
-[node."comp.emboss".params]
+[node."image.emboss".params]
 angle = "Direction the light comes from, in degrees (0 is the right, 90 is the bottom)."
 amount = "How strongly the relief lightens and darkens. 0 changes nothing."
 distance = "How far apart, in composition pixels, the two heights being compared are."
@@ -1570,10 +1570,10 @@ in_min = "Input value that maps to the start of the ramp."
 in_max = "Input value that maps to the end of the ramp."
 stops = "Colour stops of the ramp, with the interpolation between them."
 
-[node."rasterize"]
+[node."image.rasterize"]
 label = "Rasterize"
 description = "Draws geometry into an image."
-[node."rasterize".params]
+[node."image.rasterize".params]
 fill = "Fill the shapes."
 stroke_width = "Stroke width in pixels (0 for no stroke)."
 color = "Draw color. Element Cd/alpha attributes and a connected color input take priority over it."
@@ -1804,10 +1804,10 @@ layout = "Layout"
 source = "Source"
 transform = "Transform"
 
-[node."scatter.path_array"]
+[node."scatter.path"]
 label = "Path Array"
 description = "Instances the source geometry along a path."
-[node."scatter.path_array".params]
+[node."scatter.path".params]
 count = "Number of instances along the path."
 center_input = "Re-centre each source geometry on its anchor before instancing."
 piece_mode = "What is dealt out: whole (one connected wire is one source) or instances (each wire is split into its own instances, so a text stamps one character per point)."
@@ -1818,13 +1818,13 @@ rotation = "Euler angles in degrees applied to the output; 2D rotation is about 
 scale = "Scale factor per axis applied to the output."
 use_centroid = "Rotate and scale about the output's bounding-box center instead of the pivot."
 pivot = "Origin of the rotation and scale while use_centroid is off."
-[node."scatter.path_array".group]
+[node."scatter.path".group]
 transform = "Transform"
 
-[node."scatter.scatter"]
-label = "Scatter"
+[node."scatter.random"]
+label = "Random Scatter"
 description = "Scatters instances of the source geometry randomly over an area."
-[node."scatter.scatter".params]
+[node."scatter.random".params]
 count = "Number of instances."
 area = "Size of the scatter area in pixels."
 area_z = "Depth of the scatter area along Z. Above 0 the copies are scattered through a volume in 3D."
@@ -1839,7 +1839,7 @@ rotation = "Euler angles in degrees applied to the output; 2D rotation is about 
 scale = "Scale factor per axis applied to the output."
 use_centroid = "Rotate and scale about the output's bounding-box center instead of the pivot."
 pivot = "Origin of the rotation and scale while use_centroid is off."
-[node."scatter.scatter".group]
+[node."scatter.random".group]
 layout = "Layout"
 source = "Source"
 transform = "Transform"

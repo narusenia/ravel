@@ -321,13 +321,13 @@ pub(crate) fn driven_params(
         };
         let label = crate::node_locale::display_label(source, registry);
         let value = match source.type_key.as_str() {
-            "constant" => source
+            "value.constant" => source
                 .parameters
                 .iter()
                 .find(|p| p.key == "value")
                 .and_then(|p| p.value.as_float())
                 .map(|v| format!("{v:.3}")),
-            "constant.color" => source
+            "color.constant" => source
                 .parameters
                 .iter()
                 .find(|p| p.key == "color")
@@ -4890,7 +4890,7 @@ mod tests {
 
     #[test]
     fn driven_params_report_connected_ports_with_static_values() {
-        let source = Node::new(NodeId::new(1), "constant")
+        let source = Node::new(NodeId::new(1), "value.constant")
             .with_output("out", DataTypeId::SCALAR)
             .with_param("value", ParameterValue::Float(12.0));
         let noise = Node::new(NodeId::new(3), "field.noise").with_output("out", DataTypeId::SCALAR);
@@ -4934,7 +4934,7 @@ mod tests {
         let driven = driven_params(&graph, graph.node(NodeId::new(2)).unwrap(), &registry);
         assert_eq!(driven.len(), 2, "unconnected exposed port not reported");
         assert_eq!(driven[0].key, "radius");
-        assert_eq!(driven[0].source, "constant");
+        assert_eq!(driven[0].source, "value.constant");
         assert_eq!(driven[0].value.as_deref(), Some("12.000"));
         assert_eq!(driven[1].key, "amount");
         assert_eq!(driven[1].source, "field.noise");
@@ -4968,7 +4968,9 @@ mod tests {
             let comp_id = project.document().root_comp.expect("root comp");
             let mut registry = NodeRegistry::new();
             register_builtins(&mut registry);
-            let blur = registry.create_node("blur", blur_id).expect("blur node");
+            let blur = registry
+                .create_node("image.blur", blur_id)
+                .expect("blur node");
             let network = Graph::new().add_node(blur).unwrap();
             let layer_id = LayerId::next();
             let layer = Layer::new(layer_id, "Blur Layer", network).with_time(0, 0, 300);
@@ -5329,7 +5331,7 @@ mod tests {
         // A graph change is what rebuilds them, so no stale label survives it.
         window
             .update(cx, |panel, _window, cx| {
-                panel.add_node_from_template("blur", (0.0, 0.0), cx);
+                panel.add_node_from_template("image.blur", (0.0, 0.0), cx);
             })
             .unwrap();
 
@@ -5428,7 +5430,7 @@ mod tests {
 
         window
             .update(cx, |panel, _window, cx| {
-                panel.add_node_from_template("blur", (0.0, 0.0), cx);
+                panel.add_node_from_template("image.blur", (0.0, 0.0), cx);
             })
             .unwrap();
 
@@ -5506,7 +5508,7 @@ mod tests {
                     y: 30.0,
                     zoom: 2.0,
                 };
-                panel.add_node_from_template("blur", (250.0, 130.0), cx);
+                panel.add_node_from_template("image.blur", (250.0, 130.0), cx);
             })
             .unwrap();
 
@@ -5575,7 +5577,7 @@ mod tests {
                     zoom: 2.0,
                 };
                 panel.add_node_from_edge_drop(
-                    "blur",
+                    "image.blur",
                     PortHit {
                         node_id: blur,
                         is_output: true,
@@ -5623,7 +5625,7 @@ mod tests {
                     cx,
                 );
                 assert!(panel.palette.is_some());
-                panel.accept_palette("blur", window, cx);
+                panel.accept_palette("image.blur", window, cx);
                 assert!(panel.palette.is_none(), "accept closes the palette");
             })
             .unwrap();
@@ -5706,14 +5708,14 @@ mod tests {
                         .collect()
                 });
                 assert!(
-                    offered.iter().any(|key| key == "blur"),
+                    offered.iter().any(|key| key == "image.blur"),
                     "blur takes a frame buffer: {offered:?}"
                 );
                 assert!(
-                    !offered.iter().any(|key| key == "constant"),
+                    !offered.iter().any(|key| key == "value.constant"),
                     "constant has no inputs: {offered:?}"
                 );
-                panel.accept_palette("blur", window, cx);
+                panel.accept_palette("image.blur", window, cx);
             })
             .unwrap();
 
@@ -5790,10 +5792,10 @@ mod tests {
         window
             .update(cx, |panel, window, cx| {
                 panel.open_search_palette(None, (10.0, 10.0), point(px(0.0), px(0.0)), window, cx);
-                panel.accept_palette("rasterize", window, cx);
+                panel.accept_palette("image.rasterize", window, cx);
                 assert_eq!(
                     panel.recent_types.first().map(String::as_str),
-                    Some("rasterize")
+                    Some("image.rasterize")
                 );
             })
             .unwrap();
@@ -5808,7 +5810,7 @@ mod tests {
         window
             .update(cx, |panel, _window, cx| {
                 panel.add_node_from_edge_drop(
-                    "blur",
+                    "image.blur",
                     PortHit {
                         node_id: blur,
                         is_output: true,
@@ -5818,7 +5820,10 @@ mod tests {
                     (200.0, 100.0),
                     cx,
                 );
-                assert_eq!(panel.recent_types.first().map(String::as_str), Some("blur"));
+                assert_eq!(
+                    panel.recent_types.first().map(String::as_str),
+                    Some("image.blur")
+                );
             })
             .unwrap();
     }
@@ -6092,7 +6097,7 @@ mod tests {
             .update(cx, |panel, _window, cx| {
                 let source = panel
                     .registry
-                    .create_node("blur", existing_source)
+                    .create_node("image.blur", existing_source)
                     .expect("blur template");
                 let graph = panel
                     .graph
@@ -6109,7 +6114,7 @@ mod tests {
                     .unwrap();
                 panel.commit_graph(graph, None, cx);
                 panel.add_node_from_edge_drop(
-                    "blur",
+                    "image.blur",
                     PortHit {
                         node_id: blur,
                         is_output: false,
@@ -6306,7 +6311,7 @@ mod tests {
             let network = Graph::new()
                 .add_node(registry.create_node("attribute.set", set_id).unwrap())
                 .unwrap()
-                .add_node(registry.create_node("constant", driver_id).unwrap())
+                .add_node(registry.create_node("value.constant", driver_id).unwrap())
                 .unwrap()
                 .expose_param_port(set_id, "value")
                 .unwrap();
@@ -6439,7 +6444,7 @@ mod tests {
             let network = Graph::new()
                 .add_node(layer_ref)
                 .unwrap()
-                .add_node(registry.create_node("merge", merge_id).unwrap())
+                .add_node(registry.create_node("image.merge", merge_id).unwrap())
                 .unwrap()
                 .add_edge(
                     ravel_core::id::EdgeId::next(),
@@ -6815,7 +6820,7 @@ mod tests {
     #[gpui::test]
     fn toggle_param_keyframe_refuses_a_media_asset_reference(cx: &mut TestAppContext) {
         let (window, project, path, _) = setup(cx);
-        let media = add_node_of(&window, &project, &path, "media", cx);
+        let media = add_node_of(&window, &project, &path, "image.media", cx);
         let before = param_of(&project, &path, media, "asset_id", cx);
         assert!(matches!(before, ParameterValue::String(_)));
 
@@ -6992,7 +6997,7 @@ mod tests {
             let mut registry = NodeRegistry::new();
             register_builtins(&mut registry);
             let source = registry
-                .create_node("constant", source_id)
+                .create_node("value.constant", source_id)
                 .expect("constant node");
             let graph = graph
                 .add_node(source)
@@ -7457,7 +7462,7 @@ mod tests {
             register_builtins(&mut registry);
             let mut graph = resolve_network(project.document(), path).unwrap().clone();
             for &id in &ids {
-                let node = registry.create_node("blur", id).expect("blur node");
+                let node = registry.create_node("image.blur", id).expect("blur node");
                 graph = graph.add_node(node).unwrap();
             }
             let doc = replace_network(project.document(), path, graph).unwrap();
@@ -8484,7 +8489,7 @@ mod tests {
     #[gpui::test]
     fn a_node_click_raises_nothing_until_the_drag_moves(cx: &mut TestAppContext) {
         let (window, project, path, blur) = setup(cx);
-        let other = add_node_of(&window, &project, &path, "blur", cx);
+        let other = add_node_of(&window, &project, &path, "image.blur", cx);
 
         // Two nodes at the same spot cannot be told apart by a press.
         project.update(cx, |project, cx| {
@@ -8552,7 +8557,7 @@ mod tests {
         let (window, project, path, blur) = setup(cx);
         // A second node, so the raise the gesture applies has something to
         // raise above.
-        add_node_of(&window, &project, &path, "blur", cx);
+        add_node_of(&window, &project, &path, "image.blur", cx);
 
         window
             .update(cx, |panel, _window, cx| {
@@ -8597,7 +8602,7 @@ mod tests {
     #[gpui::test]
     fn escape_abandons_a_node_move(cx: &mut TestAppContext) {
         let (window, project, path, blur) = setup(cx);
-        add_node_of(&window, &project, &path, "blur", cx);
+        add_node_of(&window, &project, &path, "image.blur", cx);
 
         let start = window
             .update(cx, |panel, window, cx| {
@@ -8782,7 +8787,7 @@ mod tests {
                     panel
                         .graph
                         .nodes()
-                        .filter(|node| node.type_key == "blur")
+                        .filter(|node| node.type_key == "image.blur")
                         .count(),
                     2,
                     "Paste still duplicates the node copied before Duplicate"
@@ -8821,7 +8826,7 @@ mod tests {
         let deep = Node::new(NodeId::next(), "math.scalar");
         let deep_id = deep.id;
         let inner_inner = Graph::new().add_node(deep).unwrap();
-        let mid = Node::new(NodeId::next(), "subnet").with_subnet(inner_inner);
+        let mid = Node::new(NodeId::next(), "graph.subnet").with_subnet(inner_inner);
         let mid_id = mid.id;
         let inner = Graph::new().add_node(mid).unwrap();
         let outer_id = NodeId::next();
@@ -8831,7 +8836,7 @@ mod tests {
                 let graph = panel
                     .graph
                     .clone()
-                    .add_node(Node::new(outer_id, "subnet").with_subnet(inner))
+                    .add_node(Node::new(outer_id, "graph.subnet").with_subnet(inner))
                     .unwrap();
                 panel.commit_graph(graph, None, cx);
 
@@ -8842,7 +8847,7 @@ mod tests {
                 let subnets: Vec<NodeId> = panel
                     .graph
                     .nodes()
-                    .filter(|node| node.type_key == "subnet")
+                    .filter(|node| node.type_key == "graph.subnet")
                     .map(|node| node.id)
                     .collect();
                 assert_eq!(subnets.len(), 2, "the paste added a second subnet node");
@@ -8902,7 +8907,7 @@ mod tests {
                 let graph = panel
                     .graph
                     .clone()
-                    .add_node(Node::new(outer_id, "subnet").with_subnet(inner))
+                    .add_node(Node::new(outer_id, "graph.subnet").with_subnet(inner))
                     .unwrap();
                 panel.commit_graph(graph, None, cx);
                 panel.set_selected_nodes(HashSet::from([outer_id]), cx);
@@ -8912,7 +8917,7 @@ mod tests {
                 let copy = panel
                     .graph
                     .nodes()
-                    .find(|node| node.type_key == "subnet" && node.id != outer_id)
+                    .find(|node| node.type_key == "graph.subnet" && node.id != outer_id)
                     .expect("the pasted subnet");
                 let copied_inner = copy.subnet.as_deref().expect("inner graph");
                 let edge = copied_inner
@@ -8966,7 +8971,7 @@ mod tests {
                 let graph = panel
                     .graph
                     .clone()
-                    .add_node(Node::new(outer_id, "subnet").with_subnet(inner))
+                    .add_node(Node::new(outer_id, "graph.subnet").with_subnet(inner))
                     .unwrap();
                 panel.commit_graph(graph, None, cx);
                 panel.set_selected_nodes(HashSet::from([outer_id]), cx);
@@ -8976,7 +8981,7 @@ mod tests {
                 let copy = panel
                     .graph
                     .nodes()
-                    .find(|node| node.type_key == "subnet" && node.id != outer_id)
+                    .find(|node| node.type_key == "graph.subnet" && node.id != outer_id)
                     .expect("the pasted subnet");
                 let copied_inner = copy.subnet.as_deref().expect("inner graph");
                 // Found by shape, not by id: an id-keyed lookup would fail on

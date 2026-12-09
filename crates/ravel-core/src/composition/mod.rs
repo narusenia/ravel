@@ -1433,14 +1433,84 @@ fn backfill_template_params(graph: &Graph, registry: &NodeRegistry) -> Graph {
     normalized
 }
 
-/// Rewrite renamed node type keys to their canonical form in one graph.
+/// Map a legacy built-in node `type_key` to its canonical `<domain>.<name>`
+/// form (`OVERHAUL-2-01` / ADR-0003).
 ///
-/// Currently the only rename is `video` → `media` (the unified media node,
-/// `docs/implementation/M1-correctness/media-import.md` decision 2). Aliases are
-/// resolved on load rather than registered twice so every later lookup —
-/// registry templates, processor dispatch, param ranges — sees only the
-/// canonical key. Subnet inner graphs are normalized recursively.
+/// Single source of truth for loading pre-v15 `.ravprj` archives so built-in
+/// templates and processors in `ravel-nodes` never carry legacy aliases.
+pub fn canonical_node_type_key(type_key: &str) -> Option<&'static str> {
+    match type_key {
+        "video" | "media" => Some("image.media"),
+        "constant" => Some("value.constant"),
+        "constant.vec2" => Some("value.vec2"),
+        "constant.vec3" => Some("value.vec3"),
+        "constant.vec4" => Some("value.vec4"),
+        "constant.color" => Some("color.constant"),
+        "subnet" => Some("graph.subnet"),
+        "merge" => Some("image.merge"),
+        "blur" => Some("image.blur"),
+        "transform" => Some("image.transform"),
+        "rasterize" => Some("image.rasterize"),
+        "color_correct" => Some("color.grade"),
+        "comp.solid" => Some("generate.solid"),
+        "comp.gradient" => Some("generate.gradient"),
+        "comp.noise" => Some("generate.noise"),
+        "comp.fractal" => Some("generate.mandelbrot"),
+        "comp.checkerboard" => Some("generate.checkerboard"),
+        "comp.fill" => Some("color.fill"),
+        "comp.tint" => Some("color.tint"),
+        "comp.brightness_contrast" => Some("color.brightness_contrast"),
+        "comp.hue_saturation" => Some("color.hue_saturation"),
+        "comp.levels" => Some("color.levels"),
+        "comp.curves" => Some("color.curves"),
+        "comp.lift_gamma_gain" => Some("color.lift_gamma_gain"),
+        "comp.hsl_curves" => Some("color.hsl_curves"),
+        "comp.alpha" => Some("image.alpha"),
+        "comp.directional_blur" => Some("image.directional_blur"),
+        "comp.radial_blur" => Some("image.radial_blur"),
+        "comp.sharpen" => Some("image.sharpen"),
+        "comp.warp" => Some("image.warp"),
+        "comp.lens_distortion" => Some("image.lens_distortion"),
+        "comp.ripple" => Some("image.ripple"),
+        "comp.mirror" => Some("image.mirror"),
+        "comp.tile" => Some("image.tile"),
+        "comp.mask" => Some("image.mask"),
+        "comp.key" => Some("image.key"),
+        "comp.glow" => Some("image.glow"),
+        "comp.drop_shadow" => Some("image.drop_shadow"),
+        "comp.stroke" => Some("image.stroke"),
+        "comp.emboss" => Some("image.emboss"),
+        "comp.time_remap" => Some("time.remap"),
+        "comp.freeze_frame" => Some("time.freeze"),
+        "comp.frame_blend" => Some("time.frame_blend"),
+        "scatter.scatter" => Some("scatter.random"),
+        "scatter.path_array" => Some("scatter.path"),
+        _ => None,
+    }
+}
+
+/// Parameters that were declared as `Float` in pre-v15 archives and are now
+/// exact `Int` / `IntChannel` (`OVERHAUL-2-01`).
+fn is_upgraded_int_param(canonical_type_key: &str, param_key: &str) -> bool {
+    matches!(
+        (canonical_type_key, param_key),
+        ("generate.noise", "octaves" | "seed")
+            | ("generate.mandelbrot", "iterations")
+            | ("image.tile", "columns" | "rows")
+    )
+}
+
+/// Rewrite renamed node type keys to their canonical form and coerce legacy
+/// float-typed integer parameters (`octaves`, `seed`, `iterations`, `columns`,
+/// `rows`) to exact `Int` / `IntChannel` in one graph.
+///
+/// Aliases are resolved on load rather than registered twice so every later
+/// lookup — registry templates, processor dispatch, param ranges — sees only
+/// the canonical key. Subnet inner graphs are normalized recursively.
 fn normalize_node_type_aliases(graph: &Graph) -> Graph {
+    use crate::animation::int_channel::{IntChannel, round_clamp_i32};
+    use crate::graph::ParameterValue;
+
     let mut normalized = graph.clone();
     let ids: Vec<NodeId> = normalized.node_ids().collect();
     for id in ids {
@@ -1451,16 +1521,39 @@ fn normalize_node_type_aliases(graph: &Graph) -> Graph {
             .subnet
             .as_ref()
             .map(|inner| normalize_node_type_aliases(inner));
-        let canonical = match node.type_key.as_str() {
-            "video" => Some("media"),
-            _ => None,
-        };
-        if canonical.is_none() && subnet_normalized.is_none() {
+        let canonical = canonical_node_type_key(&node.type_key);
+        let effective_key = canonical.unwrap_or(&node.type_key);
+        let needs_int_upgrade = node.parameters.iter().any(|p| {
+            is_upgraded_int_param(effective_key, &p.key)
+                && matches!(
+                    p.value,
+                    ParameterValue::Float(_) | ParameterValue::Channel(_)
+                )
+        });
+        if canonical.is_none() && subnet_normalized.is_none() && !needs_int_upgrade {
             continue;
         }
         let mut updated = (**node).clone();
         if let Some(key) = canonical {
             updated.type_key = key.to_string();
+        }
+        if needs_int_upgrade {
+            let key = updated.type_key.clone();
+            for param in &mut updated.parameters {
+                if !is_upgraded_int_param(&key, &param.key) {
+                    continue;
+                }
+                match &param.value {
+                    ParameterValue::Float(v) => {
+                        param.value = ParameterValue::Int(round_clamp_i32(f64::from(*v)));
+                    }
+                    ParameterValue::Channel(ch) => {
+                        param.value =
+                            ParameterValue::IntChannel(IntChannel::from_float_channel(ch));
+                    }
+                    _ => {}
+                }
+            }
         }
         if let Some(inner) = subnet_normalized {
             updated.subnet = Some(std::sync::Arc::new(inner));
@@ -3297,7 +3390,7 @@ mod tests {
             net::NetworkContext::Subnet,
         )
         .unwrap();
-        let mut inner_subnet = Node::new(NodeId::new(20), "subnet");
+        let mut inner_subnet = Node::new(NodeId::new(20), net::SUBNET_TYPE_KEY);
         inner_subnet.inputs = vec![crate::graph::InputPort {
             name: "stale".into(),
             accepted_types: vec![DataTypeId::SCALAR],
@@ -3323,7 +3416,7 @@ mod tests {
                 InputPortIndex(0),
             )
             .unwrap();
-        let mut outer_subnet = Node::new(NodeId::new(10), "subnet");
+        let mut outer_subnet = Node::new(NodeId::new(10), net::SUBNET_TYPE_KEY);
         outer_subnet.subnet = Some(std::sync::Arc::new(middle));
         let network = Graph::new().add_node(outer_subnet).unwrap();
 
@@ -3491,8 +3584,12 @@ mod tests {
 
         let comp = doc.get_composition(CompId::new(1)).unwrap();
         let network = &comp.layers[0].network;
-        assert_eq!(network.node(NodeId::new(10)).unwrap().type_key, "media");
+        assert_eq!(
+            network.node(NodeId::new(10)).unwrap().type_key,
+            "image.media"
+        );
         let subnet = network.node(NodeId::new(11)).unwrap();
+        assert_eq!(subnet.type_key, crate::network::SUBNET_TYPE_KEY);
         assert_eq!(
             subnet
                 .subnet
@@ -3501,7 +3598,7 @@ mod tests {
                 .node(NodeId::new(20))
                 .unwrap()
                 .type_key,
-            "media"
+            "image.media"
         );
 
         // Idempotent, and already-canonical keys are untouched.

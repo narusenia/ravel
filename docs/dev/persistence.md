@@ -185,7 +185,9 @@ In ノードのセクション並びが変わるだけなので画面に出な�
 フィールドの話とは別で、**旧ビルドは v13 の文書を問題なく読めてしまう**:
 旧 `layer.ref` は `i32_or` で読むので、プロジェクト中のレイヤー参照が
 **全部黙って解決しなくなる**。版印があれば `MigrationError::TooNew` で
-開くのを拒否する。
+開くのを拒否する。v15 の組み込みノード `type_key` 統一（`<domain>.<name>`
+正規化と `generate.noise` / `generate.mandelbrot` / `image.tile` の整数パラメータ
+昇格、`Document::normalize_node_type_aliases`）も同じ理由で版を上げている。
 
 後者は v10 の `IntChannel`（アニメーション可能な整数、v14 で専用の exact `i32`
 表現 `IntChannel` / `IntKeyframeCurve` へ更新）と v11 の

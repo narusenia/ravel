@@ -67,7 +67,7 @@ fn render(text_value: &str) -> FrameBuffer {
         .with_param("align", ParameterValue::String("left".into()))
         .with_param("wrap_width", ParameterValue::Float(0.0))
         .with_param("anchor", ParameterValue::String("top".into()));
-    let raster = Node::new(NodeId::new(3), "rasterize")
+    let raster = Node::new(NodeId::new(3), "image.rasterize")
         .with_input("geometry", &[DataTypeId::GEOMETRY])
         .with_output("frame", DataTypeId::FRAME_BUFFER)
         .with_param("fill", ParameterValue::Bool(true))
@@ -102,7 +102,7 @@ fn render(text_value: &str) -> FrameBuffer {
         let processor: Arc<dyn ravel_core::eval::NodeProcessor> = match node.type_key.as_str() {
             "text.font" => Arc::new(text::FontProcessor),
             "text.layout" => Arc::new(text::LayoutProcessor),
-            "rasterize" => Arc::new(rasterize::RasterizeProcessor::from_node(node)),
+            "image.rasterize" => Arc::new(rasterize::RasterizeProcessor::from_node(node)),
             other => panic!("the fixture graph has no {other} node"),
         };
         evaluator.register(node.id, processor);

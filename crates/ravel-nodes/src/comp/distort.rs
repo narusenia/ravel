@@ -109,12 +109,12 @@ struct Params {
 impl DistortKind {
     fn label(self) -> &'static str {
         match self {
-            Self::DirectionalBlur => "comp.directional_blur",
-            Self::RadialBlur => "comp.radial_blur",
-            Self::Sharpen => "comp.sharpen",
-            Self::Warp => "comp.warp",
-            Self::LensDistortion => "comp.lens_distortion",
-            Self::Ripple => "comp.ripple",
+            Self::DirectionalBlur => "image.directional_blur",
+            Self::RadialBlur => "image.radial_blur",
+            Self::Sharpen => "image.sharpen",
+            Self::Warp => "image.warp",
+            Self::LensDistortion => "image.lens_distortion",
+            Self::Ripple => "image.ripple",
         }
     }
 }

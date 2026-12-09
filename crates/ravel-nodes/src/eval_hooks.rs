@@ -421,7 +421,7 @@ impl GpuEvalHooks {
         // Ad-hoc parameters: the processor reads fill and stroke width from
         // the resolved parameters below, not from this node, so the node
         // exists only to satisfy the signature.
-        let rast_node = ravel_core::graph::Node::new(NodeId::new(u64::MAX), "rasterize")
+        let rast_node = ravel_core::graph::Node::new(NodeId::new(u64::MAX), "image.rasterize")
             .with_param("fill", ravel_core::graph::ParameterValue::Bool(true))
             .with_param(
                 "stroke_width",
@@ -694,7 +694,7 @@ mod tests {
         let blur_id = NodeId::new(1);
         let rect_id = NodeId::new(2);
         let graph = Graph::new()
-            .add_node(registry.create_node("blur", blur_id).unwrap())
+            .add_node(registry.create_node("image.blur", blur_id).unwrap())
             .unwrap()
             .add_node(registry.create_node("shape.rect", rect_id).unwrap())
             .unwrap();
@@ -745,7 +745,7 @@ mod tests {
 
         let blur_id = NodeId::new(1);
         let graph = Graph::new()
-            .add_node(registry.create_node("blur", blur_id).unwrap())
+            .add_node(registry.create_node("image.blur", blur_id).unwrap())
             .unwrap();
 
         let mut evaluator = Evaluator::new();

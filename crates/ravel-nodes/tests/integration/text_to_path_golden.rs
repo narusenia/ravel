@@ -110,7 +110,7 @@ fn processor(node: &Node) -> Arc<dyn NodeProcessor> {
         "field.multiply" => Arc::new(MultiplyFieldProcessor),
         "field.attribute" => Arc::new(AttributeFieldProcessor::from_node(node)),
         "field.apply" => Arc::new(ApplyFieldProcessor::from_node(node)),
-        "rasterize" => Arc::new(RasterizeProcessor::from_node(node)),
+        "image.rasterize" => Arc::new(RasterizeProcessor::from_node(node)),
         other => panic!("no CPU processor wired for {other}"),
     }
 }
@@ -316,8 +316,8 @@ fn wobbling_text() -> (Graph, Evaluator) {
                 ("components", text("xy")),
             ],
         ),
-        node(&registry, "rasterize", 8, &[]),
-        node(&registry, "rasterize", 9, &[]),
+        node(&registry, "image.rasterize", 8, &[]),
+        node(&registry, "image.rasterize", 9, &[]),
     ];
     let mut edges = head_edges.to_vec();
     edges.extend([
@@ -466,7 +466,7 @@ fn two_coloured_letters() -> (Graph, Evaluator) {
                 ("components", text("b")),
             ],
         ),
-        node(&registry, "rasterize", 6, &[]),
+        node(&registry, "image.rasterize", 6, &[]),
     ];
     let mut edges = head_edges.to_vec();
     // The colour lands on the instances *before* the conversion, so the

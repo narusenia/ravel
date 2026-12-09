@@ -100,9 +100,9 @@ impl Pull {
 impl TimeKind {
     fn label(self) -> &'static str {
         match self {
-            Self::Remap => "comp.time_remap",
-            Self::Freeze => "comp.freeze_frame",
-            Self::FrameBlend => "comp.frame_blend",
+            Self::Remap => "time.remap",
+            Self::Freeze => "time.freeze",
+            Self::FrameBlend => "time.frame_blend",
         }
     }
 
@@ -545,7 +545,7 @@ mod tests {
     fn without_an_input_the_node_is_transparent() {
         let Some(gpu) = gpu_or_skip() else { return };
         let mut shaders = ShaderManager::new(gpu.clone());
-        let node = Node::new(NodeId::new(9), "comp.freeze_frame")
+        let node = Node::new(NodeId::new(9), "time.freeze")
             .with_input("image", &[DataTypeId::FRAME_BUFFER])
             .with_output("out", DataTypeId::FRAME_BUFFER);
         let graph = Graph::new().add_node(node.clone()).unwrap();

@@ -156,6 +156,14 @@ fn apply_step(manifest: &mut Value, from: u32) -> Result<u32, MigrationError> {
             })?;
             Ok(14)
         }
+        14 => {
+            migrate_v14_to_v15(manifest).map_err(|reason| MigrationError::StepFailed {
+                from: 14,
+                to: 15,
+                reason,
+            })?;
+            Ok(15)
+        }
         other => Err(MigrationError::NoStep(other)),
     }
 }
@@ -461,6 +469,22 @@ fn migrate_v12_to_v13(_manifest: &mut Value) -> Result<(), String> {
 /// `2^24` through `f32` (or reject the struct name / integer literal and roll
 /// back to `.bak`); [`MigrationError::TooNew`] stops it cleanly at the manifest.
 fn migrate_v13_to_v14(_manifest: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// `v14 → v15`: every built-in node `type_key` moved to a canonical
+/// `<domain>.<name>` namespace (`image.*`, `generate.*`, `color.*`, `time.*`,
+/// `value.*`, `graph.subnet`, `scatter.random`, `scatter.path`), and integer
+/// count/seed parameters on `generate.noise`, `generate.mandelbrot`, and
+/// `image.tile` switched from `Float` to exact `Int` (`OVERHAUL-2-01` /
+/// ADR-0003).
+///
+/// Pre-v15 archives are upgraded on load by
+/// [`Document::normalize_node_type_aliases`](ravel_core::composition::Document::normalize_node_type_aliases).
+/// Advancing the version stamp guarantees pre-v15 builds refuse v15 archives
+/// with [`MigrationError::TooNew`] instead of opening graphs whose renamed
+/// nodes have no registered processors.
+fn migrate_v14_to_v15(_manifest: &mut Value) -> Result<(), String> {
     Ok(())
 }
 

@@ -31,12 +31,12 @@ LayerTemplate(
         ),
         TemplateNode(
             key: "color",
-            type_key: "constant.color",
+            type_key: "color.constant",
             position: (-360.0, 360.0),
         ),
         TemplateNode(
             key: "rasterize",
-            type_key: "rasterize",
+            type_key: "image.rasterize",
             position: (-120.0, 0.0),
         ),
         TemplateNode(

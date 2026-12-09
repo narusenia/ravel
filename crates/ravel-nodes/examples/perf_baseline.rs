@@ -448,9 +448,9 @@ fn nid(raw: u64) -> NodeId {
 fn effect_graph(registry: &NodeRegistry) -> Graph {
     let source =
         Node::new(nid(SRC), "bench.source").with_output("output", DataTypeId::FRAME_BUFFER);
-    let blur = registry.create_node("blur", nid(BLUR)).unwrap();
-    let cc = registry.create_node("color_correct", nid(CC)).unwrap();
-    let merge = registry.create_node("merge", nid(MERGE)).unwrap();
+    let blur = registry.create_node("image.blur", nid(BLUR)).unwrap();
+    let cc = registry.create_node("color.grade", nid(CC)).unwrap();
+    let merge = registry.create_node("image.merge", nid(MERGE)).unwrap();
 
     Graph::new()
         .add_node(source)
@@ -697,7 +697,7 @@ fn geo_graph(registry: &NodeRegistry, count: usize, stage: GeoStage) -> Graph {
         .unwrap();
 
     if stage == GeoStage::EndToEnd {
-        let rasterize = registry.create_node("rasterize", nid(RAST)).unwrap();
+        let rasterize = registry.create_node("image.rasterize", nid(RAST)).unwrap();
         graph = graph
             .add_node(rasterize)
             .unwrap()
@@ -787,7 +787,7 @@ fn shell_composition(
         let out_id = nid(base + 2);
         let source =
             Node::new(source_id, "bench.source").with_output("output", DataTypeId::FRAME_BUFFER);
-        let blur = registry.create_node("blur", blur_id).unwrap();
+        let blur = registry.create_node("image.blur", blur_id).unwrap();
         let out = Node::new(out_id, net::NET_OUT_TYPE_KEY)
             .with_input(net::PORT_FRAME, &[DataTypeId::FRAME_BUFFER]);
         let network = Graph::new()
@@ -921,7 +921,7 @@ fn viewer_readback(value: &dyn NodeData) -> anyhow::Result<FrameBuffer> {
 /// Geometry rasterize. Its parameters are decorative — the processor reads
 /// fill and stroke width from the resolved parameters.
 fn adhoc_node() -> Node {
-    Node::new(NodeId::new(u64::MAX), "rasterize")
+    Node::new(NodeId::new(u64::MAX), "image.rasterize")
         .with_param("fill", ParameterValue::Bool(true))
         .with_param("stroke_width", ParameterValue::Float(0.0))
 }
@@ -1802,7 +1802,7 @@ fn main() -> anyhow::Result<()> {
     // exist yet, so the step here is a hand-written stand-in.
     {
         println!("\n# Particle proxy: per-frame step + GPU draw (no cache by construction)");
-        let rast_node = Node::new(nid(RAST), "rasterize")
+        let rast_node = Node::new(nid(RAST), "image.rasterize")
             .with_param("fill", ParameterValue::Bool(true))
             .with_param("stroke_width", ParameterValue::Float(0.0));
         let rasterizer =

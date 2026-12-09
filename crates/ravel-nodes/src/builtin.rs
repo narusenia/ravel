@@ -50,9 +50,9 @@ pub const TRANSFORM_SECTION_NODES: &[&str] = &[
     "mesh.sphere",
     "scatter.circular",
     "scatter.grid",
-    "scatter.path_array",
+    "scatter.path",
     "scatter.points",
-    "scatter.scatter",
+    "scatter.random",
     "shape.custom_path",
     "shape.ellipse",
     "shape.grid",
@@ -858,9 +858,6 @@ pub fn register_builtin_catalog(catalog: &mut NodeCatalog) {
             )))
         }),
     );
-    catalog.register_internal("video", |node, svc| {
-        Arc::new(media::MediaProcessor::from_node(node, svc.media_frames))
-    });
     catalog.register_internal("net.in", |node, _| {
         Arc::new(net::NetInProcessor::from_node(node))
     });
@@ -1475,7 +1472,7 @@ fn field_apply() -> NodeTemplate {
 }
 
 fn rasterize() -> NodeTemplate {
-    NodeTemplate::new("rasterize", "Rasterize", NodeCategory::Image)
+    NodeTemplate::new("image.rasterize", "Rasterize", NodeCategory::Image)
         .with_input(InputPort {
             name: "geometry".into(),
             accepted_types: vec![DataTypeId::GEOMETRY],
@@ -1520,7 +1517,7 @@ fn rasterize() -> NodeTemplate {
 }
 
 fn constant() -> NodeTemplate {
-    NodeTemplate::new("constant", "Constant", NodeCategory::Utility)
+    NodeTemplate::new("value.constant", "Constant", NodeCategory::Utility)
         .with_output(OutputPort {
             name: "value".into(),
             data_type: DataTypeId::SCALAR,
@@ -1533,11 +1530,11 @@ fn constant() -> NodeTemplate {
 }
 
 /// `type_key` of the 2-component vector constant template.
-pub const CONSTANT_VEC2: &str = "constant.vec2";
+pub const CONSTANT_VEC2: &str = "value.vec2";
 /// `type_key` of the 3-component vector constant template.
-pub const CONSTANT_VEC3: &str = "constant.vec3";
+pub const CONSTANT_VEC3: &str = "value.vec3";
 /// `type_key` of the 4-component vector constant template.
-pub const CONSTANT_VEC4: &str = "constant.vec4";
+pub const CONSTANT_VEC4: &str = "value.vec4";
 
 /// One animatable vector constant. The arity is part of the type key because
 /// the output port type is stored on each node instance.
@@ -1760,7 +1757,7 @@ fn vector_cross(
 }
 
 fn media() -> NodeTemplate {
-    NodeTemplate::new("media", "Media", NodeCategory::Image)
+    NodeTemplate::new("image.media", "Media", NodeCategory::Image)
         .with_output(OutputPort {
             name: "frame".into(),
             data_type: DataTypeId::FRAME_BUFFER,
@@ -1943,7 +1940,7 @@ fn comp_info() -> NodeTemplate {
 }
 
 fn constant_color() -> NodeTemplate {
-    NodeTemplate::new("constant.color", "RGB Color", NodeCategory::Color)
+    NodeTemplate::new("color.constant", "RGB Color", NodeCategory::Color)
         .with_output(OutputPort {
             name: "color".into(),
             data_type: DataTypeId::COLOR,
@@ -1961,7 +1958,7 @@ fn constant_color() -> NodeTemplate {
 }
 
 fn merge() -> NodeTemplate {
-    NodeTemplate::new("merge", "Merge", NodeCategory::Image)
+    NodeTemplate::new("image.merge", "Merge", NodeCategory::Image)
         .with_input(InputPort {
             name: "A".into(),
             accepted_types: vec![DataTypeId::FRAME_BUFFER],
@@ -2578,7 +2575,7 @@ fn scene_render() -> NodeTemplate {
 }
 
 fn blur() -> NodeTemplate {
-    NodeTemplate::new("blur", "Blur", NodeCategory::Image)
+    NodeTemplate::new("image.blur", "Blur", NodeCategory::Image)
         .with_input(InputPort {
             name: "image".into(),
             accepted_types: vec![DataTypeId::FRAME_BUFFER],
@@ -2597,7 +2594,7 @@ fn blur() -> NodeTemplate {
 }
 
 fn transform() -> NodeTemplate {
-    NodeTemplate::new("transform", "Transform", NodeCategory::Image)
+    NodeTemplate::new("image.transform", "Transform", NodeCategory::Image)
         .with_input(InputPort {
             name: "image".into(),
             accepted_types: vec![DataTypeId::FRAME_BUFFER],
@@ -2653,7 +2650,7 @@ fn color_ramp() -> NodeTemplate {
 /// `ravel-nodes::color_correct`'s module comment.
 fn color_correct() -> NodeTemplate {
     let neutral_hsl = || CurveParam::linear([(0.0, 0.5), (1.0, 0.5)]);
-    NodeTemplate::new("color_correct", "Color Correct", NodeCategory::Color)
+    NodeTemplate::new("color.grade", "Color Grade", NodeCategory::Color)
         .with_input(InputPort {
             name: "image".into(),
             accepted_types: vec![DataTypeId::FRAME_BUFFER],
@@ -2761,7 +2758,7 @@ fn frame_buffer_output() -> OutputPort {
 /// `comp.solid`: one colour over the evaluation frame. An Image-category
 /// generator, not a shell node (`ravel-nodes::comp` explains the difference).
 fn comp_solid() -> NodeTemplate {
-    NodeTemplate::new("comp.solid", "Solid", NodeCategory::Image)
+    NodeTemplate::new("generate.solid", "Solid", NodeCategory::Image)
         .with_output(frame_buffer_output())
         .with_param(color_parameter("color", [1.0, 1.0, 1.0, 1.0]))
         .with_color_param("color")
@@ -2770,7 +2767,7 @@ fn comp_solid() -> NodeTemplate {
 /// `comp.fill`: replaces RGB with one colour, keeping alpha. Unrelated to the
 /// Geometry node `style.fill`, which writes an attribute and never rasterizes.
 fn comp_fill() -> NodeTemplate {
-    NodeTemplate::new("comp.fill", "Fill", NodeCategory::Image)
+    NodeTemplate::new("color.fill", "Fill", NodeCategory::Color)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(color_parameter("color", [1.0, 1.0, 1.0, 1.0]))
@@ -2779,7 +2776,7 @@ fn comp_fill() -> NodeTemplate {
 
 /// `comp.tint`: maps luminance onto the line between two colours.
 fn comp_tint() -> NodeTemplate {
-    NodeTemplate::new("comp.tint", "Tint", NodeCategory::Image)
+    NodeTemplate::new("color.tint", "Tint", NodeCategory::Color)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(color_parameter("map_black", [0.0, 0.0, 0.0, 1.0]))
@@ -2800,7 +2797,7 @@ pub const COMP_ALPHA_MODES: [&str; 5] = [
 /// `comp.alpha`: alpha operations; the optional `matte` input feeds the two
 /// matte modes.
 fn comp_alpha() -> NodeTemplate {
-    NodeTemplate::new("comp.alpha", "Alpha", NodeCategory::Image)
+    NodeTemplate::new("image.alpha", "Alpha", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_input(frame_buffer_input("matte"))
         .with_output(frame_buffer_output())
@@ -2815,9 +2812,9 @@ fn comp_alpha() -> NodeTemplate {
 /// Unlike `color_correct` (which also has saturation) the pivot is a parameter.
 fn comp_brightness_contrast() -> NodeTemplate {
     NodeTemplate::new(
-        "comp.brightness_contrast",
+        "color.brightness_contrast",
         "Brightness / Contrast",
-        NodeCategory::Image,
+        NodeCategory::Color,
     )
     .with_input(frame_buffer_input("image"))
     .with_output(frame_buffer_output())
@@ -2833,9 +2830,9 @@ fn comp_brightness_contrast() -> NodeTemplate {
 /// saturation scale about luminance.
 fn comp_hue_saturation() -> NodeTemplate {
     NodeTemplate::new(
-        "comp.hue_saturation",
+        "color.hue_saturation",
         "Hue / Saturation",
-        NodeCategory::Image,
+        NodeCategory::Color,
     )
     .with_input(frame_buffer_input("image"))
     .with_output(frame_buffer_output())
@@ -2847,7 +2844,7 @@ fn comp_hue_saturation() -> NodeTemplate {
 
 /// `comp.levels`: input range, gamma, output range, applied to each channel.
 fn comp_levels() -> NodeTemplate {
-    NodeTemplate::new("comp.levels", "Levels", NodeCategory::Image)
+    NodeTemplate::new("color.levels", "Levels", NodeCategory::Color)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(float_parameter("in_black", 0.0))
@@ -2866,7 +2863,7 @@ fn comp_levels() -> NodeTemplate {
 /// channel, as `Curve` parameters — the same type as `math.curve`, so the
 /// curve editor is shared. Each channel runs through `rgb` first, then its own.
 fn comp_curves() -> NodeTemplate {
-    NodeTemplate::new("comp.curves", "Curves", NodeCategory::Image)
+    NodeTemplate::new("color.curves", "Curves", NodeCategory::Color)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(curve_parameter("rgb", CurveParam::identity()))
@@ -2881,9 +2878,9 @@ fn comp_curves() -> NodeTemplate {
 /// gain <= 1, gamma <= 1). Neutral is 0, 1, 1.
 fn comp_lift_gamma_gain() -> NodeTemplate {
     NodeTemplate::new(
-        "comp.lift_gamma_gain",
+        "color.lift_gamma_gain",
         "Lift / Gamma / Gain",
-        NodeCategory::Image,
+        NodeCategory::Color,
     )
     .with_input(frame_buffer_input("image"))
     .with_output(frame_buffer_output())
@@ -2902,7 +2899,7 @@ fn comp_lift_gamma_gain() -> NodeTemplate {
 /// node's module comment defines the seam).
 fn comp_hsl_curves() -> NodeTemplate {
     let neutral = || CurveParam::linear([(0.0, 0.5), (1.0, 0.5)]);
-    NodeTemplate::new("comp.hsl_curves", "HSL Curves", NodeCategory::Image)
+    NodeTemplate::new("color.hsl_curves", "HSL Curves", NodeCategory::Color)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(curve_parameter("hue_vs_hue", neutral()))
@@ -2920,7 +2917,7 @@ fn comp_center_parameter() -> Parameter {
 /// composition pixels (a preview scale does not change the picture).
 fn comp_directional_blur() -> NodeTemplate {
     NodeTemplate::new(
-        "comp.directional_blur",
+        "image.directional_blur",
         "Directional Blur",
         NodeCategory::Image,
     )
@@ -2938,7 +2935,7 @@ pub const COMP_RADIAL_BLUR_MODES: [&str; 2] = ["spin", "zoom"];
 /// `comp.radial_blur`: spin or zoom blur about a point; the point itself is
 /// unchanged. `angle` is read in `spin` mode, `zoom` in `zoom` mode.
 fn comp_radial_blur() -> NodeTemplate {
-    NodeTemplate::new("comp.radial_blur", "Radial Blur", NodeCategory::Image)
+    NodeTemplate::new("image.radial_blur", "Radial Blur", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(string_parameter("mode", "spin"))
@@ -2953,7 +2950,7 @@ fn comp_radial_blur() -> NodeTemplate {
 
 /// `comp.sharpen`: unsharp mask. `radius` is in composition pixels.
 fn comp_sharpen() -> NodeTemplate {
-    NodeTemplate::new("comp.sharpen", "Sharpen", NodeCategory::Image)
+    NodeTemplate::new("image.sharpen", "Sharpen", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(float_parameter("amount", 0.0))
@@ -2965,7 +2962,7 @@ fn comp_sharpen() -> NodeTemplate {
 /// `comp.warp`: displacement-map warp; the `map` input drives it (R across,
 /// G down, mid-gray is no shift) and without it the image passes through.
 fn comp_warp() -> NodeTemplate {
-    NodeTemplate::new("comp.warp", "Warp", NodeCategory::Image)
+    NodeTemplate::new("image.warp", "Warp", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_input(frame_buffer_input("map"))
         .with_output(frame_buffer_output())
@@ -2976,7 +2973,7 @@ fn comp_warp() -> NodeTemplate {
 /// `comp.lens_distortion`: radial lens model; `amount` 0 is the identity.
 fn comp_lens_distortion() -> NodeTemplate {
     NodeTemplate::new(
-        "comp.lens_distortion",
+        "image.lens_distortion",
         "Lens Distortion",
         NodeCategory::Image,
     )
@@ -2991,7 +2988,7 @@ fn comp_lens_distortion() -> NodeTemplate {
 /// `comp.ripple`: concentric radial waves; `amplitude` 0 is the identity.
 /// Lengths are in composition pixels, `phase` in wavelengths.
 fn comp_ripple() -> NodeTemplate {
-    NodeTemplate::new("comp.ripple", "Ripple", NodeCategory::Image)
+    NodeTemplate::new("image.ripple", "Ripple", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(float_parameter("amplitude", 10.0))
@@ -3012,7 +3009,7 @@ pub const COMP_TIME_REMAP_INTERPOLATIONS: [&str; 2] = ["nearest", "blend"];
 /// The default curve is empty, which is the identity for every frame (a
 /// two-point 0..1 curve would clamp past frame 1).
 fn comp_time_remap() -> NodeTemplate {
-    NodeTemplate::new("comp.time_remap", "Time Remap", NodeCategory::Time)
+    NodeTemplate::new("time.remap", "Time Remap", NodeCategory::Time)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(curve_parameter("curve", CurveParam::from_points([])))
@@ -3022,7 +3019,7 @@ fn comp_time_remap() -> NodeTemplate {
 
 /// `comp.freeze_frame`: shows one frame of the input for every frame.
 fn comp_freeze_frame() -> NodeTemplate {
-    NodeTemplate::new("comp.freeze_frame", "Freeze Frame", NodeCategory::Time)
+    NodeTemplate::new("time.freeze", "Freeze Frame", NodeCategory::Time)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(float_parameter("frame", 0.0))
@@ -3032,7 +3029,7 @@ fn comp_freeze_frame() -> NodeTemplate {
 /// `comp.frame_blend`: mixes the input's frames `frame + floor(offset)` and the
 /// next one by the fractional part of `offset` (0.5 is their average).
 fn comp_frame_blend() -> NodeTemplate {
-    NodeTemplate::new("comp.frame_blend", "Frame Blend", NodeCategory::Time)
+    NodeTemplate::new("time.frame_blend", "Frame Blend", NodeCategory::Time)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(float_parameter("offset", 0.5))
@@ -3044,7 +3041,7 @@ pub const COMP_MIRROR_MODES: [&str; 3] = ["horizontal", "vertical", "both"];
 
 /// `comp.mirror`: flips the image about the frame centre; twice is the input.
 fn comp_mirror() -> NodeTemplate {
-    NodeTemplate::new("comp.mirror", "Mirror", NodeCategory::Image)
+    NodeTemplate::new("image.mirror", "Mirror", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(string_parameter("mode", "horizontal"))
@@ -3054,11 +3051,11 @@ fn comp_mirror() -> NodeTemplate {
 /// `comp.tile`: repeats the image `columns` x `rows` times; 1 x 1 is the input.
 /// The counts are rounded to integers by the processor.
 fn comp_tile() -> NodeTemplate {
-    NodeTemplate::new("comp.tile", "Tile", NodeCategory::Image)
+    NodeTemplate::new("image.tile", "Tile", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
-        .with_param(float_parameter("columns", 1.0))
-        .with_param(float_parameter("rows", 1.0))
+        .with_param(int_parameter("columns", 1))
+        .with_param(int_parameter("rows", 1))
         .with_param_range("columns", 1.0..=256.0, 1.0..=16.0)
         .with_param_range("rows", 1.0..=256.0, 1.0..=16.0)
 }
@@ -3067,7 +3064,7 @@ fn comp_tile() -> NodeTemplate {
 /// drawn by `rasterize`'s own processor; this is `rasterize` -> `comp.alpha`
 /// (`matte_alpha`) in one node, with `invert` to keep the outside instead.
 fn comp_mask() -> NodeTemplate {
-    NodeTemplate::new("comp.mask", "Mask", NodeCategory::Image)
+    NodeTemplate::new("image.mask", "Mask", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_input(InputPort {
             name: "geometry".into(),
@@ -3089,7 +3086,7 @@ pub const COMP_KEY_MODES: [&str; 2] = ["chroma", "luma"];
 /// key colour is a colour parameter, which the picker clamps to 0..1 — all a
 /// backdrop colour needs.
 fn comp_key() -> NodeTemplate {
-    NodeTemplate::new("comp.key", "Key", NodeCategory::Image)
+    NodeTemplate::new("image.key", "Key", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(string_parameter("mode", "chroma"))
@@ -3114,7 +3111,7 @@ pub const COMP_GRADIENT_TYPES: [&str; 2] = ["linear", "radial"];
 /// `linear` runs from `start` to `end`; `radial` is centred on `start` with the
 /// distance to `end` as its radius. The stops are the shared `Ramp` parameter.
 fn comp_gradient() -> NodeTemplate {
-    NodeTemplate::new("comp.gradient", "Gradient", NodeCategory::Image)
+    NodeTemplate::new("generate.gradient", "Gradient", NodeCategory::Image)
         .with_output(frame_buffer_output())
         .with_param(string_parameter("type", "linear"))
         .with_param(channel2_parameter("start", 0.0, 0.5))
@@ -3129,12 +3126,12 @@ fn comp_gradient() -> NodeTemplate {
 /// implementation (in WGSL), unrelated to `field.noise`. `scale` and `offset`
 /// are composition pixels; `octaves` and `seed` are rounded to integers.
 fn comp_noise() -> NodeTemplate {
-    NodeTemplate::new("comp.noise", "Procedural Noise", NodeCategory::Image)
+    NodeTemplate::new("generate.noise", "Procedural Noise", NodeCategory::Image)
         .with_output(frame_buffer_output())
         .with_param(float_parameter("scale", 100.0))
-        .with_param(float_parameter("octaves", 4.0))
+        .with_param(int_parameter("octaves", 4))
         .with_param(float_parameter("roughness", 0.5))
-        .with_param(float_parameter("seed", 0.0))
+        .with_param(int_parameter("seed", 0))
         .with_param(channel2_parameter("offset", 0.0, 0.0))
         .with_param(color_parameter("color_a", [0.0, 0.0, 0.0, 1.0]))
         .with_param(color_parameter("color_b", [1.0, 1.0, 1.0, 1.0]))
@@ -3160,12 +3157,12 @@ pub const COMP_FRACTAL_TYPES: [&str; 2] = ["mandelbrot", "julia"];
 /// independent. The escape time is looked up in the `stops` ramp; points that
 /// never escape are `inside`.
 fn comp_fractal() -> NodeTemplate {
-    NodeTemplate::new("comp.fractal", "Fractal", NodeCategory::Image)
+    NodeTemplate::new("generate.mandelbrot", "Mandelbrot", NodeCategory::Image)
         .with_output(frame_buffer_output())
         .with_param(string_parameter("type", "mandelbrot"))
         .with_param(channel2_parameter("center", -0.5, 0.0))
         .with_param(float_parameter("zoom", 1.0))
-        .with_param(float_parameter("iterations", 64.0))
+        .with_param(int_parameter("iterations", 64))
         .with_param(channel2_parameter("julia", -0.8, 0.156))
         .with_param(ramp_parameter("stops", RampParam::default()))
         .with_param(color_parameter("inside", [0.0, 0.0, 0.0, 1.0]))
@@ -3182,7 +3179,7 @@ fn comp_fractal() -> NodeTemplate {
 /// `comp.checkerboard`: alternating `color_a` / `color_b` cells. `size` and
 /// `offset` are composition pixels.
 fn comp_checkerboard() -> NodeTemplate {
-    NodeTemplate::new("comp.checkerboard", "Checkerboard", NodeCategory::Image)
+    NodeTemplate::new("generate.checkerboard", "Checkerboard", NodeCategory::Image)
         .with_output(frame_buffer_output())
         .with_param(channel2_parameter("size", 50.0, 50.0))
         .with_param(channel2_parameter("offset", 0.0, 0.0))
@@ -3198,7 +3195,7 @@ fn comp_checkerboard() -> NodeTemplate {
 /// composition pixels; `intensity` is a plain number (not a colour) so it can
 /// pass 1, `color` only tints the glow.
 fn comp_glow() -> NodeTemplate {
-    NodeTemplate::new("comp.glow", "Glow", NodeCategory::Image)
+    NodeTemplate::new("image.glow", "Glow", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(float_parameter("radius", 20.0))
@@ -3212,7 +3209,7 @@ fn comp_glow() -> NodeTemplate {
 /// `comp.drop_shadow`: the image's alpha, blurred and shifted, drawn behind
 /// it. `offset` and `softness` are composition pixels.
 fn comp_drop_shadow() -> NodeTemplate {
-    NodeTemplate::new("comp.drop_shadow", "Drop Shadow", NodeCategory::Image)
+    NodeTemplate::new("image.drop_shadow", "Drop Shadow", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(color_parameter("color", [0.0, 0.0, 0.0, 1.0]))
@@ -3231,7 +3228,7 @@ pub const COMP_STROKE_POSITIONS: [&str; 2] = ["outside", "inside"];
 /// `comp.stroke`: an outline `width` composition pixels wide around the
 /// image's alpha shape; width 0 is the input.
 fn comp_stroke() -> NodeTemplate {
-    NodeTemplate::new("comp.stroke", "Stroke", NodeCategory::Image)
+    NodeTemplate::new("image.stroke", "Stroke", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(color_parameter("color", [1.0, 1.0, 1.0, 1.0]))
@@ -3246,7 +3243,7 @@ fn comp_stroke() -> NodeTemplate {
 
 /// `comp.emboss`: relief lit from `angle`; `amount` 0 is the input.
 fn comp_emboss() -> NodeTemplate {
-    NodeTemplate::new("comp.emboss", "Emboss", NodeCategory::Image)
+    NodeTemplate::new("image.emboss", "Emboss", NodeCategory::Image)
         .with_input(frame_buffer_input("image"))
         .with_output(frame_buffer_output())
         .with_param(float_parameter("angle", 225.0))
@@ -3616,7 +3613,7 @@ fn scatter_circular() -> NodeTemplate {
 }
 
 fn scatter_path_array() -> NodeTemplate {
-    NodeTemplate::new("scatter.path_array", "Path Array", NodeCategory::Geometry)
+    NodeTemplate::new("scatter.path", "Path Array", NodeCategory::Geometry)
         .with_input(InputPort {
             name: "path".into(),
             accepted_types: vec![DataTypeId::GEOMETRY],
@@ -3771,7 +3768,7 @@ fn scatter_points() -> NodeTemplate {
 }
 
 fn scatter_scatter() -> NodeTemplate {
-    NodeTemplate::new("scatter.scatter", "Scatter", NodeCategory::Geometry)
+    NodeTemplate::new("scatter.random", "Random Scatter", NodeCategory::Geometry)
         .with_variadic_input_group(InputPort {
             name: "instance_source".into(),
             accepted_types: vec![DataTypeId::GEOMETRY],
@@ -4320,8 +4317,8 @@ mod tests {
         assert_eq!(reg.list_by_category(NodeCategory::Geometry).len(), 47);
         assert_eq!(reg.list_by_category(NodeCategory::Scene).len(), 5);
         assert_eq!(reg.list_by_category(NodeCategory::Field).len(), 23);
-        assert_eq!(reg.list_by_category(NodeCategory::Image).len(), 33);
-        assert_eq!(reg.list_by_category(NodeCategory::Color).len(), 3);
+        assert_eq!(reg.list_by_category(NodeCategory::Image).len(), 25);
+        assert_eq!(reg.list_by_category(NodeCategory::Color).len(), 11);
         assert_eq!(reg.list_by_category(NodeCategory::Time).len(), 3);
         assert_eq!(reg.list_by_category(NodeCategory::Utility).len(), 28);
     }
@@ -4502,7 +4499,7 @@ mod tests {
         register_builtins(&mut reg);
         let ops = reg.param_options("math.scalar", "op").unwrap();
         assert_eq!(ops, MATH_SCALAR_OPS);
-        let merge_ops = reg.param_options("merge", "operation").unwrap();
+        let merge_ops = reg.param_options("image.merge", "operation").unwrap();
         assert_eq!(merge_ops, ["over", "add", "multiply"]);
         // Numeric parameters carry no option set.
         assert!(reg.param_options("math.scalar", "a").is_none());
@@ -4602,7 +4599,7 @@ mod tests {
     fn constant_node_has_no_inputs() {
         let mut reg = NodeRegistry::new();
         register_builtins(&mut reg);
-        let tmpl = reg.get("constant").unwrap();
+        let tmpl = reg.get("value.constant").unwrap();
         assert!(tmpl.inputs.is_empty());
         assert_eq!(tmpl.outputs.len(), 1);
     }
@@ -4634,7 +4631,7 @@ mod tests {
     fn merge_node_has_two_inputs() {
         let mut reg = NodeRegistry::new();
         register_builtins(&mut reg);
-        let tmpl = reg.get("merge").unwrap();
+        let tmpl = reg.get("image.merge").unwrap();
         assert_eq!(tmpl.inputs.len(), 2);
         assert_eq!(tmpl.inputs[0].name, "A");
         assert_eq!(tmpl.inputs[1].name, "B");
@@ -4648,9 +4645,9 @@ mod tests {
         for type_key in [
             "scatter.grid",
             "scatter.circular",
-            "scatter.path_array",
+            "scatter.path",
             "scatter.points",
-            "scatter.scatter",
+            "scatter.random",
         ] {
             let template = registry.get(type_key).unwrap();
             let center_input = template
@@ -4686,7 +4683,7 @@ mod tests {
             let variadic_start = template.inputs.len();
             assert_eq!(
                 variadic_start,
-                usize::from(type_key == "scatter.path_array" || type_key == "scatter.points")
+                usize::from(type_key == "scatter.path" || type_key == "scatter.points")
             );
             let node = template.create_node(ravel_core::id::NodeId::new(99));
             assert_eq!(node.inputs.len(), variadic_start + 1);
@@ -4835,7 +4832,7 @@ mod tests {
         assert_eq!(arity("geometry.transform", "scale"), vec![1.0, 1.0, 1.0]);
         assert_eq!(arity("geometry.transform", "rotation"), vec![0.0, 0.0, 0.0]);
         assert_eq!(arity("geometry.transform", "pivot"), vec![0.0, 0.0, 0.0]);
-        assert_eq!(arity("transform", "translate"), vec![0.0, 0.0, 0.0]);
+        assert_eq!(arity("image.transform", "translate"), vec![0.0, 0.0, 0.0]);
         assert_eq!(arity("field.falloff", "center"), vec![0.0, 0.0, 0.0]);
         assert_eq!(arity("field.falloff", "direction"), vec![1.0, 0.0, 0.0]);
         assert_eq!(arity("shape.rect", "center"), vec![0.0, 0.0]);
@@ -4848,7 +4845,7 @@ mod tests {
             "shape.star",
             "scatter.grid",
             "scatter.circular",
-            "scatter.scatter",
+            "scatter.random",
         ] {
             assert_eq!(arity(type_key, "center"), vec![0.0, 0.0], "{type_key}");
         }
@@ -4906,24 +4903,24 @@ mod tests {
         // here: it defaults to a 1-component channel and only widens to four
         // when `type` says so, which the next test covers.
         let expected: &[(&str, &str, bool)] = &[
-            ("constant.vec4", "value", false),
-            ("constant.color", "color", true),
-            ("rasterize", "color", true),
+            ("value.vec4", "value", false),
+            ("color.constant", "color", true),
+            ("image.rasterize", "color", true),
             ("scene.render", "color", true),
             ("scene.light", "color", true),
-            ("comp.solid", "color", true),
-            ("comp.fill", "color", true),
-            ("comp.tint", "map_black", true),
-            ("comp.tint", "map_white", true),
-            ("comp.key", "key_color", true),
-            ("comp.noise", "color_a", true),
-            ("comp.noise", "color_b", true),
-            ("comp.fractal", "inside", true),
-            ("comp.checkerboard", "color_a", true),
-            ("comp.checkerboard", "color_b", true),
-            ("comp.glow", "color", true),
-            ("comp.drop_shadow", "color", true),
-            ("comp.stroke", "color", true),
+            ("generate.solid", "color", true),
+            ("color.fill", "color", true),
+            ("color.tint", "map_black", true),
+            ("color.tint", "map_white", true),
+            ("image.key", "key_color", true),
+            ("generate.noise", "color_a", true),
+            ("generate.noise", "color_b", true),
+            ("generate.mandelbrot", "inside", true),
+            ("generate.checkerboard", "color_a", true),
+            ("generate.checkerboard", "color_b", true),
+            ("image.glow", "color", true),
+            ("image.drop_shadow", "color", true),
+            ("image.stroke", "color", true),
             ("style.fill", "color", true),
             ("style.stroke", "color", true),
         ];
@@ -5062,7 +5059,7 @@ mod tests {
             ("shape.grid", "center", ParamRole::Position),
             ("scatter.grid", "center", ParamRole::Position),
             ("scatter.circular", "center", ParamRole::Position),
-            ("scatter.scatter", "center", ParamRole::Position),
+            ("scatter.random", "center", ParamRole::Position),
         ] {
             assert_eq!(
                 reg.param_role(type_key, key),
@@ -5593,6 +5590,83 @@ mod tests {
                 "{}: missing net.in",
                 template.key
             );
+        }
+    }
+
+    /// Mechanical naming, category, and integer-parameter invariants (`OVERHAUL-2-01`).
+    #[test]
+    fn every_builtin_node_obeys_naming_category_and_integer_conventions() {
+        let reg = builtin_registry();
+        let integer_param_keys = [
+            "seed",
+            "source_seed",
+            "octaves",
+            "iterations",
+            "max_iterations",
+            "columns",
+            "rows",
+            "segments",
+            "rings",
+            "height_segments",
+            "sides",
+            "count",
+            "count_x",
+            "count_y",
+            "count_z",
+            "max_points",
+        ];
+
+        for template in reg.all_templates() {
+            let key = template.type_key.as_str();
+            assert!(
+                key.contains('.'),
+                "unprefixed built-in node type_key {key:?} violates <domain>.<name>"
+            );
+            assert!(
+                !key.starts_with("comp.") || key == "comp.info",
+                "user-facing built-in node {key:?} must not use the internal comp.* prefix"
+            );
+
+            let (domain, _) = key.split_once('.').unwrap();
+            match domain {
+                "color" => assert_eq!(
+                    template.category,
+                    NodeCategory::Color,
+                    "{key} must live in NodeCategory::Color"
+                ),
+                "time" => assert_eq!(
+                    template.category,
+                    NodeCategory::Time,
+                    "{key} must live in NodeCategory::Time"
+                ),
+                "field" => assert_eq!(
+                    template.category,
+                    NodeCategory::Field,
+                    "{key} must live in NodeCategory::Field"
+                ),
+                "scene" => assert_eq!(
+                    template.category,
+                    NodeCategory::Scene,
+                    "{key} must live in NodeCategory::Scene"
+                ),
+                "image" | "generate" => assert_eq!(
+                    template.category,
+                    NodeCategory::Image,
+                    "{key} must live in NodeCategory::Image"
+                ),
+                _ => {}
+            }
+
+            for param in &template.default_params {
+                if integer_param_keys.contains(&param.key.as_str()) {
+                    assert!(
+                        param.value.is_int_family(),
+                        "{key}.{}: integer-named parameter must be Int/IntChannel, got {:?}",
+                        param.key,
+                        param.value
+                    );
+                }
+            }
         }
     }
 }

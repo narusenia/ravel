@@ -179,7 +179,7 @@ impl ColorCorrectProcessor {
         let source = gpu_util::with_grade_stages(SHADER_SRC);
         let pipeline = shaders
             .compute_pipeline(
-                "color_correct",
+                "color.grade",
                 &source,
                 "main",
                 &layout,
@@ -229,7 +229,7 @@ impl NodeProcessor for ColorCorrectProcessor {
         let input_binding = image.binding();
         let output_binding = output_tex.binding();
         self.ctx.dispatch_compute(&ComputeDispatch {
-            label: "color_correct",
+            label: "color.grade",
             pipeline: &self.pipeline,
             inputs: std::slice::from_ref(&input_binding),
             output: &output_binding,
@@ -260,7 +260,7 @@ mod tests {
     use std::sync::Arc;
 
     fn make_color_correct_node(brightness: f32, contrast: f32, saturation: f32) -> Node {
-        Node::new(NodeId::new(1), "color_correct")
+        Node::new(NodeId::new(1), "color.grade")
             .with_input("image", &[DataTypeId::FRAME_BUFFER])
             .with_output("output", DataTypeId::FRAME_BUFFER)
             .with_param("brightness", ParameterValue::Float(brightness))
@@ -517,7 +517,7 @@ mod tests {
     fn the_original_parameters_keep_their_template() {
         let mut reg = ravel_core::registry::NodeRegistry::new();
         crate::builtin::register_builtins(&mut reg);
-        let t = reg.get("color_correct").unwrap();
+        let t = reg.get("color.grade").unwrap();
         let keys: Vec<_> = t.default_params.iter().map(|p| p.key.as_str()).collect();
         assert_eq!(keys[..3], ["brightness", "contrast", "saturation"]);
         let default = |k: &str| {

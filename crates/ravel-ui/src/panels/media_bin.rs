@@ -495,7 +495,7 @@ mod tests {
     // ----- asset_references -------------------------------------------------
 
     fn media_network(asset_id: AssetId) -> Graph {
-        let node = Node::new(NodeId::next(), "media")
+        let node = Node::new(NodeId::next(), "image.media")
             .with_output("frame", ravel_core::id::DataTypeId::FRAME_BUFFER);
         let mut node = node;
         node.parameters.push(ravel_core::graph::Parameter {
@@ -560,7 +560,7 @@ mod tests {
         let clip = AssetId::next();
         let outer = Graph::new()
             .add_node(
-                Node::new(NodeId::next(), "subnet")
+                Node::new(NodeId::next(), "graph.subnet")
                     .with_output("frame", ravel_core::id::DataTypeId::FRAME_BUFFER)
                     .with_subnet(media_network(clip)),
             )
@@ -654,7 +654,7 @@ mod tests {
         let clip = AssetId::next();
         let outer = Graph::new()
             .add_node(
-                Node::new(NodeId::next(), "subnet")
+                Node::new(NodeId::next(), "graph.subnet")
                     .with_output("frame", ravel_core::id::DataTypeId::FRAME_BUFFER)
                     .with_subnet(media_network(clip)),
             )

@@ -94,10 +94,10 @@ struct Params {
 impl StylizeKind {
     fn label(self) -> &'static str {
         match self {
-            Self::Glow => "comp.glow",
-            Self::DropShadow => "comp.drop_shadow",
-            Self::Stroke => "comp.stroke",
-            Self::Emboss => "comp.emboss",
+            Self::Glow => "image.glow",
+            Self::DropShadow => "image.drop_shadow",
+            Self::Stroke => "image.stroke",
+            Self::Emboss => "image.emboss",
         }
     }
 }
@@ -642,7 +642,7 @@ mod tests {
             params.set("position", ResolvedValue::Str("no_such_position".into()));
             processor
                 .process(
-                    &Node::new(NodeId::new(1), "comp.stroke"),
+                    &Node::new(NodeId::new(1), "image.stroke"),
                     &ctx((8, 8)),
                     &[Some(Arc::new(input.clone()))],
                     &params,

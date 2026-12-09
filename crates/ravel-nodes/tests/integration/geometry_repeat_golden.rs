@@ -102,7 +102,7 @@ fn spiral() -> FrameBuffer {
                 ("use_centroid", ParameterValue::Bool(false)),
             ],
         ),
-        node(&registry, "rasterize", 4, &[]),
+        node(&registry, "image.rasterize", 4, &[]),
     ];
     let mut graph = Graph::new();
     let mut evaluator = Evaluator::new();
@@ -112,7 +112,7 @@ fn spiral() -> FrameBuffer {
             "shape.rect" => Arc::new(RectProcessor),
             "geometry.repeat" => Arc::new(GeometryRepeatProcessor),
             "geometry.transform" => Arc::new(GeometryTransformProcessor),
-            "rasterize" => Arc::new(RasterizeProcessor::from_node(node)),
+            "image.rasterize" => Arc::new(RasterizeProcessor::from_node(node)),
             other => panic!("no CPU processor wired for {other}"),
         };
         evaluator.register(node.id, processor);

@@ -487,7 +487,7 @@ fn bad_connections_are_refused_and_leave_the_document_alone() {
         &doc,
         &[
             add_node(&path, "shape.rect", "rect"),
-            add_node(&path, "constant", "value"),
+            add_node(&path, "value.constant", "value"),
             add_node(&path, "geometry.transform", "xf"),
         ],
         &cx(&reg),
@@ -758,7 +758,7 @@ fn subnet_and_iterate_bring_inner_nodes_with_document_wide_unique_ids() {
     let reg = registry();
     let (doc, path) = empty_network();
     let ops = [
-        add_node(&path, "subnet", "sub"),
+        add_node(&path, "graph.subnet", "sub"),
         add_node(&path, "geometry.iterate", "it"),
     ];
     let applied = apply_batch(&doc, &ops, &cx(&reg)).unwrap();
@@ -774,7 +774,7 @@ fn subnet_and_iterate_bring_inner_nodes_with_document_wide_unique_ids() {
 fn editing_inside_a_subnet_is_one_document_with_its_pins_in_step() {
     let reg = registry();
     let (doc, path) = empty_network();
-    let applied = apply(&doc, &add_node(&path, "subnet", "sub"), &cx(&reg)).unwrap();
+    let applied = apply(&doc, &add_node(&path, "graph.subnet", "sub"), &cx(&reg)).unwrap();
     let sub = created_node(&applied, "sub");
     // Give the subnet an input pin by declaring a custom port on its inner In.
     let inner_path = path.entered(sub);

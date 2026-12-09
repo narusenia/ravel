@@ -19,7 +19,7 @@ LayerTemplate(
         ),
         TemplateNode(
             key: "media",
-            type_key: "media",
+            type_key: "image.media",
             position: (-120.0, 0.0),
         ),
         TemplateNode(

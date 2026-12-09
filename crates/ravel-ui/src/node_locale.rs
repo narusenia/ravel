@@ -92,18 +92,18 @@ mod tests {
     fn a_label_matching_the_template_default_is_not_a_user_label() {
         let registry = registry();
         let node = registry
-            .create_node("blur", NodeId::new(1))
+            .create_node("image.blur", NodeId::new(1))
             .expect("blur is registered");
         assert_eq!(node.metadata.label.as_deref(), Some("Blur"));
         assert_eq!(user_label(&node, &registry), None);
-        assert_eq!(label_or_key(&node, &registry), "node.blur.label");
+        assert_eq!(label_or_key(&node, &registry), "node.image.blur.label");
     }
 
     #[test]
     fn a_renamed_node_keeps_its_own_label() {
         let registry = registry();
         let mut node = registry
-            .create_node("blur", NodeId::new(1))
+            .create_node("image.blur", NodeId::new(1))
             .expect("blur is registered");
         node.metadata.label = Some("Soft edge".to_string());
         assert_eq!(user_label(&node, &registry), Some("Soft edge"));

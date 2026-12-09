@@ -400,13 +400,12 @@ pub const MEDIA_ASSET_PARAM_KEY: &str = "asset_id";
 /// The node type keys whose [`MEDIA_ASSET_PARAM_KEY`] parameter is an asset
 /// reference.
 ///
-/// `"video"` is the pre-normalization alias
-/// (`Document::normalize_node_type_aliases`): a loaded document only holds
-/// `"media"`, but a document assembled in memory can still carry the old key.
+/// Loaded documents normalize legacy `"video"` / `"media"` aliases to
+/// `"image.media"` via `Document::normalize_node_type_aliases`.
 /// `"mesh.import"` reads a model file from the same table, so the asset
 /// queries, the watermark scan and the identifier rule have to see it too.
-/// Keep `"media"` first: tests index `[0]` for "the media node".
-pub const MEDIA_TYPE_KEYS: [&str; 3] = ["media", "video", "mesh.import"];
+/// Keep `"image.media"` first: tests index `[0]` for "the media node".
+pub const MEDIA_TYPE_KEYS: [&str; 2] = ["image.media", "mesh.import"];
 
 /// File extensions of the model formats `mesh.import` reads (lower case,
 /// without the dot).

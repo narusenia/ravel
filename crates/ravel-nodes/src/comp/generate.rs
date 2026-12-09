@@ -99,10 +99,10 @@ struct Params {
 impl GenerateKind {
     fn label(self) -> &'static str {
         match self {
-            Self::Gradient => "comp.gradient",
-            Self::Noise => "comp.noise",
-            Self::Fractal => "comp.fractal",
-            Self::Checkerboard => "comp.checkerboard",
+            Self::Gradient => "generate.gradient",
+            Self::Noise => "generate.noise",
+            Self::Fractal => "generate.mandelbrot",
+            Self::Checkerboard => "generate.checkerboard",
         }
     }
 }
@@ -115,9 +115,9 @@ fn finite2(v: [f32; 2]) -> [f32; 2] {
     [finite(v[0]), finite(v[1])]
 }
 
-/// A rounded, non-negative count in `1..=max` (a NaN is the minimum).
-fn count(v: f32, max: u32) -> u32 {
-    (finite(v).round().max(1.0) as u32).min(max)
+/// A clamped, positive integer count in `1..=max`.
+fn count_i32(v: i32, max: u32) -> u32 {
+    (v.max(1) as u32).min(max)
 }
 
 /// Bake `ramp` at `i / 255` into the table.
@@ -159,8 +159,8 @@ fn fill(
         }
         GenerateKind::Noise => {
             let offset = finite2(p.vec2_or("offset", [0.0, 0.0]));
-            out.mode[1] = count(p.f32_or("octaves", 4.0), 8);
-            out.mode[2] = finite(p.f32_or("seed", 0.0)).round().max(0.0) as u32;
+            out.mode[1] = count_i32(p.i32_or("octaves", 4), 8);
+            out.mode[2] = p.i32_or("seed", 0).max(0) as u32;
             out.a = [
                 (finite(p.f32_or("scale", 100.0)) * s).max(1e-3),
                 finite(p.f32_or("roughness", 0.5)).clamp(0.0, 1.0),
@@ -176,7 +176,7 @@ fn fill(
                 "julia" => 1,
                 _ => return None,
             };
-            out.mode[1] = count(p.f32_or("iterations", 64.0), 1000);
+            out.mode[1] = count_i32(p.i32_or("iterations", 64), 1000);
             let center = finite2(p.vec2_or("center", [-0.5, 0.0]));
             let zoom = finite(p.f32_or("zoom", 1.0)).max(1e-3);
             out.a = [center[0], center[1], 3.0 / zoom, 0.0];
@@ -579,7 +579,7 @@ mod tests {
         params.set("type", s("no_such_type"));
         let out = processor
             .process(
-                &Node::new(NodeId::new(1), "comp.gradient"),
+                &Node::new(NodeId::new(1), "generate.gradient"),
                 &ctx((3, 3)),
                 &[],
                 &params,
@@ -600,17 +600,21 @@ mod tests {
 
     // ---- noise -----------------------------------------------------------
 
-    fn noise(seed: f32) -> Vec<(&'static str, ResolvedValue)> {
-        vec![("scale", f(40.0)), ("octaves", f(3.0)), ("seed", f(seed))]
+    fn noise(seed: i32) -> Vec<(&'static str, ResolvedValue)> {
+        vec![
+            ("scale", f(40.0)),
+            ("octaves", ResolvedValue::Int(3)),
+            ("seed", ResolvedValue::Int(seed)),
+        ]
     }
 
     #[test]
     fn noise_and_fractal_are_deterministic_for_a_fixed_seed() {
         let Some(gpu) = gpu_or_skip() else { return };
-        let a = run(&gpu, GenerateKind::Noise, &noise(7.0), (32, 24));
-        let b = run(&gpu, GenerateKind::Noise, &noise(7.0), (32, 24));
+        let a = run(&gpu, GenerateKind::Noise, &noise(7), (32, 24));
+        let b = run(&gpu, GenerateKind::Noise, &noise(7), (32, 24));
         assert_eq!(a.as_f32(), b.as_f32(), "same seed, same picture");
-        let other = run(&gpu, GenerateKind::Noise, &noise(8.0), (32, 24));
+        let other = run(&gpu, GenerateKind::Noise, &noise(8), (32, 24));
         assert_ne!(a.as_f32(), other.as_f32(), "another seed, another picture");
         // The picture is not flat, and stays inside the two colours.
         let v: Vec<f32> = a.as_f32().chunks_exact(4).map(|p| p[0]).collect();
@@ -620,7 +624,7 @@ mod tests {
         assert!(hi - lo > 0.3, "range {lo}..{hi}");
         assert!(lo >= 0.0 && hi <= 1.0);
 
-        let fractal = [("zoom", f(1.0)), ("iterations", f(40.0))];
+        let fractal = [("zoom", f(1.0)), ("iterations", ResolvedValue::Int(40))];
         let a = run(&gpu, GenerateKind::Fractal, &fractal, (32, 24));
         let b = run(&gpu, GenerateKind::Fractal, &fractal, (32, 24));
         assert_eq!(a.as_f32(), b.as_f32());
@@ -629,15 +633,15 @@ mod tests {
     #[test]
     fn noise_follows_scale_octaves_and_offset() {
         let Some(gpu) = gpu_or_skip() else { return };
-        let base = run(&gpu, GenerateKind::Noise, &noise(1.0), (32, 32));
+        let base = run(&gpu, GenerateKind::Noise, &noise(1), (32, 32));
         // Another feature size changes it; a shift by `offset` shifts it.
-        let mut bigger = noise(1.0);
+        let mut bigger = noise(1);
         bigger[0] = ("scale", f(80.0));
         assert_ne!(
             base.as_f32(),
             run(&gpu, GenerateKind::Noise, &bigger, (32, 32)).as_f32()
         );
-        let mut shifted = noise(1.0);
+        let mut shifted = noise(1);
         shifted.push(("offset", ResolvedValue::Vec2([4.0, 0.0])));
         let shifted = run(&gpu, GenerateKind::Noise, &shifted, (32, 32));
         // A positive offset moves the pattern right (the sample point is p - offset).
@@ -650,23 +654,23 @@ mod tests {
             }
         }
         // One octave is smoother than four: less variation between neighbours.
-        let rough = |octaves: f32| {
-            let mut v = noise(1.0);
+        let rough = |octaves: i32| {
+            let mut v = noise(1);
             v[0] = ("scale", f(100.0));
-            v[1] = ("octaves", f(octaves));
+            v[1] = ("octaves", ResolvedValue::Int(octaves));
             v.push(("roughness", f(0.8)));
             let fb = run(&gpu, GenerateKind::Noise, &v, (32, 32));
             (0..31)
                 .map(|x| (px(&fb, x, 5)[0] - px(&fb, x + 1, 5)[0]).abs())
                 .sum::<f32>()
         };
-        assert!(rough(1.0) < rough(6.0));
+        assert!(rough(1) < rough(6));
     }
 
     #[test]
     fn noise_maps_between_its_two_colours() {
         let Some(gpu) = gpu_or_skip() else { return };
-        let mut v = noise(3.0);
+        let mut v = noise(3);
         v.push(("color_a", ResolvedValue::Vec4([1.0, 0.0, 0.0, 1.0])));
         v.push(("color_b", ResolvedValue::Vec4([0.0, 0.0, 1.0, 1.0])));
         let out = run(&gpu, GenerateKind::Noise, &v, (16, 16));
@@ -680,7 +684,11 @@ mod tests {
         let Some(gpu) = gpu_or_skip() else { return };
         // A smooth, large-feature noise: the 2 x 2 average is close to the
         // value at the pixel centre.
-        let values = [("scale", f(64.0)), ("octaves", f(1.0)), ("seed", f(5.0))];
+        let values = [
+            ("scale", f(64.0)),
+            ("octaves", ResolvedValue::Int(1)),
+            ("seed", ResolvedValue::Int(5)),
+        ];
         assert_scales(&gpu, GenerateKind::Noise, &values, 0.02, "noise");
     }
 
@@ -695,7 +703,7 @@ mod tests {
             [
                 ("center", ResolvedValue::Vec2([re, im])),
                 ("zoom", f(1000.0)),
-                ("iterations", f(50.0)),
+                ("iterations", ResolvedValue::Int(50)),
                 ("inside", ResolvedValue::Vec4(inside)),
             ]
         };
@@ -742,7 +750,8 @@ mod tests {
     fn a_fractal_is_resolution_independent() {
         let Some(gpu) = gpu_or_skip() else { return };
         let comp = (24, 24);
-        let values: &[(&str, ResolvedValue)] = &[("zoom", f(1.0)), ("iterations", f(30.0))];
+        let values: &[(&str, ResolvedValue)] =
+            &[("zoom", f(1.0)), ("iterations", ResolvedValue::Int(30))];
         let small = run_in(&gpu, GenerateKind::Fractal, values, &scaled(comp, comp));
         let big = run_in(&gpu, GenerateKind::Fractal, values, &scaled((48, 48), comp));
         // The set's boundary is a fractal: demand the pictures agree on most
@@ -818,7 +827,7 @@ mod tests {
         assert!(
             processor
                 .process(
-                    &Node::new(NodeId::new(1), "comp.noise"),
+                    &Node::new(NodeId::new(1), "generate.noise"),
                     &ctx((0, 4)),
                     &[],
                     &ResolvedParams::default(),

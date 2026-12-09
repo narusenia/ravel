@@ -194,13 +194,13 @@ mod tests {
                 key if key == net::NET_OUT_TYPE_KEY => {
                     ev.register(node.id, Arc::new(NetOutProcessor::from_node(node)));
                 }
-                "subnet" => {
+                "graph.subnet" => {
                     ev.register(node.id, Arc::new(SubnetProcessor::from_node(node)));
                     if let Some(inner) = node.subnet.as_deref() {
                         register_net(ev, inner);
                     }
                 }
-                "constant" => {
+                "value.constant" => {
                     ev.register(node.id, Arc::new(ConstantProcessor::from_node(node)));
                 }
                 _ => {}
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn unconnected_pin_promotes_subnet_parameter() {
-        let subnet_node = Node::new(NodeId::new(5), "subnet")
+        let subnet_node = Node::new(NodeId::new(5), "graph.subnet")
             .with_input("amount", &[DataTypeId::SCALAR])
             .with_output("result", DataTypeId::SCALAR)
             .with_param("amount", ParameterValue::Float(7.5))
@@ -225,10 +225,10 @@ mod tests {
 
     #[test]
     fn connected_pin_overrides_promoted_parameter() {
-        let constant = Node::new(NodeId::new(4), "constant")
+        let constant = Node::new(NodeId::new(4), "value.constant")
             .with_output("value", DataTypeId::SCALAR)
             .with_param("value", ParameterValue::Float(3.0));
-        let subnet_node = Node::new(NodeId::new(5), "subnet")
+        let subnet_node = Node::new(NodeId::new(5), "graph.subnet")
             .with_input("amount", &[DataTypeId::SCALAR])
             .with_output("result", DataTypeId::SCALAR)
             .with_param("amount", ParameterValue::Float(7.5))
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn inner_default_applies_without_pin_or_parameter() {
-        let subnet_node = Node::new(NodeId::new(5), "subnet")
+        let subnet_node = Node::new(NodeId::new(5), "graph.subnet")
             .with_input("amount", &[DataTypeId::SCALAR])
             .with_output("result", DataTypeId::SCALAR)
             .with_subnet(passthrough_inner(10, 11, 2.0));
@@ -290,7 +290,7 @@ mod tests {
                 )
                 .unwrap()
         };
-        let inner_subnet = Node::new(NodeId::new(15), "subnet")
+        let inner_subnet = Node::new(NodeId::new(15), "graph.subnet")
             .with_output("value", DataTypeId::SCALAR)
             .with_subnet(innermost);
         let mid = {
@@ -310,7 +310,7 @@ mod tests {
                 )
                 .unwrap()
         };
-        let outer_subnet = Node::new(NodeId::new(5), "subnet")
+        let outer_subnet = Node::new(NodeId::new(5), "graph.subnet")
             .with_output("value", DataTypeId::SCALAR)
             .with_subnet(mid);
         let graph = Graph::new().add_node(outer_subnet).unwrap();
@@ -354,7 +354,7 @@ mod tests {
             )
             .unwrap();
         // Outputs declared in reverse order to prove name-based mapping.
-        let subnet_node = Node::new(NodeId::new(5), "subnet")
+        let subnet_node = Node::new(NodeId::new(5), "graph.subnet")
             .with_output("b", DataTypeId::SCALAR)
             .with_output("a", DataTypeId::SCALAR)
             .with_subnet(inner);
@@ -391,7 +391,7 @@ mod tests {
                 InputPortIndex(0),
             )
             .unwrap();
-        let subnet_node = Node::new(NodeId::new(5), "subnet")
+        let subnet_node = Node::new(NodeId::new(5), "graph.subnet")
             .with_input("geo", &[DataTypeId::GEOMETRY])
             .with_output("geo", DataTypeId::GEOMETRY)
             .with_subnet(inner);
@@ -464,7 +464,7 @@ mod tests {
                 InputPortIndex(1),
             )
             .unwrap();
-        let subnet_node = Node::new(NodeId::new(5), "subnet")
+        let subnet_node = Node::new(NodeId::new(5), "graph.subnet")
             .with_output("b", DataTypeId::SCALAR)
             .with_subnet(inner);
         let graph = Graph::new().add_node(subnet_node).unwrap();
@@ -478,7 +478,7 @@ mod tests {
     #[test]
     fn missing_inner_graph_is_an_error() {
         let subnet_node =
-            Node::new(NodeId::new(5), "subnet").with_output("out", DataTypeId::SCALAR);
+            Node::new(NodeId::new(5), "graph.subnet").with_output("out", DataTypeId::SCALAR);
         let graph = Graph::new().add_node(subnet_node).unwrap();
         let mut ev = Evaluator::new();
         register_net(&mut ev, &graph);
@@ -538,7 +538,7 @@ mod tests {
             INNER_MID,
             INNER_OUT,
         );
-        let subnet = Node::new(NodeId::new(SUBNET), "subnet")
+        let subnet = Node::new(NodeId::new(SUBNET), "graph.subnet")
             .with_input("amount", &[DataTypeId::SCALAR])
             .with_output("result", DataTypeId::SCALAR)
             .with_subnet(inner);

@@ -359,7 +359,9 @@ impl ProjectFile {
                     graph,
                 ));
             }
-            Document::new().with_composition(root)
+            Document::new()
+                .with_composition(root)
+                .normalize_node_type_aliases()
         };
         // Reject structurally invalid documents on every path (bad frame
         // rates, missing roots, duplicate or exhausted ids) before anything
@@ -866,7 +868,7 @@ mod tests {
         // Layer network: net.in (keyframed custom param) + subnet + net.out.
         let inner = Graph::new()
             .add_node(
-                Node::new(NodeId::new(110), "constant")
+                Node::new(NodeId::new(110), "value.constant")
                     .with_output("value", DataTypeId::SCALAR)
                     // Current-format nodes carry every parameter their type
                     // declares, the same reason the In node below carries
@@ -913,7 +915,7 @@ mod tests {
             )
             .unwrap()
             .add_node(
-                Node::new(NodeId::new(120), "subnet")
+                Node::new(NodeId::new(120), "graph.subnet")
                     .with_subnet(inner)
                     .with_output("out", DataTypeId::SCALAR),
             )
@@ -1091,7 +1093,7 @@ mod tests {
         steps.insert(30, "2".to_string());
         let network = Graph::new()
             .add_node(
-                Node::new(NodeId::new(200), "constant")
+                Node::new(NodeId::new(200), "value.constant")
                     .with_output("value", DataTypeId::SCALAR)
                     .with_param("value", ParameterValue::Float(0.0)),
             )
@@ -1339,7 +1341,8 @@ mod tests {
             .add_node(layer_ref(402, net::PORT_FRAME))
             .unwrap()
             .add_node(
-                Node::new(NodeId::new(403), "merge").with_input("A", &[DataTypeId::FRAME_BUFFER]),
+                Node::new(NodeId::new(403), "image.merge")
+                    .with_input("A", &[DataTypeId::FRAME_BUFFER]),
             )
             .unwrap()
             .add_node(
@@ -1733,7 +1736,7 @@ mod tests {
             )
             .unwrap()
             .add_node(
-                Node::new(NodeId::new(2), "color_correct")
+                Node::new(NodeId::new(2), "color.grade")
                     .with_input("in", &[DataTypeId::FRAME_BUFFER])
                     .with_output("out", DataTypeId::FRAME_BUFFER)
                     .with_position(300.0, 200.0),
@@ -2341,7 +2344,7 @@ mod tests {
             .with_param("center_y", ParameterValue::Float(center.1))
             .with_param("width", ParameterValue::Float(20.0))
             .with_param("height", ParameterValue::Float(20.0));
-        let rasterize = Node::new(NodeId::new(501), "rasterize")
+        let rasterize = Node::new(NodeId::new(501), "image.rasterize")
             .with_input("geometry", &[DataTypeId::GEOMETRY])
             .with_output("output", DataTypeId::FRAME_BUFFER);
         let in_node = Node::new(NodeId::new(502), net::NET_IN_TYPE_KEY)
@@ -2500,13 +2503,13 @@ mod tests {
         let network = v4_shape_network((0.0, 0.0));
         let network = network
             .add_node(
-                Node::new(NodeId::new(520), "constant")
+                Node::new(NodeId::new(520), "value.constant")
                     .with_output("value", DataTypeId::SCALAR)
                     .with_param("value", ParameterValue::Float(40.0)),
             )
             .unwrap()
             .add_node(
-                Node::new(NodeId::new(521), "constant")
+                Node::new(NodeId::new(521), "value.constant")
                     .with_output("value", DataTypeId::SCALAR)
                     .with_param("value", ParameterValue::Float(-8.0)),
             )
@@ -2659,7 +2662,7 @@ mod tests {
                 let driver = NodeId::new(550 + index as u64);
                 network = network
                     .add_node(
-                        Node::new(driver, "constant")
+                        Node::new(driver, "value.constant")
                             .with_output("value", DataTypeId::SCALAR)
                             .with_param("value", ParameterValue::Float(index as f32)),
                     )
@@ -2860,7 +2863,7 @@ mod tests {
 
         let network = Graph::new()
             .add_node(
-                Node::new(NodeId::new(800), "constant.color")
+                Node::new(NodeId::new(800), "color.constant")
                     .with_output("color", DataTypeId::COLOR)
                     .with_param(
                         "color",
@@ -3340,7 +3343,7 @@ mod tests {
         use ravel_core::graph::{Node, ParameterValue};
 
         let media_node = |id: u64, asset: &str| {
-            Node::new(NodeId::new(id), "media")
+            Node::new(NodeId::new(id), "image.media")
                 .with_output("frame", DataTypeId::FRAME_BUFFER)
                 .with_param("asset_id", ParameterValue::String(asset.into()))
         };
@@ -3645,12 +3648,14 @@ mod tests {
     /// A subnet chain `depth` boundaries deep, innermost node last.
     fn subnet_chain(depth: usize) -> Graph {
         let mut inner = Graph::new()
-            .add_node(Node::new(NodeId::next(), "constant").with_output("out", DataTypeId::SCALAR))
+            .add_node(
+                Node::new(NodeId::next(), "value.constant").with_output("out", DataTypeId::SCALAR),
+            )
             .unwrap();
         for _ in 0..depth {
             inner = Graph::new()
                 .add_node(
-                    Node::new(NodeId::next(), "subnet")
+                    Node::new(NodeId::next(), "graph.subnet")
                         .with_subnet(inner)
                         .with_output("out", DataTypeId::SCALAR),
                 )
@@ -4046,7 +4051,8 @@ mod tests {
         // Watermarks spread across all four id kinds (REQ-LAYER-009).
         let flat = Graph::new()
             .add_node(
-                Node::new(NodeId::new(50_000), "constant").with_output("v", DataTypeId::SCALAR),
+                Node::new(NodeId::new(50_000), "value.constant")
+                    .with_output("v", DataTypeId::SCALAR),
             )
             .unwrap()
             .add_node(
@@ -4095,7 +4101,8 @@ mod tests {
     fn document_from_ron_advances_the_id_counters() {
         let network = Graph::new()
             .add_node(
-                Node::new(NodeId::new(70_000), "constant").with_output("v", DataTypeId::SCALAR),
+                Node::new(NodeId::new(70_000), "value.constant")
+                    .with_output("v", DataTypeId::SCALAR),
             )
             .unwrap();
         let comp = Composition::new(
@@ -4304,5 +4311,144 @@ mod tests {
 
         let err = ProjectFile::from_archive(&archive).unwrap_err();
         assert!(matches!(err, ProjectError::InvalidDocument(_)));
+    }
+
+    /// A v14 archive carrying pre-overhaul node type keys and float-typed
+    /// integer parameters (`comp.noise`, `comp.fractal`, `comp.tile`) upgrades
+    /// cleanly to canonical v15 `<domain>.<name>` keys and exact `Int` /
+    /// `IntChannel` parameters on load (`OVERHAUL-2-01`).
+    #[test]
+    fn v14_archive_upgrades_legacy_node_keys_and_float_int_params_to_v15() {
+        use ravel_core::animation::channel::AnimationChannel;
+        use ravel_core::animation::int_channel::IntChannel;
+        use ravel_core::graph::ParameterValue;
+
+        let network = Graph::new()
+            .add_node(
+                Node::new(NodeId::new(901), "comp.noise")
+                    .with_param("octaves", ParameterValue::Float(5.0))
+                    .with_param(
+                        "seed",
+                        ParameterValue::Channel(AnimationChannel::constant(42.0)),
+                    ),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(NodeId::new(902), "comp.fractal")
+                    .with_param("iterations", ParameterValue::Float(128.0)),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(NodeId::new(903), "comp.tile")
+                    .with_param("columns", ParameterValue::Float(3.0))
+                    .with_param("rows", ParameterValue::Float(4.0)),
+            )
+            .unwrap()
+            .add_node(Node::new(NodeId::new(904), "blur"))
+            .unwrap()
+            .add_node(Node::new(NodeId::new(905), "comp.brightness_contrast"))
+            .unwrap()
+            .add_node(Node::new(NodeId::new(906), "scatter.scatter"))
+            .unwrap();
+
+        let comp = Composition::new(
+            CompId::new(900),
+            "Legacy V14",
+            (128, 128),
+            FrameRate::new(30, 1),
+            30,
+        )
+        .add_layer(Layer::new(LayerId::new(900), "L", network));
+        let document = Document::default().with_composition(comp);
+
+        let mut archive = container::RawArchive::new();
+        archive.insert(
+            container::entry::MANIFEST,
+            br#"{
+                "format_version": 14,
+                "ravel_version": "0.1.0",
+                "project_name": "Legacy V14",
+                "created_at": "2026-03-01T00:00:00Z",
+                "modified_at": "2026-03-02T00:00:00Z",
+                "frame_rate": { "num": 30, "den": 1 },
+                "resolution": { "width": 128, "height": 128 }
+            }"#
+            .to_vec(),
+        );
+        archive.insert(
+            container::entry::DOCUMENT,
+            ron::to_string(&document).unwrap().into_bytes(),
+        );
+
+        let loaded = ProjectFile::from_archive(&archive).unwrap();
+        assert_eq!(loaded.manifest.format_version, CURRENT_FORMAT_VERSION);
+        let net = &loaded
+            .document
+            .get_composition(CompId::new(900))
+            .unwrap()
+            .layers[0]
+            .network;
+
+        let noise = net.node(NodeId::new(901)).unwrap();
+        assert_eq!(noise.type_key, "generate.noise");
+        assert_eq!(
+            noise
+                .parameters
+                .iter()
+                .find(|p| p.key == "octaves")
+                .unwrap()
+                .value,
+            ParameterValue::Int(5)
+        );
+        assert_eq!(
+            noise
+                .parameters
+                .iter()
+                .find(|p| p.key == "seed")
+                .unwrap()
+                .value,
+            ParameterValue::IntChannel(IntChannel::constant(42))
+        );
+
+        let mandelbrot = net.node(NodeId::new(902)).unwrap();
+        assert_eq!(mandelbrot.type_key, "generate.mandelbrot");
+        assert_eq!(
+            mandelbrot
+                .parameters
+                .iter()
+                .find(|p| p.key == "iterations")
+                .unwrap()
+                .value,
+            ParameterValue::Int(128)
+        );
+
+        let tile = net.node(NodeId::new(903)).unwrap();
+        assert_eq!(tile.type_key, "image.tile");
+        assert_eq!(
+            tile.parameters
+                .iter()
+                .find(|p| p.key == "columns")
+                .unwrap()
+                .value,
+            ParameterValue::Int(3)
+        );
+        assert_eq!(
+            tile.parameters
+                .iter()
+                .find(|p| p.key == "rows")
+                .unwrap()
+                .value,
+            ParameterValue::Int(4)
+        );
+
+        assert_eq!(net.node(NodeId::new(904)).unwrap().type_key, "image.blur");
+        assert_eq!(
+            net.node(NodeId::new(905)).unwrap().type_key,
+            "color.brightness_contrast"
+        );
+        assert_eq!(
+            net.node(NodeId::new(906)).unwrap().type_key,
+            "scatter.random"
+        );
     }
 }

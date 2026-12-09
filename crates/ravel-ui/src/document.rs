@@ -1096,7 +1096,7 @@ mod tests {
         let media = layer
             .network
             .nodes()
-            .find(|node| node.type_key == "media")
+            .find(|node| node.type_key == "image.media")
             .expect("media node");
         assert_eq!(
             ravel_core::composition::node_asset_reference(media),
@@ -1126,7 +1126,7 @@ mod tests {
         for expected in ["mesh.import", "scene.add", "scene.camera", "scene.render"] {
             assert!(types.contains(&expected), "{expected} in {types:?}");
         }
-        assert!(!types.contains(&"media"), "no media node for a model");
+        assert!(!types.contains(&"image.media"), "no media node for a model");
         assert!(ship.has_frame_output());
         let import = ship
             .network
@@ -1152,7 +1152,12 @@ mod tests {
         );
 
         let clip_layer = composition.get_layer(created[1]).unwrap();
-        assert!(clip_layer.network.nodes().any(|n| n.type_key == "media"));
+        assert!(
+            clip_layer
+                .network
+                .nodes()
+                .any(|n| n.type_key == "image.media")
+        );
     }
 
     /// Silent media leaves the shell without audio: nothing scans the network

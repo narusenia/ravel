@@ -22,7 +22,7 @@ LayerTemplate(
         ),
         TemplateNode(
             key: "rasterize",
-            type_key: "rasterize",
+            type_key: "image.rasterize",
             position: (-120.0, 0.0),
         ),
         TemplateNode(

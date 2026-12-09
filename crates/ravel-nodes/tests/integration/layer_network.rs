@@ -1047,7 +1047,7 @@ fn builtin_registry() -> ravel_core::registry::NodeRegistry {
 /// assertions are deterministic and adapter-independent.
 fn pin_cpu_rasterize(evaluator: &mut Evaluator, network: &Graph) {
     for node in network.nodes() {
-        if node.type_key == "rasterize" {
+        if node.type_key == "image.rasterize" {
             evaluator.register(
                 node.id,
                 Arc::new(ravel_nodes::rasterize::RasterizeProcessor::from_node(node)),
@@ -1068,7 +1068,7 @@ fn solid_template_layer_fills_frame_with_color() {
     // Set the solid color to red on the color constant node.
     let color_node = network
         .nodes()
-        .find(|n| n.type_key == "constant.color")
+        .find(|n| n.type_key == "color.constant")
         .unwrap()
         .as_ref()
         .clone();
@@ -1221,7 +1221,7 @@ fn media_template_layer_decodes_in_local_time() {
         .unwrap();
     let media_node = network
         .nodes()
-        .find(|n| n.type_key == "media")
+        .find(|n| n.type_key == "image.media")
         .unwrap()
         .as_ref()
         .clone();
@@ -1339,7 +1339,7 @@ fn offline_media_layer_composes_transparent_and_other_layers_continue() {
         .unwrap();
     let media_node = media_network
         .nodes()
-        .find(|n| n.type_key == "media")
+        .find(|n| n.type_key == "image.media")
         .unwrap()
         .as_ref()
         .clone();
@@ -1496,7 +1496,7 @@ fn subnet_inside_layer_network_sees_layer_local_time() {
             )
             .unwrap()
     };
-    let subnet_node = Node::new(NodeId::new(902), "subnet")
+    let subnet_node = Node::new(NodeId::new(902), "graph.subnet")
         .with_output("value", DataTypeId::SCALAR)
         .with_subnet(inner.clone());
     let network = Graph::new()

@@ -79,7 +79,7 @@ mod ffmpeg_tests {
     fn document(original: &Path) -> Document {
         let network = Graph::new()
             .add_node(
-                Node::new(media_node(), "media")
+                Node::new(media_node(), "image.media")
                     .with_output("frame", DataTypeId::FRAME_BUFFER)
                     .with_param(
                         "asset_id",

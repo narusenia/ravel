@@ -90,10 +90,10 @@ impl CompColorizeProcessor {
         match self.kind {
             ColorizeKind::Fill => {
                 let c = params.vec4_or("color", DEFAULT_FILL);
-                ("comp.fill", c, c)
+                ("color.fill", c, c)
             }
             ColorizeKind::Tint => (
-                "comp.tint",
+                "color.tint",
                 params.vec4_or("map_black", DEFAULT_BLACK),
                 params.vec4_or("map_white", DEFAULT_WHITE),
             ),
@@ -183,7 +183,7 @@ mod tests {
         for (key, c) in colors {
             params.set(key, ResolvedValue::Vec4(*c));
         }
-        let node = Node::new(NodeId::new(1), "comp.fill");
+        let node = Node::new(NodeId::new(1), "color.fill");
         let out = processor
             .process(
                 &node,
@@ -290,7 +290,7 @@ mod tests {
         let mut shaders = ShaderManager::new(gpu.clone());
         let processor =
             CompColorizeProcessor::new(ColorizeKind::Fill, gpu.clone(), &mut shaders, pool(&gpu));
-        let node = Node::new(NodeId::new(1), "comp.fill");
+        let node = Node::new(NodeId::new(1), "color.fill");
         let out = processor
             .process(
                 &node,

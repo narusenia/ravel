@@ -110,7 +110,7 @@ fn render_gradient_line(backend: Backend, target: &str, stroke_width: f32) -> Fr
     );
     let rasterize = node(
         &registry,
-        "rasterize",
+        "image.rasterize",
         6,
         &[
             ("fill", ParameterValue::Bool(false)),
@@ -328,7 +328,7 @@ fn render_geometry(backend: Backend, geometry: Geometry, stroke_width: f32) -> F
         .expect("a geometry-typed node to stand in");
     let rasterize = node(
         &registry,
-        "rasterize",
+        "image.rasterize",
         2,
         &[
             ("fill", ParameterValue::Bool(false)),

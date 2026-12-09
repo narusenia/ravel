@@ -22,7 +22,6 @@ use crate::keybindings::{KeyBindings, KeyChord};
 use crate::layout::{PanelInstance, PanelInstanceId, WorkspaceLayout};
 use crate::menu::MenuBar;
 use crate::panel::{PanelKind, PanelVisibility};
-use crate::panels::properties::PropertiesPanel;
 use crate::preset::{BuiltinPreset, PresetLibrary};
 use crate::window::WindowId;
 
@@ -77,7 +76,6 @@ pub struct AppShell {
     presets: PresetLibrary,
     keybindings: KeyBindings,
     layout: WorkspaceLayout,
-    properties: PropertiesPanel,
     focused: Option<PanelInstanceId>,
 }
 
@@ -90,7 +88,6 @@ impl AppShell {
             presets: PresetLibrary::new(initial),
             keybindings,
             layout,
-            properties: PropertiesPanel::new(),
             focused: None,
         }
     }
@@ -191,16 +188,6 @@ impl AppShell {
     /// Replaces the active keybindings (e.g. after reloading the config file).
     pub fn set_keybindings(&mut self, keybindings: KeyBindings) {
         self.keybindings = keybindings;
-    }
-
-    /// The Properties inspector shell.
-    pub fn properties(&self) -> &PropertiesPanel {
-        &self.properties
-    }
-
-    /// Mutable access to the Properties inspector shell.
-    pub fn properties_mut(&mut self) -> &mut PropertiesPanel {
-        &mut self.properties
     }
 
     /// The currently focused panel instance, if any.

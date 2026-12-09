@@ -131,7 +131,7 @@ Headless shell state (no GPUI).
 | `command` | `CommandId` `ToolKind` |
 | `keybindings` | `KeyBindings` `KeyChord` and the parser |
 | `menu` `panel` `preset` `layout` `layout_doc` `window` | menus, panel kinds, workspace presets, layout document, window placement |
-| `document` `invalidation` `view_state` | document handle, invalidation hints, per-view state |
+| `document` `invalidation` | document handle, invalidation hints |
 | `properties/` | property model per target (node, layer, composition, exposed, expression, media asset) |
 | `panels/` | headless panel models (timeline, viewer, outliner, media bin, render queue, attribute spreadsheet, layer selection) |
 | `node_editor` `node_search` `node_locale` | graph editor model, palette ranking, locale keys for nodes |

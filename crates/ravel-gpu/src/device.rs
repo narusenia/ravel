@@ -450,6 +450,17 @@ impl GpuContext {
         self.inner.transfers.snapshot()
     }
 
+    /// Attach a shared cache budget to this context so readback staging buffers
+    /// follow the RAM tier's headroom (`Tier::Ram`) rather than a fixed static
+    /// cap.
+    pub fn set_cache_budget(&self, budget: ravel_core::cache_budget::SharedCacheBudget) {
+        self.inner
+            .staging
+            .lock()
+            .expect("staging pool poisoned")
+            .set_shared_budget(budget);
+    }
+
     #[inline]
     pub(crate) fn transfer_counters(&self) -> &crate::transfer::stats::TransferCounters {
         &self.inner.transfers

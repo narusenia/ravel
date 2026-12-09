@@ -354,6 +354,7 @@ pub fn render_draft(
 
 fn gpu_hooks(budget: &SharedCacheBudget) -> Result<GpuEvalHooks, CliError> {
     let gpu = GpuContext::new_blocking().map_err(|error| CliError::Gpu(error.to_string()))?;
+    gpu.set_cache_budget(budget.clone());
     Ok(GpuEvalHooks::with_budget(gpu, budget.clone()))
 }
 

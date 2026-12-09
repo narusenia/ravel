@@ -18,7 +18,7 @@
 //! `COPY_DST | MAP_READ`; nothing else may borrow them, and the drawing side's
 //! vertex / uniform buffers are a separate concern.
 //!
-//! ## Why the idle allowance is not the VRAM budget
+//! ## Why the idle allowance follows `Tier::Ram`, not `Tier::Vram`
 //!
 //! [`TexturePool`](crate::TexturePool) charges its idle textures to the shared
 //! [`CacheBudget`](ravel_core::cache_budget::CacheBudget)'s
@@ -26,15 +26,18 @@
 //! `MAP_READ`, which means host-visible memory: system RAM on a discrete GPU,
 //! and on a unified-memory device the same pages the CPU reads directly. Filing
 //! them under VRAM would make the texture pool evict *device* textures to make
-//! room for *host* buffers, which is the wrong trade in both directions. They
-//! are not on the RAM tier either — the tier is fed by the frame caches through
-//! `SharedCacheBudget`, and `GpuContext` has no budget handle to consult (that
-//! would mean threading one through every context construction, including the
-//! application's shared-device path). So the allowance below is the pool's own,
-//! and folding it into the RAM tier is left to whoever gives the context a
-//! budget.
+//! room for *host* buffers, which is the wrong trade in both directions.
+//!
+//! When a [`SharedCacheBudget`] is attached via
+//! [`GpuContext::set_cache_budget`](crate::GpuContext::set_cache_budget), the
+//! pool reads `budget.headroom(Tier::Ram)` before every eviction pass — the
+//! exact mirror of how `TexturePool` reads `Tier::Vram` — using the same
+//! one-way lock order (staging pool, then budget). Standalone contexts without
+//! a shared budget fall back to `IDLE_BUDGET_BYTES`.
 
 use std::collections::HashMap;
+
+use ravel_core::cache_budget::{SharedCacheBudget, Tier};
 
 use crate::texture_pool::LruBudget;
 use crate::transfer::stats::TransferCounters;
@@ -79,6 +82,10 @@ pub(crate) struct StagingPool {
     /// Tracking ids of idle buffers grouped by byte size.
     by_size: HashMap<u64, Vec<u64>>,
     lru: LruBudget,
+    /// Shared cache budget authority; when present, the idle allowance tracks
+    /// `budget.headroom(Tier::Ram)` on every release instead of the static
+    /// fallback cap.
+    budget: Option<SharedCacheBudget>,
 }
 
 impl Default for StagingPool {
@@ -87,11 +94,23 @@ impl Default for StagingPool {
             idle: HashMap::new(),
             by_size: HashMap::new(),
             lru: LruBudget::new(IDLE_BUDGET_BYTES),
+            budget: None,
         }
     }
 }
 
 impl StagingPool {
+    /// Attach a shared cache budget and immediately trim any idle staging
+    /// bytes that exceed the RAM tier's current headroom.
+    ///
+    /// Lock order: the caller holds the staging pool mutex; `budget.headroom`
+    /// briefly locks the budget and releases it before returning.
+    pub(crate) fn set_shared_budget(&mut self, budget: SharedCacheBudget) {
+        let allowance = budget.headroom(Tier::Ram);
+        self.budget = Some(budget);
+        self.lru.set_budget(allowance);
+        self.evict_overflow();
+    }
     /// A buffer of exactly `size` bytes, created only when none is idle.
     ///
     /// `counters` records the creations, so a test can assert that a steady
@@ -138,6 +157,14 @@ impl StagingPool {
         self.by_size.entry(size).or_default().push(id);
         self.idle.insert(id, lease);
 
+        if let Some(budget) = &self.budget {
+            let allowance = budget.headroom(Tier::Ram);
+            self.lru.set_budget(allowance);
+        }
+        self.evict_overflow();
+    }
+
+    fn evict_overflow(&mut self) {
         for id in self.lru.evict_overflow() {
             if let Some(lease) = self.idle.remove(&id) {
                 if let Some(ids) = self.by_size.get_mut(&lease.size) {
@@ -251,5 +278,59 @@ mod tests {
             !pool.by_size.contains_key(&4096),
             "an evicted size must not leave an empty entry behind"
         );
+    }
+
+    #[test]
+    fn lowering_ram_budget_shrinks_idle_staging_footprint() {
+        use ravel_core::cache_budget::{CacheBudgetConfig, CacheKind};
+
+        let Some(ctx) = try_context() else {
+            eprintln!("skipping: no GPU adapter available");
+            return;
+        };
+        let budget = SharedCacheBudget::new(CacheBudgetConfig {
+            vram_bytes: 0,
+            ram_bytes: 8192,
+            disk_bytes: 0,
+            sim_reserve_ratio: 0.0,
+        });
+        let counters = TransferCounters::default();
+        let mut pool = StagingPool::default();
+        pool.set_shared_budget(budget.clone());
+
+        // Two 4096-byte buffers fit within the 8192-byte RAM budget.
+        let a = pool.acquire(ctx.device(), &counters, 4096);
+        let b = pool.acquire(ctx.device(), &counters, 4096);
+        pool.release(a);
+        pool.release(b);
+        assert_eq!(pool.idle_bytes(), 8192);
+        assert_eq!(pool.idle_count(), 2);
+
+        // User lowers the RAM limit to 4096 bytes: on the next release the pool
+        // trims its idle footprint down to the new RAM headroom.
+        budget.reconfigure(CacheBudgetConfig {
+            vram_bytes: 0,
+            ram_bytes: 4096,
+            disk_bytes: 0,
+            sim_reserve_ratio: 0.0,
+        });
+        let c = pool.acquire(ctx.device(), &counters, 2048);
+        pool.release(c);
+        assert!(
+            pool.idle_bytes() <= 4096,
+            "idle staging {} exceeded lowered RAM budget 4096",
+            pool.idle_bytes()
+        );
+
+        // A frame cache reserving RAM narrows the staging headroom too.
+        let held = budget.reserve(CacheKind::Frame(Tier::Ram), 3072).0;
+        let d = pool.acquire(ctx.device(), &counters, 1024);
+        pool.release(d);
+        assert!(
+            pool.idle_bytes() <= 1024,
+            "idle staging {} exceeded remaining RAM headroom 1024",
+            pool.idle_bytes()
+        );
+        drop(held);
     }
 }

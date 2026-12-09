@@ -17,10 +17,14 @@
 //! set is deliberately closed over what Ravel actually draws today, and each
 //! type converts to wgpu in exactly one place.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use crate::binding::BindingDesc;
 use crate::device::GpuContext;
 use crate::shader::CompiledShader;
 use crate::texture_desc::TextureFormat;
+
+static NEXT_RASTER_PIPELINE_ID: AtomicU64 = AtomicU64::new(1);
 
 /// How a fragment's colour combines with what the attachment already holds.
 ///
@@ -83,6 +87,7 @@ impl ColorTarget {
 
 /// A render pipeline for drawing procedurally generated vertices.
 pub struct RasterPipeline {
+    id: u64,
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     label: String,
@@ -190,10 +195,18 @@ impl RasterPipeline {
             cache: None,
         });
         Self {
+            id: NEXT_RASTER_PIPELINE_ID.fetch_add(1, Ordering::Relaxed),
             pipeline,
             layout,
             label,
         }
+    }
+
+    /// Monotonic identity for bind-group caching across frames without relying
+    /// on pointer addresses.
+    #[inline]
+    pub(crate) fn id(&self) -> u64 {
+        self.id
     }
 
     /// The bind-group layout expected by this pipeline.
@@ -229,6 +242,7 @@ impl RasterPipeline {
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         runs: &[(wgpu::BindGroup, std::ops::Range<u32>)],
+        uniform_offset: u32,
     ) {
         let color_attachments = [Some(wgpu::RenderPassColorAttachment {
             view: target,
@@ -249,7 +263,7 @@ impl RasterPipeline {
         });
         pass.set_pipeline(&self.pipeline);
         for (bind_group, instances) in runs {
-            pass.set_bind_group(0, bind_group, &[]);
+            pass.set_bind_group(0, bind_group, &[uniform_offset]);
             pass.draw(0..6, instances.clone());
         }
     }

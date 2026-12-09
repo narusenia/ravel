@@ -109,12 +109,17 @@ impl ComputePipeline {
 
     /// Record a dispatch covering a `width` x `height` grid into `encoder`.
     ///
+    /// `dynamic_offsets` carries the byte offset into the shared uniform slab
+    /// when the layout declares a uniform binding (`&[]` for parameterless
+    /// passes).
+    ///
     /// Crate-internal for the same reason as [`Self::bind_group_layout`]:
     /// callers describe the dispatch and the batcher owns the encoder.
     pub(crate) fn dispatch(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         bind_group: &wgpu::BindGroup,
+        dynamic_offsets: &[u32],
         width: u32,
         height: u32,
     ) {
@@ -124,7 +129,7 @@ impl ComputePipeline {
             timestamp_writes: None,
         });
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, bind_group, &[]);
+        pass.set_bind_group(0, bind_group, dynamic_offsets);
         pass.dispatch_workgroups(gx, gy, gz);
     }
 }

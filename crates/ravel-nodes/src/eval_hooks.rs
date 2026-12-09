@@ -86,6 +86,7 @@ impl GpuEvalHooks {
     /// budget has to reach this call and `EvalService::spawn_with_budget`
     /// from the same place — see `ProjectState::new`.
     pub fn with_budget(gpu: GpuContext, budget: SharedCacheBudget) -> Self {
+        gpu.set_cache_budget(budget.clone());
         let shaders = ShaderManager::new(gpu.clone());
         let (pool, buffers) = crate::shared_pools_with_budget(&gpu, budget.clone());
         let fields = Arc::new(crate::field::GpuFieldBackend::new(gpu.clone(), buffers));

@@ -780,6 +780,7 @@ impl ProjectState {
         if !EVAL_DISABLED_FOR_TESTS.load(std::sync::atomic::Ordering::SeqCst) {
             match host_gpu.map_or_else(GpuContext::new_blocking, Ok) {
                 Ok(gpu_ctx) => {
+                    gpu_ctx.set_cache_budget(this.cache_budget.clone());
                     let hooks = this.viewer_gpu_hooks(gpu_ctx.clone());
                     this.install_eval_worker(Some(gpu_ctx), hooks, 0, cx);
                 }

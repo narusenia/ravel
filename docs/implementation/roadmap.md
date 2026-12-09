@@ -17,7 +17,8 @@ ADR-0001 の付録にある。予定の決まっていない項目は [`backlog.
 | [M8](M8-platform/README.md) | プラットフォーム: GPU バックエンド、プラグイン、OFX（旧 H, I） | 表の全行が ✅ |
 | [M9](M9-audit-sweep/README.md) | 監査票の一掃（2026-12 の監査、波 0〜1 一部完了。残 85 単位は M10 へ再編） | 表の全行が ✅ |
 | [M10](M10-overhaul/README.md) | 全体見直し: CI・テスト高速化、1 ノード 1 定義基盤、全ノード再設計、構造解体と M9 回収（[ADR-0003](../adr/0003-architecture-and-node-overhaul.md)） | 表の全行が ✅ |
-| [M11](M11-3d-viewport-ux/README.md) | 体験刷新: 中央原点 Y-up 統一、3D パイプライン＆ビューポート再設計、Field / Viewer / Timeline 視認性刷新、ワイヤーグラデーション、Wrangle | 表の全行が ✅ |
+| [M12](M12-ui-design-and-node-editor/README.md) | UI・コンポーネント・NodeEditor 全面刷新: Linear × Houdini デザインシステム、`gpui-component` 完全脱却、コンパクトなコンテキストメニュー、Properties / Dock / Node Editor 刷新 | 表の全行が ✅ |
+| [M11](M11-3d-viewport-ux/README.md) | 体験刷新: 中央原点 Y-up 統一、3D パイプライン＆ビューポート再設計、Field / Viewer / Timeline 視認性刷新、Wrangle（M12 完了後に着手） | 表の全行が ✅ |
 
 - 状態の記号は ✅ マージ済み / 🟡 着手可能 / ⬜ 依存待ち / ❓ 判断待ち / ❌ 中止。
 - 単位 ID（`SET-9`、`PLUG-1`、`SWEEP-0-01`、`OVERHAUL-0-01` …）は M をまたいで一意。

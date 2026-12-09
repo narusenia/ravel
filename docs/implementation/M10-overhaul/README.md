@@ -38,8 +38,8 @@
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
 | OVERHAUL-2-01 | ノード命名・カテゴリ・共通パラメータ規約の確定と整理（無印廃止・Color/Image 整理・Scatter 整理） | REQ-CORE-001, REQ-MOGRAPH-001 | OVERHAUL-1-01 | ✅ | #670 |
-| OVERHAUL-2-02 | Noise 系統一と `evolution`・ノイズ種別・共通語彙の導入（`comp.noise` / `field.noise` / `field.curl_noise`） | REQ-MOGRAPH-001 | OVERHAUL-2-01, OVERHAUL-1-02 | 🟡 | — |
-| OVERHAUL-2-03 | Procedural・Effects パラメータ刷新と出力バグ修正（`glow.threshold`・`blur`・`fractal` 改名・SWEEP-5-18〜5-20） | REQ-MOGRAPH-001 | OVERHAUL-2-02 | ⬜ | — |
+| OVERHAUL-2-02 | Noise 系統一と `evolution`・ノイズ種別・共通語彙の導入（`comp.noise` / `field.noise` / `field.curl_noise`） | REQ-MOGRAPH-001 | OVERHAUL-2-01, OVERHAUL-1-02 | ✅ | #671 |
+| OVERHAUL-2-03 | Procedural・Effects パラメータ刷新と出力バグ修正（`glow.threshold`・`blur`・`fractal` 改名・SWEEP-5-18〜5-20） | REQ-MOGRAPH-001 | OVERHAUL-2-02 | 🟡 | — |
 | OVERHAUL-2-04 | 多態ポートによる型別ノード爆発の解消（`constant.vec*` / `vector.*` / `field.compose_*` 統合） | REQ-CORE-001 | OVERHAUL-2-01 | 🟡 | — |
 | OVERHAUL-2-05 | Image/Comp ノードの GPU 完結（`comp.matte` GPU 化・不要リードバック排除、SWEEP-2-01/2-05） | REQ-GPU-001 | OVERHAUL-2-03 | ⬜ | — |
 

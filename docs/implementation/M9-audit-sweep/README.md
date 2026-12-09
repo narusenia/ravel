@@ -63,10 +63,10 @@
 | SWEEP-2-20 | Properties の render の深いクローン | — | 波 1 | ⬜ | — |
 | SWEEP-2-21 | Timeline の render の二重計算 | — | 波 1 | ⬜ | — |
 | SWEEP-2-22 | Outliner の全行構築 | — | 波 1 | ⬜ | — |
-| SWEEP-3-01 | ravel-core の分割境界を決める（設計） | — | 波 2 | ⬜ | — |
+| SWEEP-3-01 | ravel-core の分割境界を決める（設計） | — | 波 2 | ✅ | #676 |
 | SWEEP-3-02 | 組み込みテンプレートをプロセッサの隣へ | — | PLUG-1 | ✅ | #668 |
-| SWEEP-3-03 | ravel-core の分割の実施（lock） | — | SWEEP-3-01, SWEEP-3-02 | ⬜ | — |
-| SWEEP-3-04 | 移行処理を ravel-project へ寄せる | — | SWEEP-3-03 | ⬜ | — |
+| SWEEP-3-03 | ravel-core の分割の実施（lock） | — | SWEEP-3-01, SWEEP-3-02 | ✅ | #676 |
+| SWEEP-3-04 | 移行処理を ravel-project へ寄せる | — | SWEEP-3-03 | ✅ | #676 |
 | SWEEP-3-05 | 整数チャネルの精度（フォーマット変更） | — | SWEEP-3-04 | ✅ | #669 |
 | SWEEP-3-06 | Composition.layers と Graph の索引 | — | SWEEP-3-05 | ⬜ | — |
 | SWEEP-3-07 | ravel-project から ravel-ui への依存を切る（lock） | — | SWEEP-3-06 | ⬜ | — |

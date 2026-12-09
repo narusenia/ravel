@@ -590,3 +590,16 @@ low でないのは、`docs/dev/add-node.md` 自身が警告している穴が
 `Document` に「legacy flat graph」として `pub graph: Graph` が残っており、`compositions: im::HashMap<CompId, Arc<Composition>>` と並存している。そのため `composition/mod.rs` のドキュメント横断パス（8 箇所以上）が毎回 `self.graph` と全コンポジションのレイヤーネットワークの両方を二重走査している。
 
 **修正方針**: 旧フラットグラフの読み込み時マイグレーションのみを `ravel-project` 境界へ閉じ込め、`Document` 型から `graph: Graph` フィールドを撤去する。
+
+---
+
+## MED-CORE-17 | debt | `ParameterValue` の定数/アニメ非対称（`IntChannel` の f32 精度落ち）と、クレート横断・thread-local 依存のマイグレーション
+
+> **解決済み**: `OVERHAUL-1-02` / `SWEEP-3-05`（#669）で `IntChannel` を `i32` ベースの専用チャネルと対称ヘルパーへ置き換え、`OVERHAUL-1-03` / `SWEEP-3-04`（#676）でレガシー `.ravprj` アップグレード一式を `ravel-project/src/upgrade/` へ移設し、`asset_legacy` の `thread_local!` を `DeserializeSeed`（`LegacyDocumentSeed` / `LegacyAssetDeserializer`）へ置換、`ravel-core` の `AssetId::deserialize` を純粋数値デシリアライザにした。
+
+**該当**: `crates/ravel-core/src/graph.rs:211-272`, `crates/ravel-core/src/id.rs:325`, `crates/ravel-core/src/composition/asset_legacy.rs:42-112`, `crates/ravel-core/src/composition/*_upgrade.rs` (3,358 LOC), `crates/ravel-project/src/migration.rs` (691 LOC)
+
+- `ParameterValue` は `Float`/`Channel`、`Int`/`IntChannel`、`String`/`StringSteps` など定数とアニメーションを別バリアントで持ち、全消費側が両方マッチする必要がある。さらに `IntChannel` は `f32` の `AnimationChannel` を流用しており、`2^24` 超の整数で精度を失う。
+- レガシー `.ravprj` のアップグレード処理が合計 **4,049 LOC**（`ravel-core` に 3,358 LOC、`ravel-project` に 691 LOC）へ分断されている。しかも `AssetId::deserialize` が `Deserialize` 中に `asset_legacy` の `thread_local!` テーブルを暗黙に書き換える構造になっており、呼び出し側が `asset_legacy::scoped(...)` で囲み忘れると壊れる。
+
+**修正方針**: マイグレーション専用モジュール（またはクレート）へ 3,358 LOC のアップグレード処理を移し、`thread_local!` ではなく `DeserializeSeed` / 明示コンテキストで旧 ID を解決する。`ParameterValue` の整数チャネル表現も整理する。

@@ -13,8 +13,8 @@
 | 深刻度 | 件数 | 形式 |
 |---|---|---|
 | critical | 4 | 1件1ファイル |
-| high | 39 | 1件1ファイル |
-| medium | 95 | 領域別7ファイル（`medium-*.md`） |
+| high | 40 | 1件1ファイル |
+| medium | 96 | 領域別7ファイル（`medium-*.md`） |
 | low | 21 | [low.md](low.md) 1ファイル |
 
 ## critical（4件 — 起票分すべて解決）
@@ -26,7 +26,7 @@
 | [CRIT-03](CRIT-03-project-write-not-atomic.md) | 保存が非アトミック、`.bak` フォールバックなし | フェーズ A2 |
 | [CRIT-04](CRIT-04-uncommitted-gesture-baked-by-foreign-commit.md) | 未コミットジェスチャーが他パネルのコミットで焼き付き | フェーズ A2 |
 
-## high（39件）
+## high（40件）
 
 | ID | 内容 | 解決 |
 |---|---|---|
@@ -69,11 +69,12 @@
 | [HIGH-48](HIGH-48-ui-screenshot-and-element-inspection-tooling.md) | アプリ UI のスクリーンショットと要素検査の経路が無い | `SWEEP-0-10`〜`12`（#656, #663, #664） |
 | [HIGH-42](HIGH-42-comp-matte-cpu-only-forces-double-readback.md) | `CompMatteProcessor` が CPU 専用でトラックマットごとに GPU リードバック 2 回と再アップロードを強制 | `OVERHAUL-2-05` / `SWEEP-2-01`（#673） |
 | [HIGH-43](HIGH-43-gpu-uniform-and-bind-group-cache-thrashing.md) | GPU ディスパッチの Uniform / BindGroup キャッシュがアニメーション時に 100% ミスし、3D パスも毎フレーム未プールバッファを生成 | `OVERHAUL-4-01` / `SWEEP-2-02`, `2-03`（#675） |
+| [HIGH-37](HIGH-37-ravel-core-monolith-and-split-node-registry.md) | `ravel-core` の 10.4 万行モノリス化と、ノード定義・実装のクレート分断 | `OVERHAUL-1-01`（#668）, `OVERHAUL-1-03`（#676） |
 
-## medium（95件）
+## medium（96件）
 
 - [medium-app-shell.md](medium-app-shell.md) — `MED-APP-01` `02` `03` `04` `05` `06` `07` `08` `11` `12` `14` `15` `16` `17` `18` `19` `20` `21` `22` `23` `24` `25` `26` `27` `28` `29` `30` `31` `32` `33` `34` `35` `36` `37` `38` `39` `44` `45` `46` `47` `50`（`MED-APP-44` は起票時 `MED-APP-30` で、`30` と衝突していたので振り直した）
-- [medium-core-evaluator.md](medium-core-evaluator.md) — `MED-CORE-01` `02` `03` `04` `05` `06` `07` `08` `09`（2 件） `10` `11` `12` `13` `15`
+- [medium-core-evaluator.md](medium-core-evaluator.md) — `MED-CORE-01` `02` `03` `04` `05` `06` `07` `08` `09`（2 件） `10` `11` `12` `13` `15` `17`
   （`MED-CORE-04` は 2026-08-03 に一度未解決へ戻し、2026-10-06 に評価ワーカーの
   スタック固定で閉じた）
 - [medium-gpu-nodes.md](medium-gpu-nodes.md) — `MED-GPU-01` `02` `03` `04` `05` `06` `07` `08` `09` `10` `11` `12`（起票分すべて解決）

@@ -7,8 +7,8 @@
 | 深刻度 | 未解決 | 場所 |
 | --- | --- | --- |
 | critical | 0 | — |
-| high | 9 | [high/](high/) — 1件1ファイル |
-| medium | 24 | [medium/](medium/) — 領域別6ファイル |
+| high | 8 | [high/](high/) — 1件1ファイル |
+| medium | 23 | [medium/](medium/) — 領域別6ファイル |
 | low | 46 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の
@@ -41,13 +41,11 @@
 
 ### アーキテクチャ・データモデル・状態管理
 
-- **[HIGH-37](high/HIGH-37-ravel-core-monolith-and-split-node-registry.md)**
-  `ravel-core` の 10.4 万行モノリス化（下流 10 クレートへ再ビルド波及）と、ノード定義・実装のクレート分断
 - **[HIGH-38](high/HIGH-38-monolithic-panels-and-project-state-god-entity.md)**
   `ProjectState` の 6 責務混在（34 フィールド）と主要 4 パネル（各 4.5k〜6.7k prod LOC、32〜45 フィールド）の巨大化
 - **[HIGH-39](high/HIGH-39-global-state-proliferation-and-split-selection.md)**
   39 個の GPUI `Global` 乱立と選択状態の 5 分割による手動同期チェーン・二重通知
-- 関連 medium: [medium/core-evaluator.md](medium/core-evaluator.md)（`MED-CORE-16`〜`18`）、[medium/app-shell.md](medium/app-shell.md)（`MED-APP-48`〜`49`, `51`）、[medium/media-audio.md](medium/media-audio.md)（`MED-MED-11`, `MED-MED-13`）
+- 関連 medium: [medium/core-evaluator.md](medium/core-evaluator.md)（`MED-CORE-16`, `18`）、[medium/app-shell.md](medium/app-shell.md)（`MED-APP-48`〜`49`, `51`）、[medium/media-audio.md](medium/media-audio.md)（`MED-MED-11`, `MED-MED-13`）
 
 ### ランタイムパフォーマンス（GPU / 書き出し / UI）
 

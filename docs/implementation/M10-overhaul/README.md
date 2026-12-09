@@ -30,8 +30,8 @@
 |---|---|---|---|---|---|
 | OVERHAUL-1-01 | 宣言的ノード定義基盤とテンプレートの `ravel-nodes` 移設（PLUG-1, SWEEP-3-02） | REQ-CORE-001, REQ-PLUGIN-002 | OVERHAUL-0-04 | ✅ | #668 |
 | OVERHAUL-1-02 | `IntChannel` 精度修正とパラメータ型の対称化（SWEEP-3-05） | REQ-CORE-003 | OVERHAUL-1-01 | ✅ | #669 |
-| OVERHAUL-1-03 | `ravel-core` の分割（ジオメトリ演算・テキスト・レガシー移行分離、SWEEP-3-01/3-03/3-04） | REQ-CORE-001 | OVERHAUL-1-02 | 🟡 | — |
-| OVERHAUL-1-04 | `Composition`/`Graph` 索引化と `ravel-project → ravel-ui` 逆依存解消（SWEEP-3-06/3-07） | REQ-CORE-001 | OVERHAUL-1-03 | ⬜ | — |
+| OVERHAUL-1-03 | `ravel-core` の分割（ジオメトリ演算・テキスト・レガシー移行分離、SWEEP-3-01/3-03/3-04） | REQ-CORE-001 | OVERHAUL-1-02 | ✅ | #676 |
+| OVERHAUL-1-04 | `Composition`/`Graph` 索引化と `ravel-project → ravel-ui` 逆依存解消（SWEEP-3-06/3-07） | REQ-CORE-001 | OVERHAUL-1-03 | 🟡 | — |
 
 ### Phase 2: 全組み込みノードの全面再設計
 

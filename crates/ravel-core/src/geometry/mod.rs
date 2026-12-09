@@ -38,8 +38,8 @@ pub use field_wgsl::{
 pub use ops::{
     AggregateMode, AttributeValue, ConnectInterpolation, ConnectMode, CurveUMode, GeometryOpError,
     Measure, PathArcTable, PathSample, SortMode, TransferMode, attribute_delete, attribute_set,
-    attribute_set_in_group, attribute_transfer, blast, bounds_center, connect, curve_u,
-    drawn_bounds, element_hash, expand_instances, measure, path_sample, promote_attribute,
+    attribute_set_in_group, attribute_transfer, blast, blast_with_options, bounds_center, connect,
+    curve_u, drawn_bounds, element_hash, expand_instances, measure, path_sample, promote_attribute,
     promote_attribute_in_group, resample, sort, split_by_piece, stroke_reach,
 };
 pub use triangulate::Triangulator;

@@ -203,10 +203,11 @@ fn fill(kind: DistortKind, p: &ResolvedParams, ctx: &EvalContext, size: (u32, u3
     out
 }
 
-/// The blur radius `comp.sharpen` hands the `blur` processor, in device px.
-fn sharpen_radius(p: &ResolvedParams, ctx: &EvalContext) -> f32 {
-    let (sx, sy) = composition_scale(ctx);
-    finite(p.f32_or("radius", 2.0)).max(0.0) * (sx * sy).sqrt() as f32
+/// The blur radius `image.sharpen` hands the `image.blur` processor, in
+/// composition pixels (`BlurProcessor` applies `composition_scale` itself,
+/// `LOW-GPU-06`).
+fn sharpen_radius(p: &ResolvedParams) -> f32 {
+    finite(p.f32_or("radius", 2.0)).max(0.0)
 }
 
 pub struct CompDistortProcessor {
@@ -288,7 +289,7 @@ impl NodeProcessor for CompDistortProcessor {
             DistortKind::Sharpen => {
                 let blur = self.blur.as_ref().expect("sharpen owns a blur");
                 let mut blur_params = ResolvedParams::default();
-                blur_params.set("radius", ResolvedValue::Float(sharpen_radius(params, ctx)));
+                blur_params.set("radius", ResolvedValue::Float(sharpen_radius(params)));
                 Some(blur.process(node, ctx, &[Some(input.clone())], &blur_params, scope)?)
             }
             _ => None,
@@ -963,7 +964,46 @@ mod tests {
             size2,
         );
         assert_eq!(a.a[..2], [6.0, 10.0]);
-        assert_eq!(sharpen_radius(&params(&[("radius", f(3.0))]), &ctx2), 6.0);
+        assert_eq!(sharpen_radius(&params(&[("radius", f(3.0))])), 3.0);
+    }
+
+    /// `LOW-GPU-07`: zoom radial blur on a horizontally symmetric image stays
+    /// horizontally symmetric across the centre line for both even and odd widths.
+    #[test]
+    fn radial_blur_zoom_is_symmetric_across_the_center_line() {
+        let Some(gpu) = gpu_or_skip() else { return };
+        for (w, h) in [(16u32, 12u32), (17u32, 13u32)] {
+            let mut data = Vec::with_capacity((w * h * 4) as usize);
+            for y in 0..h {
+                for x in 0..w {
+                    let mirror_x = x.min(w - 1 - x);
+                    let cell = ((mirror_x / 2 + y / 2) % 2) as f32;
+                    data.extend_from_slice(&[cell, 0.25 + 0.5 * cell, 1.0 - cell, 1.0]);
+                }
+            }
+            let input = FrameBuffer::from_f32(w, h, data);
+            let out = run(
+                &gpu,
+                DistortKind::RadialBlur,
+                &[
+                    ("mode", ResolvedValue::Str("zoom".into())),
+                    ("zoom", f(0.4)),
+                    ("center", ResolvedValue::Vec2([0.5, 0.5])),
+                ],
+                &input,
+                None,
+            );
+            for y in 0..h {
+                for x in 0..w / 2 {
+                    let left = px(&out, x, y);
+                    let right = px(&out, w - 1 - x, y);
+                    assert!(
+                        left.iter().zip(right).all(|(a, b)| (a - b).abs() <= 1e-5),
+                        "{w}x{h} ({x},{y}): left={left:?} right={right:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// The template's dropdown offers exactly the modes the processor reads.

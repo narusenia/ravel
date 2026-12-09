@@ -783,7 +783,11 @@ mod tests {
                     ),
                     // `comp.time_remap`'s curve is edited structurally.
                     ParameterValue::Curve(_) => assert_eq!(p.key, "curve"),
-                    ParameterValue::Bool(_) => assert_eq!(p.key, "invert"),
+                    ParameterValue::Bool(_) => assert!(
+                        p.key == "invert" || p.key == "mirror",
+                        "{type_key}.{} is a bool switch",
+                        p.key
+                    ),
                     ref other => panic!("{type_key}.{} is {other:?}", p.key),
                 }
             }
@@ -854,6 +858,7 @@ mod tests {
             ("image.ripple", "center", 0.5, 0.0, None, &[]),
             ("image.tile", "columns", 1.0, 3.0, None, &[]),
             ("image.tile", "rows", 1.0, 3.0, None, &[]),
+            ("image.tile", "offset", 0.0, 0.0625, None, &[]),
             ("image.key", "tolerance", 0.0, 1.0, None, &[]),
             (
                 "image.key",
@@ -1635,7 +1640,11 @@ mod tests {
                     | ParameterValue::Channel2(_)
                     | ParameterValue::Channel4(_) => {}
                     ParameterValue::Ramp(_) => assert_eq!(p.key, "stops"),
-                    ParameterValue::Bool(_) => assert_eq!(p.key, "invert"),
+                    ParameterValue::Bool(_) => assert!(
+                        p.key == "invert" || p.key == "shadow_only",
+                        "{type_key}.{} is a bool switch",
+                        p.key
+                    ),
                     ParameterValue::String(_) => assert!(
                         reg.param_options(type_key, &p.key).is_some(),
                         "{type_key}.{} is a string but not a dropdown",
@@ -1737,6 +1746,15 @@ mod tests {
             ),
             ("image.glow", "radius", 0.0, 4.0, &[], &[]),
             ("image.glow", "intensity", 0.0, 2.0, &[], &[]),
+            ("image.glow", "threshold", 0.0, 1.0, &[], &[]),
+            (
+                "image.glow",
+                "soft_knee",
+                0.0,
+                1.0,
+                &[("threshold", 0.7)],
+                &[],
+            ),
             ("image.glow", "color", 1.0, 0.0, &[], &[]),
             ("image.drop_shadow", "color", 0.0, 1.0, &[], &[]),
             ("image.drop_shadow", "opacity", 0.0, 1.0, &[], &[]),

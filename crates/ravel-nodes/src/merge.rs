@@ -54,14 +54,9 @@ impl MergeProcessor {
         ];
         // Shared across every `merge` node: the pipeline depends only on the
         // shader and the layout, never on this node.
+        let source = gpu_util::with_premultiplied_helpers(SHADER_SRC);
         let pipeline = shaders
-            .compute_pipeline(
-                "merge",
-                SHADER_SRC,
-                "main",
-                &layout,
-                gpu_util::WORKGROUP_SIZE,
-            )
+            .compute_pipeline("merge", &source, "main", &layout, gpu_util::WORKGROUP_SIZE)
             .expect("merge.wgsl compilation failed");
 
         Self {
@@ -303,5 +298,23 @@ mod tests {
         assert!((fb.as_f32()[0] - 0.4).abs() < 0.01); // 0.5 * 0.8
         assert!((fb.as_f32()[1] - 0.3).abs() < 0.01); // 0.5 * 0.6
         assert!((fb.as_f32()[2] - 0.2).abs() < 0.01); // 0.5 * 0.4
+    }
+
+    /// Issue LOW-GPU-02: mixing against a transparent B in straight alpha
+    /// darkened RGB by 0.5 because B's RGB was (0, 0, 0). Premultiplied mixing
+    /// keeps the straight RGB at A's colour and halves only alpha.
+    #[test]
+    fn partial_mix_over_transparent_b_preserves_rgb() {
+        let fb = run_merge(
+            "over",
+            0.5,
+            solid_fb(4, 4, 1.0, 0.25, 0.0, 1.0),
+            solid_fb(4, 4, 0.0, 0.0, 0.0, 0.0),
+        );
+        let px = &fb.as_f32()[..4];
+        assert!((px[0] - 1.0).abs() < 1e-4, "r={}", px[0]);
+        assert!((px[1] - 0.25).abs() < 1e-4, "g={}", px[1]);
+        assert!(px[2].abs() < 1e-4, "b={}", px[2]);
+        assert!((px[3] - 0.5).abs() < 1e-4, "a={}", px[3]);
     }
 }

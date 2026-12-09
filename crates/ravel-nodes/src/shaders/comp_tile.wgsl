@@ -19,7 +19,8 @@
 // Prepend `premultiplied.wgsl` (see `gpu_util::with_premultiplied_helpers`).
 
 struct Params {
-    mode: vec4<u32>,
+    mode:   vec4<u32>,
+    offset: vec4<f32>,
 }
 
 @group(0) @binding(0) var input_tex:  texture_2d<f32>;
@@ -30,6 +31,14 @@ fn wrapped_texel(x: f32, y: f32, dims: vec2<i32>) -> vec4<f32> {
     let p = vec2<i32>(
         ((i32(x) % dims.x) + dims.x) % dims.x,
         ((i32(y) % dims.y) + dims.y) % dims.y,
+    );
+    return premultiply(textureLoad(input_tex, p, 0));
+}
+
+fn clamped_texel(x: f32, y: f32, dims: vec2<i32>) -> vec4<f32> {
+    let p = vec2<i32>(
+        clamp(i32(x), 0, dims.x - 1),
+        clamp(i32(y), 0, dims.y - 1),
     );
     return premultiply(textureLoad(input_tex, p, 0));
 }
@@ -54,17 +63,43 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             out = textureLoad(input_tex, vec2<i32>(d.x - 1 - coord.x, d.y - 1 - coord.y), 0);
         }
         default: {
-            let sx = (f32(gid.x) + 0.5) * f32(params.mode.y) - 0.5;
-            let sy = (f32(gid.y) + 0.5) * f32(params.mode.z) - 0.5;
+            let cols = f32(params.mode.y);
+            let rows = f32(params.mode.z);
+            let mirrored = params.mode.w == 1u;
+            let u = ((f32(gid.x) + 0.5) / f32(d.x) - params.offset.x) * cols;
+            let v = ((f32(gid.y) + 0.5) / f32(d.y) - params.offset.y) * rows;
+            var sx = u * f32(d.x) - 0.5;
+            var sy = v * f32(d.y) - 0.5;
+            if (mirrored) {
+                let ti = i32(floor(u));
+                let tj = i32(floor(v));
+                var fu = u - floor(u);
+                var fv = v - floor(v);
+                if ((ti & 1) != 0) {
+                    fu = 1.0 - fu;
+                }
+                if ((tj & 1) != 0) {
+                    fv = 1.0 - fv;
+                }
+                sx = fu * f32(d.x) - 0.5;
+                sy = fv * f32(d.y) - 0.5;
+            }
             let x0 = floor(sx);
             let y0 = floor(sy);
             let tx = sx - x0;
             let ty = sy - y0;
             var acc = vec4<f32>(0.0);
-            acc = acc + (1.0 - tx) * (1.0 - ty) * wrapped_texel(x0, y0, d);
-            acc = acc + tx * (1.0 - ty) * wrapped_texel(x0 + 1.0, y0, d);
-            acc = acc + (1.0 - tx) * ty * wrapped_texel(x0, y0 + 1.0, d);
-            acc = acc + tx * ty * wrapped_texel(x0 + 1.0, y0 + 1.0, d);
+            if (mirrored) {
+                acc = acc + (1.0 - tx) * (1.0 - ty) * clamped_texel(x0, y0, d);
+                acc = acc + tx * (1.0 - ty) * clamped_texel(x0 + 1.0, y0, d);
+                acc = acc + (1.0 - tx) * ty * clamped_texel(x0, y0 + 1.0, d);
+                acc = acc + tx * ty * clamped_texel(x0 + 1.0, y0 + 1.0, d);
+            } else {
+                acc = acc + (1.0 - tx) * (1.0 - ty) * wrapped_texel(x0, y0, d);
+                acc = acc + tx * (1.0 - ty) * wrapped_texel(x0 + 1.0, y0, d);
+                acc = acc + (1.0 - tx) * ty * wrapped_texel(x0, y0 + 1.0, d);
+                acc = acc + tx * ty * wrapped_texel(x0 + 1.0, y0 + 1.0, d);
+            }
             out = un_premultiply(acc);
         }
     }

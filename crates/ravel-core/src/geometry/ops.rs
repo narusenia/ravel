@@ -1667,6 +1667,22 @@ pub fn blast(
     group: &str,
     invert: bool,
 ) -> Result<Geometry, GeometryOpError> {
+    blast_with_options(geometry, domain, group, invert, false)
+}
+
+/// Delete elements flagged by a Bool `group` attribute on `domain`.
+///
+/// When `domain == Domain::Primitive` and `remove_unused_points` is `true`,
+/// points that were referenced by the deleted primitives and are no longer
+/// referenced by any surviving primitive are also removed (`MED-GPU-11`),
+/// while any pre-existing unreferenced point cloud stays intact.
+pub fn blast_with_options(
+    geometry: &Geometry,
+    domain: Domain,
+    group: &str,
+    invert: bool,
+    remove_unused_points: bool,
+) -> Result<Geometry, GeometryOpError> {
     let count = domain_count(geometry, domain);
     if domain == Domain::Detail || count == 0 {
         return Ok(geometry.clone());
@@ -1716,13 +1732,50 @@ pub fn blast(
         }
         Domain::Primitive => {
             retain_rows(&mut result, Domain::Primitive, &keep)?;
-            let primitives = geometry
+            let mut primitives: Vec<Primitive> = geometry
                 .primitives()
                 .iter()
                 .zip(&keep)
                 .filter(|(_, survives)| **survives)
                 .map(|(primitive, _)| primitive.clone())
                 .collect();
+            if remove_unused_points {
+                let point_count = geometry.point_count();
+                let mut was_referenced = vec![false; point_count];
+                for primitive in geometry.primitives() {
+                    for slot in &mut was_referenced[primitive.verts().clone()] {
+                        *slot = true;
+                    }
+                }
+                let mut still_referenced = vec![false; point_count];
+                for primitive in &primitives {
+                    for slot in &mut still_referenced[primitive.verts().clone()] {
+                        *slot = true;
+                    }
+                }
+                let keep_points: Vec<bool> = (0..point_count)
+                    .map(|i| still_referenced[i] || !was_referenced[i])
+                    .collect();
+                if keep_points.iter().any(|&k| !k) {
+                    let mut before = Vec::with_capacity(point_count + 1);
+                    let mut kept = 0;
+                    before.push(0);
+                    for &survives in &keep_points {
+                        kept += usize::from(survives);
+                        before.push(kept);
+                    }
+                    for primitive in &mut primitives {
+                        let old = primitive.verts();
+                        let new_verts = before[old.start]..before[old.end];
+                        match primitive {
+                            Primitive::Path { verts, .. } | Primitive::Mesh { verts, .. } => {
+                                *verts = new_verts;
+                            }
+                        }
+                    }
+                    retain_rows(&mut result, Domain::Point, &keep_points)?;
+                }
+            }
             result.set_primitives(primitives);
         }
         Domain::Instance => {
@@ -7894,6 +7947,45 @@ mod tests {
         assert_eq!(result.primitive_count(), 1, "the first mesh lost a vertex");
         assert_eq!(result.primitives()[0].verts(), &(2..5));
         assert_eq!(result.validate(), Ok(()));
+    }
+
+    #[test]
+    fn blast_primitive_with_remove_unused_points_drops_only_orphaned_primitive_points() {
+        let mut geometry = Geometry::from_points(vec![
+            Vec2(0.0, 0.0),
+            Vec2(1.0, 0.0),
+            Vec2(1.0, 1.0),
+            Vec2(0.0, 1.0),
+            Vec2(10.0, 0.0),
+            Vec2(11.0, 0.0),
+            Vec2(11.0, 1.0),
+            Vec2(99.0, 99.0), // pre-existing unreferenced point cloud
+        ]);
+        geometry.push_primitive(Primitive::Path {
+            verts: 0..4,
+            closed: true,
+        });
+        geometry.push_primitive(Primitive::Path {
+            verts: 4..7,
+            closed: true,
+        });
+        let grouped_geo = grouped(geometry, Domain::Primitive, &[0]);
+
+        let cleaned = blast_with_options(&grouped_geo, Domain::Primitive, "g", false, true)
+            .expect("blast with point cleanup");
+        assert_eq!(cleaned.primitive_count(), 1);
+        assert_eq!(cleaned.point_count(), 4);
+        assert_eq!(cleaned.primitives()[0].verts(), &(0..3));
+        assert_eq!(
+            cleaned.points().get(names::P).map(|a| a.as_ref()),
+            Some(&AttributeArray::Vec2(vec![
+                Vec2(10.0, 0.0),
+                Vec2(11.0, 0.0),
+                Vec2(11.0, 1.0),
+                Vec2(99.0, 99.0),
+            ]))
+        );
+        assert_eq!(cleaned.validate(), Ok(()));
     }
 
     // ----- resample ------------------------------------------------------------

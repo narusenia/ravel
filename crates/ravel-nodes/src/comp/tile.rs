@@ -56,6 +56,7 @@ pub enum TileKind {
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 struct Params {
     mode: [u32; 4],
+    offset: [f32; 4],
 }
 
 const TILE_MODE: u32 = 3;
@@ -85,12 +86,24 @@ impl TileKind {
                 };
             }
             Self::Tile => {
+                let offset = p.vec2_or("offset", [0.0, 0.0]);
+                let ox = if offset[0].is_finite() {
+                    offset[0]
+                } else {
+                    0.0
+                };
+                let oy = if offset[1].is_finite() {
+                    offset[1]
+                } else {
+                    0.0
+                };
                 out.mode = [
                     TILE_MODE,
                     tile_count(p.i32_or("columns", 1)),
                     tile_count(p.i32_or("rows", 1)),
-                    0,
+                    u32::from(p.bool_or("mirror", false)),
                 ];
+                out.offset = [ox, oy, 0.0, 0.0];
             }
         }
         Some(out)
@@ -369,5 +382,64 @@ mod tests {
         );
         assert!(!comp_mirror_mode_is_known("no_such_mode"));
         assert!(MIRROR_MODES.iter().all(|m| comp_mirror_mode_is_known(m)));
+    }
+
+    #[test]
+    fn tile_offset_shifts_wrapped_frame() {
+        let Some(gpu) = gpu_or_skip() else { return };
+        let input = ramp(8, 4);
+        let out = readback(
+            run(
+                &gpu,
+                TileKind::Tile,
+                &[
+                    ("columns", ResolvedValue::Int(1)),
+                    ("rows", ResolvedValue::Int(1)),
+                    ("offset", ResolvedValue::Vec2([0.5, 0.0])),
+                ],
+                &input,
+            )
+            .as_ref(),
+        );
+        // Shifting by 0.5 frame horizontally puts x=0 at the old x=4.
+        for y in 0..4 {
+            let g = premult(px(&out, 0, y));
+            let w = premult(px(&input, 4, y));
+            for c in 0..4 {
+                assert!((g[c] - w[c]).abs() < 1e-4, "y={y}: {g:?} vs {w:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn tile_mirror_flips_alternate_tiles() {
+        let Some(gpu) = gpu_or_skip() else { return };
+        let input = ramp(8, 4);
+        let out = readback(
+            run(
+                &gpu,
+                TileKind::Tile,
+                &[
+                    ("columns", ResolvedValue::Int(2)),
+                    ("rows", ResolvedValue::Int(1)),
+                    ("mirror", ResolvedValue::Bool(true)),
+                ],
+                &input,
+            )
+            .as_ref(),
+        );
+        // With 2 mirrored columns, the right tile is the horizontal mirror of the left tile.
+        for y in 0..4 {
+            for x in 0..4 {
+                let left = premult(px(&out, x, y));
+                let right = premult(px(&out, 7 - x, y));
+                for c in 0..4 {
+                    assert!(
+                        (left[c] - right[c]).abs() < 1e-4,
+                        "({x},{y}): {left:?} vs {right:?}"
+                    );
+                }
+            }
+        }
     }
 }

@@ -88,13 +88,23 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         case 1u: {
             // The blurred alpha, moved by the offset (outside the frame it is
-            // transparent), is the shadow's coverage; it goes behind the image.
+            // transparent), is the shadow's coverage; it goes behind the image
+            // unless `shadow_only` (`mode.z == 1`) hides the foreground.
             let dims_f = vec2<f32>(f32(dims.x), f32(dims.y));
             let s = sample_premultiplied_bilinear(
                 aux_tex, p.x - params.a.x, p.y - params.a.y, dims_f);
-            let k = s.a * params.a.z * (1.0 - pc.a);
-            if (k > 0.0) {
-                out = un_premultiply(vec4<f32>(pc.rgb + params.colour.rgb * k, pc.a + k));
+            let sa = s.a * params.a.z;
+            if (params.mode.z == 1u) {
+                if (sa > 0.0) {
+                    out = vec4<f32>(params.colour.rgb, sa);
+                } else {
+                    out = vec4<f32>(0.0);
+                }
+            } else {
+                let k = sa * (1.0 - pc.a);
+                if (k > 0.0) {
+                    out = un_premultiply(vec4<f32>(pc.rgb + params.colour.rgb * k, pc.a + k));
+                }
             }
         }
         case 2u: {
@@ -137,6 +147,27 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 if (k > 0.0) {
                     out = un_premultiply(vec4<f32>(pc.rgb + params.colour.rgb * k, pc.a + k));
                 }
+            }
+        }
+        case 4u: {
+            // Glow highlight pre-pass: extract pixels above `threshold` (`a.y`)
+            // with a C1 quadratic `soft_knee` (`a.z`) transition.
+            let threshold = params.a.y;
+            let knee = threshold * params.a.z;
+            let l = luma(c.rgb);
+            var weight = 1.0;
+            if (threshold > 0.0) {
+                let soft = clamp(l - threshold + knee, 0.0, 2.0 * knee);
+                let rq = select(0.0, (soft * soft) / (4.0 * knee), knee > 1e-5);
+                let contrib = max(rq, l - threshold);
+                weight = select(0.0, contrib / l, l > 1e-5 && contrib > 0.0);
+            }
+            if (weight <= 0.0) {
+                out = vec4<f32>(0.0);
+            } else if (weight < 1.0) {
+                out = vec4<f32>(c.rgb, c.a * weight);
+            } else {
+                out = vec4<f32>(c.rgb * weight, c.a);
             }
         }
         default: {

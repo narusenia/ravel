@@ -112,15 +112,16 @@ fn iso_scale(ctx: &EvalContext) -> f32 {
     (sx * sy).sqrt() as f32
 }
 
-/// The blur radius the node hands the `blur` processor, in device px; `None`
-/// for the kinds that do not blur.
-fn blur_radius(kind: StylizeKind, p: &ResolvedParams, ctx: &EvalContext) -> Option<f32> {
+/// The blur radius the node hands the `image.blur` processor, in composition
+/// pixels (`BlurProcessor` applies `composition_scale` itself, `LOW-GPU-06`);
+/// `None` for the kinds that do not blur.
+fn blur_radius(kind: StylizeKind, p: &ResolvedParams) -> Option<f32> {
     let key = match kind {
         StylizeKind::Glow => ("radius", 20.0),
         StylizeKind::DropShadow => ("softness", 5.0),
         _ => return None,
     };
-    Some(finite(p.f32_or(key.0, key.1)).max(0.0) * iso_scale(ctx))
+    Some(finite(p.f32_or(key.0, key.1)).max(0.0))
 }
 
 /// Read the node's parameters into the uniform. An unknown stroke `position`
@@ -133,11 +134,17 @@ fn fill(kind: StylizeKind, p: &ResolvedParams, ctx: &EvalContext) -> Option<Para
     out.mode[0] = kind as u32;
     match kind {
         StylizeKind::Glow => {
-            out.a[0] = finite(p.f32_or("intensity", 1.0)).max(0.0);
+            out.a = [
+                finite(p.f32_or("intensity", 1.0)).max(0.0),
+                finite(p.f32_or("threshold", 0.6)).max(0.0),
+                finite(p.f32_or("soft_knee", 0.2)).clamp(0.0, 1.0),
+                0.0,
+            ];
             out.color = p.vec4_or("color", [1.0; 4]);
         }
         StylizeKind::DropShadow => {
             let offset = p.vec2_or("offset", [5.0, 5.0]);
+            out.mode[2] = u32::from(p.bool_or("shadow_only", false));
             out.a = [
                 finite(offset[0]) * sx,
                 finite(offset[1]) * sy,
@@ -238,26 +245,59 @@ impl NodeProcessor for CompStylizeProcessor {
         let Some(shader_params) = fill(self.kind, params, ctx) else {
             return Ok(input);
         };
+        let image = gpu_util::ensure_gpu(&self.ctx, &self.pool, input.as_ref())
+            .map_err(|e| anyhow::anyhow!("{label}: {e}"))?;
+        let (width, height) = image.size();
+
+        // For `image.glow` with a non-zero threshold, extract highlights above
+        // `threshold` (with `soft_knee`) before blurring (`OVERHAUL-2-03`).
+        let blur_source: Arc<dyn NodeData> =
+            if self.kind == StylizeKind::Glow && shader_params.a[1] > 0.0 {
+                let extracted_tex = self
+                    .pool
+                    .lock()
+                    .unwrap()
+                    .acquire(gpu_util::tex_key_rw(width, height));
+                let mut threshold_params = shader_params;
+                threshold_params.mode[0] = 4;
+                let in_bindings = [image.binding(), image.binding()];
+                let extracted_binding = extracted_tex.binding();
+                self.ctx.dispatch_compute(&ComputeDispatch {
+                    label: "image.glow.threshold",
+                    pipeline: &self.pipeline,
+                    inputs: &in_bindings,
+                    output: &extracted_binding,
+                    uniform: bytemuck::bytes_of(&threshold_params),
+                    width,
+                    height,
+                });
+                Arc::new(GpuFrameBuffer::new(
+                    self.ctx.clone(),
+                    &self.pool,
+                    extracted_tex,
+                    width,
+                    height,
+                ))
+            } else {
+                input.clone()
+            };
+
         // The second texture slot: the blurred copy, or (never sampled) the
         // image itself.
-        let aux: Option<Arc<dyn NodeData>> = match (&self.blur, blur_radius(self.kind, params, ctx))
-        {
+        let aux: Option<Arc<dyn NodeData>> = match (&self.blur, blur_radius(self.kind, params)) {
             (Some(blur), Some(radius)) => {
                 let mut blur_params = ResolvedParams::default();
                 blur_params.set("radius", ResolvedValue::Float(radius));
-                Some(blur.process(node, ctx, &[Some(input.clone())], &blur_params, scope)?)
+                Some(blur.process(node, ctx, &[Some(blur_source)], &blur_params, scope)?)
             }
             _ => None,
         };
 
-        let image = gpu_util::ensure_gpu(&self.ctx, &self.pool, input.as_ref())
-            .map_err(|e| anyhow::anyhow!("{label}: {e}"))?;
         let aux_image = aux
             .as_ref()
             .map(|a| gpu_util::ensure_gpu(&self.ctx, &self.pool, a.as_ref()))
             .transpose()
             .map_err(|e| anyhow::anyhow!("{label}: {e}"))?;
-        let (width, height) = image.size();
         let output_tex = self
             .pool
             .lock()
@@ -461,16 +501,81 @@ mod tests {
             &[
                 ("radius", f(0.0)),
                 ("intensity", f(1.0)),
+                ("threshold", f(0.0)),
                 ("color", c4([1.0, 0.0, 0.0, 1.0])),
             ],
             &input,
         );
-        // radius 0: B = P, so rgb = 1 + (1, 0, 0) = (2, 1, 1): additive, HDR.
+        // radius 0, threshold 0: B = P, so rgb = 1 + (1, 0, 0) = (2, 1, 1): additive, HDR.
         assert!(
             close(px(&out, 2, 2), [2.0, 1.0, 1.0, 1.0], 1e-5),
             "{:?}",
             px(&out, 2, 2)
         );
+    }
+
+    #[test]
+    fn glow_threshold_isolates_bright_highlights_from_dark_regions() {
+        let Some(gpu) = gpu_or_skip() else { return };
+        let dark = [0.2, 0.2, 0.2, 1.0];
+        let dark_frame = frame(7, 7, &[dark; 49]);
+        let out_dark = run(
+            &gpu,
+            StylizeKind::Glow,
+            &[
+                ("radius", f(3.0)),
+                ("intensity", f(2.0)),
+                ("threshold", f(0.6)),
+                ("soft_knee", f(0.2)),
+            ],
+            &dark_frame,
+        );
+        // Below threshold - knee (0.48), glow adds nothing.
+        assert!(
+            close(px(&out_dark, 3, 3), dark, 1e-5),
+            "dark pixel should not glow: {:?}",
+            px(&out_dark, 3, 3)
+        );
+        let bright = [1.0, 1.0, 1.0, 1.0];
+        let bright_frame = frame(7, 7, &[bright; 49]);
+        let out_bright = run(
+            &gpu,
+            StylizeKind::Glow,
+            &[
+                ("radius", f(3.0)),
+                ("intensity", f(2.0)),
+                ("threshold", f(0.6)),
+                ("soft_knee", f(0.2)),
+            ],
+            &bright_frame,
+        );
+        assert!(
+            px(&out_bright, 3, 3)[0] > 1.5,
+            "bright pixel must glow: {:?}",
+            px(&out_bright, 3, 3)
+        );
+    }
+
+    #[test]
+    fn drop_shadow_only_hides_the_foreground_shape() {
+        let Some(gpu) = gpu_or_skip() else { return };
+        let input = square(12, 12, 3, 3, 4);
+        let out = run(
+            &gpu,
+            StylizeKind::DropShadow,
+            &[
+                ("color", c4([1.0, 0.0, 0.0, 1.0])),
+                ("opacity", f(0.5)),
+                ("offset", ResolvedValue::Vec2([2.0, 1.0])),
+                ("softness", f(0.0)),
+                ("shadow_only", ResolvedValue::Bool(true)),
+            ],
+            &input,
+        );
+        // Original foreground-only corner (3, 3) is empty when shadow_only is true.
+        assert_eq!(px(&out, 3, 3), CLEAR);
+        // Shadow corner (5, 4) holds only the shadow colour at opacity 0.5.
+        assert!(close(px(&out, 5, 4), [1.0, 0.0, 0.0, 0.5], 1e-5));
     }
 
     // ---- drop shadow -----------------------------------------------------

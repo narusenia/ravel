@@ -1158,9 +1158,10 @@ group = "Name of a boolean point attribute. Only flagged points move. Empty move
 label = "Blast"
 description = "Deletes the elements a boolean group attribute flags (or, inverted, the rest). Deleting a point also deletes the primitives that use it. An empty or unresolvable group deletes nothing."
 [node."geometry.blast".params]
-domain = "Which elements are deleted. Deleting primitives keeps their points."
+domain = "Which elements are deleted."
 group = "Name of the boolean attribute on that domain that flags the elements to delete. Empty deletes nothing."
 invert = "Delete the elements the group does not flag instead."
+remove_unused_points = "When deleting primitives, also remove points that belonged only to the deleted primitives."
 
 [node."geometry.resample"]
 label = "Resample"
@@ -1267,7 +1268,9 @@ color = "Tint for meshes and Path objects without their own Cd. Element Cd/alpha
 label = "Blur"
 description = "Blurs an image with a Gaussian kernel."
 [node."image.blur".params]
-radius = "Blur radius in pixels. Larger radii cost more; capped at 64."
+radius = "Blur radius in composition pixels. Larger radii cost more; capped at 64 at output resolution."
+aspect = "Horizontal radius multiplier relative to vertical radius. 1 is isotropic; values above 1 blur more horizontally."
+edge_mode = "How samples outside the frame are handled: clamp (repeat edge pixels), transparent (zero alpha outside), or repeat (wrap around)."
 
 [node."image.transform"]
 label = "Transform"
@@ -1440,10 +1443,12 @@ mode = "horizontal (left and right swap), vertical (top and bottom swap) or both
 
 [node."image.tile"]
 label = "Tile"
-description = "Repeats the image in a grid, each copy the whole image shrunk to fit. Copies wrap around at the edges; 1 by 1 is the original."
+description = "Repeats the image in a grid, each copy the whole image shrunk to fit. Copies wrap or mirror at the edges; 1 by 1 with zero offset is the original."
 [node."image.tile".params]
 columns = "Copies across (rounded to a whole number, 1 to 256)."
 rows = "Copies down (rounded to a whole number, 1 to 256)."
+offset = "Shifts the tiled image as a fraction of the frame."
+mirror = "Flips every other tile horizontally and vertically so tile edges meet seamlessly."
 
 [node."image.mask"]
 label = "Mask"
@@ -1536,10 +1541,12 @@ color_b = "Color of the other squares."
 
 [node."image.glow"]
 label = "Glow"
-description = "Adds a blurred copy of the image back onto itself, so bright shapes bleed light. The whole image glows; there is no brightness threshold."
+description = "Extracts bright highlights above a luminance threshold, blurs them, and adds the tinted glow back onto the image."
 [node."image.glow".params]
 radius = "How far the glow spreads, in composition pixels (up to 64 pixels at the output resolution)."
 intensity = "How strong the glow is. It can go above 1 for an overexposed look."
+threshold = "Minimum luminance that contributes to the glow. 0 glows the whole image."
+soft_knee = "Width of the smooth transition around the threshold."
 color = "Tints the glow; white keeps the image's own colors."
 
 [node."image.drop_shadow"]
@@ -1550,6 +1557,7 @@ color = "Color of the shadow (its alpha is ignored; use Opacity)."
 opacity = "How dark the shadow is, 0 to 1."
 offset = "How far the shadow is shifted right and down, in composition pixels."
 softness = "How much the shadow is blurred, in composition pixels."
+shadow_only = "Outputs only the shadow without compositing the original image on top."
 
 [node."image.stroke"]
 label = "Stroke"

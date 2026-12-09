@@ -61,12 +61,12 @@ pub mod settings;
 pub mod subgraph_template;
 pub mod timestamp;
 pub mod ui_state;
+pub mod upgrade;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-use ravel_core::composition::asset_legacy::{self, LegacyAssetKeys};
 use ravel_core::composition::{Composition, Document};
 use ravel_core::id::CompId;
 use ravel_core::registry::NodeRegistry;
@@ -76,6 +76,7 @@ use crate::graph_doc::{GraphDoc, GraphDocError};
 use crate::manifest::{Manifest, RationalRate, Resolution};
 use crate::settings::{ResolvedSettings, SettingsLayer};
 use crate::ui_state::UiState;
+use crate::upgrade::LegacyAssetKeys;
 use ravel_ui::layout_doc::LayoutDocument;
 
 /// Aggregate error type for project load/save operations.
@@ -322,9 +323,16 @@ impl ProjectFile {
             // It still goes through `ron_options()`: the recursion budget is
             // what keeps "a document that saves opens again" true (`HIGH-26`),
             // and a second reader on RON's default would put that back.
-            let (parsed, keys) = asset_legacy::scoped(|| ron_options().from_str::<Document>(text));
-            legacy = keys;
-            let document = parsed.map_err(ProjectError::DocumentParse)?;
+            let document = if source_version < 9 {
+                let (parsed, keys) = upgrade::deserialize_legacy_document(&ron_options(), text)
+                    .map_err(ProjectError::DocumentParse)?;
+                legacy = keys;
+                parsed
+            } else {
+                ron_options()
+                    .from_str::<Document>(text)
+                    .map_err(ProjectError::DocumentParse)?
+            };
             // Reject hostile nesting before the recursive compatibility
             // normalizers below get a chance to consume the process stack.
             document.validate_subnet_depth()?;
@@ -393,7 +401,7 @@ impl ProjectFile {
         // it is free to sit on either side of `advance_id_counters`; it stays
         // here so the whole of v13 is one step.
         let document = if source_version < 13 {
-            let upgraded = document.upgrade_layer_ref_targets();
+            let upgraded = upgrade::upgrade_layer_ref_targets(document);
             upgraded.validate()?;
             let retyped = upgraded.retype_layer_ref_outputs();
             retyped.validate()?;
@@ -420,7 +428,7 @@ impl ProjectFile {
         // into `ParameterValue::Curve`. Mints no ids, so its position relative
         // to the fold above is free.
         let document = if source_version < 6 {
-            let upgraded = document.upgrade_curve_params();
+            let upgraded = upgrade::upgrade_curve_params(document);
             upgraded.validate()?;
             upgraded
         } else {
@@ -431,7 +439,7 @@ impl ProjectFile {
         // `srgb → linear` is not idempotent, so running it twice would darken
         // the project each time it is opened.
         let document = if source_version < 8 {
-            let (upgraded, report) = document.linearize_colors(registry);
+            let (upgraded, report) = upgrade::linearize_colors(document, registry);
             upgraded.validate()?;
             report_color_migration(&report);
             upgraded
@@ -447,7 +455,7 @@ impl ProjectFile {
         // free. Gated on the source version because a reference naming a
         // missing asset is deliberately taken offline, which must happen once.
         let document = if source_version < 9 {
-            let upgraded = document.upgrade_asset_references(&legacy);
+            let upgraded = upgrade::upgrade_asset_references(document, &legacy);
             upgraded.validate()?;
             upgraded
         } else {
@@ -701,7 +709,7 @@ fn report_shell_bind_cycles(notes: &[ravel_core::composition::ShellBindCycleNote
 /// A load must not silently change a project's look, and it must not
 /// silently *fail* to. Every note the pass returns names the node and the
 /// parameter, so a colour that did not move can be found and fixed by hand.
-fn report_color_migration(report: &ravel_core::composition::ColorMigrationReport) {
+fn report_color_migration(report: &upgrade::ColorMigrationReport) {
     if report.converted > 0 {
         tracing::info!(
             channels = report.converted,
@@ -3563,9 +3571,7 @@ mod tests {
     #[test]
     fn upgrading_an_already_upgraded_document_changes_nothing() {
         let once = ProjectFile::from_archive(&v8_archive()).unwrap().document;
-        let twice = once
-            .clone()
-            .upgrade_asset_references(&LegacyAssetKeys::default());
+        let twice = upgrade::upgrade_asset_references(once.clone(), &LegacyAssetKeys::default());
         assert_eq!(once, twice);
     }
 

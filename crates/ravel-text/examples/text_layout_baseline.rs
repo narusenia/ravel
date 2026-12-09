@@ -23,7 +23,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use ravel_core::text::{Align, FontRef, LayoutParams, layout_text_timed};
+use ravel_text::{Align, FontRef, LayoutParams, layout_text_timed};
 
 /// The bundled Latin face — the same one `text.font` falls back to.
 const GEIST: &[u8] = include_bytes!("../../../assets/fonts/Geist-Regular.ttf");

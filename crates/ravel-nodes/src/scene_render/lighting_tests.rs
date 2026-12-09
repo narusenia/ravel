@@ -15,9 +15,9 @@
 
 use std::sync::Arc;
 
-use ravel_core::geometry::{AttributeArray, Geometry, names};
 use ravel_core::scene::{Camera, Light, LightKind, Scene, SceneObject, Transform3D};
 use ravel_core::types::{Color, FrameBuffer, Vec3};
+use ravel_geometry::{AttributeArray, Geometry, names};
 
 use super::prepare::{KIND_AMBIENT, KIND_DIRECTIONAL, KIND_POINT, LightRecord};
 use super::tests::{

@@ -49,8 +49,9 @@
 //! Whatever is dropped is logged. Silently changing a curve would change a
 //! composition's look with no trace.
 
-use crate::graph::{Graph, ParameterValue};
-use crate::param_curve::CurveParam;
+use ravel_core::composition::graph_walk;
+use ravel_core::graph::{Graph, ParameterValue};
+use ravel_core::param_curve::CurveParam;
 use std::sync::Arc;
 
 /// Every `(type_key, parameter key)` whose curve was stored as text before
@@ -120,7 +121,7 @@ fn parse_v5_points(text: &str) -> Parsed {
 /// Upgrade every text-stored curve parameter in `graph`, descending into
 /// subnets.
 pub(super) fn upgrade_graph(graph: &Graph) -> Graph {
-    super::graph_walk::map_subnets(graph, &upgrade_level)
+    graph_walk::map_subnets(graph, &upgrade_level)
 }
 
 /// Upgrade one graph's own nodes, ignoring its subnets — the shared walk
@@ -190,12 +191,12 @@ fn upgrade_level(graph: &Graph) -> Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::animation::interpolation::Interpolation;
-    use crate::id::{DataTypeId, NodeId};
+    use ravel_core::animation::interpolation::Interpolation;
+    use ravel_core::id::{DataTypeId, NodeId};
 
     /// A v5 `field.curve_remap` with its control points stored as text.
-    fn v5_curve(id: u64, points: &str) -> crate::graph::Node {
-        crate::graph::Node::new(NodeId::new(id), "field.curve_remap")
+    fn v5_curve(id: u64, points: &str) -> ravel_core::graph::Node {
+        ravel_core::graph::Node::new(NodeId::new(id), "field.curve_remap")
             .with_input("field", &[DataTypeId::FIELD])
             .with_output("field", DataTypeId::FIELD)
             .with_param("points", ParameterValue::String(points.into()))
@@ -435,7 +436,7 @@ mod tests {
         let inner = Graph::new().add_node(v5_curve(1, "0:0,1:3")).unwrap();
         let outer = Graph::new()
             .add_node(
-                crate::graph::Node::new(NodeId::new(2), "subnet")
+                ravel_core::graph::Node::new(NodeId::new(2), "subnet")
                     .with_subnet(inner)
                     .with_output("out", DataTypeId::FIELD),
             )
@@ -453,7 +454,7 @@ mod tests {
     /// curve parameters are retyped.
     #[test]
     fn unrelated_string_parameters_are_untouched() {
-        let node = crate::graph::Node::new(NodeId::new(1), "field.expression")
+        let node = ravel_core::graph::Node::new(NodeId::new(1), "field.expression")
             .with_output("field", DataTypeId::FIELD)
             .with_param("expression", ParameterValue::String("0:0,1:1".into()));
         let upgraded = upgrade_graph(&Graph::new().add_node(node).unwrap());

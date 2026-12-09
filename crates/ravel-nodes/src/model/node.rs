@@ -19,11 +19,11 @@
 
 use ravel_core::composition::MediaAssetEntry;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::Geometry;
 use ravel_core::graph::Node;
 use ravel_core::id::AssetId;
 use ravel_core::scene::Scene;
 use ravel_core::types::{NodeData, PortRecord};
+use ravel_geometry::Geometry;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

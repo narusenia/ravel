@@ -20,8 +20,8 @@
 //! Planar only: a 3D `P` is an error, the same stance `attribute.path_sample`
 //! takes. Point domain only: instance placements are not deformed.
 
-use super::{Geometry, GeometryError, names};
-use crate::types::Vec2;
+use ravel_core::geometry::{Geometry, GeometryError, names};
+use ravel_core::types::Vec2;
 
 /// The three deformations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,7 +169,7 @@ pub fn deform(geometry: &Geometry, spec: &DeformSpec<'_>) -> Result<Geometry, Ge
         return Ok(geometry.clone());
     }
     let positions = geometry
-        .positions(super::Domain::Point)
+        .positions(ravel_core::geometry::Domain::Point)
         .expect("P checked above")?
         .require_planar("deformers")?
         .to_vec();
@@ -203,7 +203,7 @@ pub fn deform(geometry: &Geometry, spec: &DeformSpec<'_>) -> Result<Geometry, Ge
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::AttributeArray;
+    use ravel_core::geometry::AttributeArray;
     use std::sync::Arc;
 
     const KINDS: [Deformer; 3] = [Deformer::Bend, Deformer::Twist, Deformer::Taper];
@@ -474,7 +474,7 @@ mod tests {
 
     #[test]
     fn a_3d_position_column_is_refused() {
-        let g = Geometry::from_points3(vec![crate::types::Vec3(1.0, 2.0, 3.0)]);
+        let g = Geometry::from_points3(vec![ravel_core::types::Vec3(1.0, 2.0, 3.0)]);
         assert!(deform(&g, &spec(Deformer::Bend, 90.0)).is_err());
     }
 

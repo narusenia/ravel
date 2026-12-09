@@ -10,10 +10,10 @@ use std::f32::consts::PI;
 use std::sync::Arc;
 
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::{AttributeArray, Geometry, Primitive, names};
 use ravel_core::graph::Node;
 use ravel_core::registry::{SIZING_AUTO, SIZING_FIXED, SIZING_PARAM, comp_frame_rect, mode_param};
 use ravel_core::types::{NodeData, Vec2};
+use ravel_geometry::{AttributeArray, Geometry, Primitive, names};
 
 // ---------------------------------------------------------------------------
 // Rectangle
@@ -444,7 +444,7 @@ mod tests {
     }
 
     fn point_positions(geo: &Geometry) -> Vec<Vec2> {
-        geo.positions(ravel_core::geometry::Domain::Point)
+        geo.positions(ravel_geometry::Domain::Point)
             .expect("a P column")
             .expect("a position column")
             .planar()

@@ -1,0 +1,17 @@
+[package]
+name = "ravel-geometry"
+description = "Procedural geometry operations, fields, WGSL codegen, and polygon triangulation for Ravel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ravel-core = { workspace = true }
+earcut = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+ravel-core = { path = "../ravel-core", features = ["test-utils"] }

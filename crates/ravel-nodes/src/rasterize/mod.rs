@@ -65,13 +65,13 @@
 
 use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::absent::{DEFAULT_ALPHA, DEFAULT_COLOR, DEFAULT_PSCALE};
-use ravel_core::geometry::{
+use ravel_core::graph::Node;
+use ravel_core::types::{Color, FrameBuffer, NodeData, Vec2};
+use ravel_geometry::absent::{DEFAULT_ALPHA, DEFAULT_COLOR, DEFAULT_PSCALE};
+use ravel_geometry::{
     AttributeSet, Domain, Geometry, InstanceColumns, InstanceImage, InstanceSource,
     InstanceTransform, MAX_INSTANCE_DEPTH, Primitive, names, stroke_reach,
 };
-use ravel_core::graph::Node;
-use ravel_core::types::{Color, FrameBuffer, NodeData, Vec2};
 use ravel_gpu::{
     BindingDesc, BindingKind, BlendMode, ColorTarget, ComputeDispatch, ComputePipeline, GpuContext,
     GpuFrameBuffer, PooledTexture, QuadDraw, QuadRun, RasterPipeline, ShaderManager,
@@ -2421,10 +2421,10 @@ pub(crate) fn node_base_color(params: &ResolvedParams) -> Color {
 mod tests {
     use super::*;
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{AttributeArray, drawn_bounds};
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::types::{FrameRate, Vec3};
+    use ravel_geometry::{AttributeArray, drawn_bounds};
     use ravel_gpu::ShaderManager;
     use std::sync::Arc;
 
@@ -3309,7 +3309,7 @@ mod tests {
         let blue = colored_point_source(Color::new(0.0, 0.0, 1.0, 1.0));
         let frame: Arc<dyn NodeData> = Arc::new(FrameBuffer::new_zeroed(2, 2));
         let image = InstanceSource::Image(
-            ravel_core::geometry::InstanceImage::new(frame, 2, 2).expect("a 2x2 image"),
+            ravel_geometry::InstanceImage::new(frame, 2, 2).expect("a 2x2 image"),
         );
         let mut geo = Geometry::new();
         geo.set_sources(vec![
@@ -4263,7 +4263,7 @@ mod tests {
     #[test]
     fn a_sheared_nesting_rasterizes_like_its_expansion() {
         let nested = sheared_nesting(InstanceSource::Geometry(Arc::new(square_source())));
-        let flat = ravel_core::geometry::expand_instances(&nested).unwrap();
+        let flat = ravel_geometry::expand_instances(&nested).unwrap();
         let (drawn, expanded) = (
             run(true, 0.0, &nested, 40, 36),
             run(true, 0.0, &flat, 40, 36),
@@ -4297,7 +4297,7 @@ mod tests {
             .insert(names::SOURCE_INDEX, AttributeArray::I32(vec![0, 1]))
             .unwrap();
         host.set_instance_sources(vec![Arc::new(plain), Arc::new(sized)]);
-        let flat = ravel_core::geometry::expand_instances(&host).unwrap();
+        let flat = ravel_geometry::expand_instances(&host).unwrap();
         let fb = run(true, 0.0, &flat, 40, 20);
         assert!(pixel(&fb, 10, 10)[3] > 0.9, "the default-radius point");
         assert!(pixel(&fb, 30, 10)[3] > 0.9, "the pscale 8 point");

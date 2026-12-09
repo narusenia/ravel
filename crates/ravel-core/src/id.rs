@@ -212,8 +212,8 @@ impl fmt::Display for LayerId {
 /// (`docs/implementation/M2-format/asset-identity.md`).
 ///
 /// Before `.ravprj` v9 an asset was keyed by that display string directly;
-/// [`Deserialize`] still accepts the old form, which is what makes the v8 → v9
-/// upgrade possible (see [`crate::composition::asset_legacy`]).
+/// `ravel-project`'s legacy deserializer rewrites pre-v9 string keys into
+/// numeric ids during load without polluting `AssetId`'s own deserialization.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub struct AssetId(u64);
 
@@ -286,20 +286,9 @@ impl fmt::Display for AssetId {
 }
 
 impl<'de> Deserialize<'de> for AssetId {
-    /// Accept both the current numeric form and the pre-v9 display string.
-    ///
-    /// A hand-written visitor rather than `#[serde(untagged)]`: untagged
-    /// buffers the value and reports "data did not match any variant" for
-    /// anything unexpected, which is the wrong message for a document whose
-    /// asset table has been hand-edited.
-    ///
-    /// It has to be `deserialize_any` — only the input can say whether this is
-    /// a number or a name — and that costs the newtype spelling the derived
-    /// deserializers of the ids beside this one get for free: RON writes a
-    /// newtype struct as `(1)` (or `AssetId(1)` with `struct_names`), which
-    /// arrives here as a one-element sequence rather than an integer. Hence
-    /// [`Visitor::visit_seq`] and [`Visitor::visit_newtype_struct`]: all four
-    /// spellings are the same id.
+    /// Accept both a raw integer (`1`) and the RON newtype spelling (`(1)` /
+    /// `AssetId(1)`). Pre-v9 string keys are handled by `ravel-project`'s
+    /// legacy deserializer before reaching this visitor.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct AssetIdVisitor;
 
@@ -307,7 +296,7 @@ impl<'de> Deserialize<'de> for AssetId {
             type Value = AssetId;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("an asset id (a u64, or a pre-v9 asset key string)")
+                f.write_str("an asset id (a u64)")
             }
 
             fn visit_u64<E: serde::de::Error>(self, value: u64) -> Result<AssetId, E> {
@@ -318,10 +307,6 @@ impl<'de> Deserialize<'de> for AssetId {
                 u64::try_from(value)
                     .map(AssetId)
                     .map_err(|_| E::custom(format!("asset id {value} is negative")))
-            }
-
-            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<AssetId, E> {
-                Ok(crate::composition::asset_legacy::intern(value))
             }
 
             fn visit_newtype_struct<D: Deserializer<'de>>(
@@ -375,7 +360,7 @@ impl DataTypeId {
     pub const TIME_CODE: Self = Self(20);
     pub const AUDIO_BUFFER: Self = Self(30);
     pub const PLAIN_TEXT: Self = Self(40);
-    /// A resolved font face ([`crate::text::FontRef`]). Numbered beside
+    /// A resolved font face (`ravel_text::FontRef`). Numbered beside
     /// `PLAIN_TEXT` because it belongs to the same text domain: a font is
     /// what the text nodes need alongside the string itself.
     pub const FONT: Self = Self(41);

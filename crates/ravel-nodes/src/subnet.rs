@@ -401,7 +401,7 @@ mod tests {
 
         let out = ev.evaluate(&graph, NodeId::new(5), &ctx_at(0)).unwrap();
         let geo = out
-            .downcast_ref::<ravel_core::geometry::Geometry>()
+            .downcast_ref::<ravel_geometry::Geometry>()
             .expect("an unconnected GEOMETRY pin must not produce a Scalar");
         assert_eq!(geo.points().element_count(), 0);
     }

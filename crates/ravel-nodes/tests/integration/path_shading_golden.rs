@@ -21,12 +21,12 @@
 //! is copied from a render.
 
 use ravel_core::eval::{EvalContext, EvalScope, Evaluator, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::{AttributeArray, Geometry, Primitive, names};
 use ravel_core::graph::{Graph, Node, ParameterValue};
 use ravel_core::id::{EdgeId, InputPortIndex, NodeId, OutputPortIndex};
 use ravel_core::param_ramp::RampParam;
 use ravel_core::registry::NodeRegistry;
 use ravel_core::types::{Color, FrameBuffer, FrameRate, NodeData, Vec2};
+use ravel_geometry::{AttributeArray, Geometry, Primitive, names};
 use ravel_gpu::{GpuContext, GpuFrameBuffer, ShaderManager, TexturePool};
 use ravel_nodes::attribute::CurveUProcessor;
 use ravel_nodes::builtin::register_builtins;

@@ -11,13 +11,13 @@
 //! [`PortRecord`] in input-port order.
 
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams, ResolvedValue};
-use ravel_core::geometry::{ConstantField, FieldValue, Geometry, Primitive};
 use ravel_core::graph::Node;
 use ravel_core::id::DataTypeId;
 use ravel_core::network as net;
 use ravel_core::types::{
     Color, FrameBuffer, NodeData, PlainText, PortRecord, Scalar, Vec2, Vec3, Vec4,
 };
+use ravel_geometry::{ConstantField, FieldValue, Geometry, Primitive};
 use std::sync::Arc;
 
 // ===========================================================================
@@ -209,10 +209,10 @@ mod tests {
     use super::*;
     use crate::shape::RectProcessor;
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::names;
     use ravel_core::graph::{Graph, Node, ParameterValue};
     use ravel_core::id::{EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::types::FrameRate;
+    use ravel_geometry::names;
 
     /// `f` yields the layer-local frame index of the evaluation context.
     #[test]
@@ -303,7 +303,7 @@ mod tests {
             .downcast_ref::<FieldValue>()
             .expect("a FIELD port must not answer with a Scalar");
         let positions = [Vec2(0.0, 0.0), Vec2(1.0, 2.0)];
-        let sampled = field.sample(&ravel_core::geometry::FieldSample::positions_only(
+        let sampled = field.sample(&ravel_geometry::FieldSample::positions_only(
             &positions, &ctx,
         ));
         assert_eq!(sampled.as_f32("mask").unwrap(), &[0.0, 0.0]);

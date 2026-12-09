@@ -2,6 +2,8 @@
 resolver = "2"
 members = [
     "crates/ravel-core",
+    "crates/ravel-geometry",
+    "crates/ravel-text",
     "crates/ravel-gpu",
     "crates/ravel-nodes",
     "crates/ravel-media",
@@ -25,6 +27,8 @@ repository = "https://github.com/NaruseNia/ravel"
 
 [workspace.dependencies]
 ravel-core = { path = "crates/ravel-core" }
+ravel-geometry = { path = "crates/ravel-geometry" }
+ravel-text = { path = "crates/ravel-text" }
 ravel-gpu = { path = "crates/ravel-gpu", default-features = false }
 ravel-media = { path = "crates/ravel-media" }
 ravel-i18n = { path = "crates/ravel-i18n" }

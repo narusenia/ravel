@@ -15,20 +15,13 @@
 //! enabling structural sharing for undo.
 
 pub mod asset;
-pub mod asset_legacy;
-mod asset_upgrade;
-mod color_upgrade;
 pub mod compile;
-mod curve_upgrade;
-pub(crate) mod graph_walk;
+pub mod graph_walk;
 mod layer_ref_retype;
-mod layer_ref_upgrade;
 mod param_fold;
 pub mod templates;
 pub mod transform;
 pub mod validate;
-
-pub use color_upgrade::{ColorMigrationNote, ColorMigrationReport, is_color_param};
 
 /// One shell-binding cycle [`Document::break_shell_bind_cycles`] found on
 /// load: the layers it ran through, and how many bindings went with it.
@@ -1903,34 +1896,13 @@ impl Document {
         self.map_graphs(param_fold::fold_graph)
     }
 
-    /// Convert `.ravprj` v5 curve parameters stored as `"in:out,…"` strings
-    /// into [`ParameterValue::Curve`](crate::graph::ParameterValue::Curve), in
-    /// every graph of the document — the flat graph, each layer network, and
-    /// nested subnets. A string that cannot be read becomes the identity curve
-    /// and is logged. Mints no ids. Idempotent.
-    pub fn upgrade_curve_params(self) -> Self {
-        self.map_graphs(curve_upgrade::upgrade_graph)
-    }
-
-    /// Hold every `.ravprj` v12 `layer.ref` target as the decimal
-    /// [`LayerId`] of a `String` instead of an `Int`, in every graph of the
-    /// document — the flat graph, each layer network, and nested subnets.
-    ///
-    /// The old `-1` (and any other value that named no layer) becomes the
-    /// empty string. A `layer` that was exposed as a parameter port loses the
-    /// port and its edge, because a `String` has no wire type; see
-    /// [`layer_ref_upgrade`](self) for both rules. Mints no ids. Idempotent.
-    pub fn upgrade_layer_ref_targets(self) -> Self {
-        self.map_graphs(layer_ref_upgrade::upgrade_graph)
-    }
-
     /// Make every `layer.ref` output declare the type of the port its `port`
     /// parameter names — the second half of the `.ravprj` v12 → v13 upgrade,
     /// because before v13 `port` was a free string and no mechanism made the
     /// declared type follow it.
     ///
-    /// Runs after [`Self::upgrade_layer_ref_targets`]: the target is read
-    /// through the text spelling, so a `layer` still held as an `Int`
+    /// Runs after `ravel_project`'s v12 → v13 target upgrade: the target is
+    /// read through the text spelling, so a `layer` still held as an `Int`
     /// resolves to nothing and nothing would be retyped.
     ///
     /// Only the compositions are walked, because the type comes from a
@@ -1940,21 +1912,6 @@ impl Document {
     /// Idempotent. See [`layer_ref_retype`](self) for all of it.
     pub fn retype_layer_ref_outputs(self) -> Self {
         layer_ref_retype::retype(self)
-    }
-
-    /// Point every `.ravprj` v8 asset reference at the [`AssetId`] its display
-    /// string was interned to while the document was read — a `media` node's
-    /// parameter in every graph, and every layer's [`AudioSource`].
-    ///
-    /// `legacy` comes from
-    /// [`asset_legacy::scoped`](asset_legacy::scoped), which must wrap the
-    /// deserialization this document came out of. Mints no ids: they were all
-    /// minted during that deserialization, from a counter no stored document
-    /// has ever used, so its position relative to
-    /// [`Self::advance_id_counters`] is free. See
-    /// [`asset_upgrade`](self) for the reference that resolves to nothing.
-    pub fn upgrade_asset_references(self, legacy: &asset_legacy::LegacyAssetKeys) -> Self {
-        asset_upgrade::upgrade(self, legacy)
     }
 
     /// Drop the shell bindings that close a cycle through `layer.info`
@@ -2056,59 +2013,10 @@ impl Document {
         (self, notes)
     }
 
-    /// Reinterpret every authored colour for the linear working space
-    /// (`.ravprj` v7 → v8), in every graph of the document — the flat graph,
-    /// each layer network, and nested subnets.
-    ///
-    /// **Not idempotent, and cannot be**: `srgb → linear` applied twice is a
-    /// different colour, and no inspection of a stored number can tell how
-    /// many times it has been applied. Idempotence is the *format version's*
-    /// job — [`ProjectFile::from_archive`](../../ravel_project/struct.ProjectFile.html)
-    /// runs this only for an archive written before v8, and a v8 archive is
-    /// never converted again.
-    ///
-    /// The returned [`ColorMigrationReport`] lists what could not be
-    /// converted; the caller is expected to surface it.
-    pub fn linearize_colors(
-        self,
-        registry: &NodeRegistry,
-    ) -> (Self, color_upgrade::ColorMigrationReport) {
-        let report = std::cell::RefCell::new(color_upgrade::ColorMigrationReport::default());
-        let mut document =
-            self.map_graphs(|graph| color_upgrade::upgrade_graph(graph, registry, &report));
-
-        // Two authored colours live outside every graph, so the node walk
-        // above cannot see them.
-        let comp_ids: Vec<CompId> = document.compositions.keys().copied().collect();
-        for id in comp_ids {
-            let Some(comp) = document.compositions.get(&id) else {
-                continue;
-            };
-            let mut updated = (**comp).clone();
-            updated.background_color = color_upgrade::linearize_color(updated.background_color);
-            report.borrow_mut().converted += 3;
-            document
-                .compositions
-                .insert(id, std::sync::Arc::new(updated));
-        }
-        document.exposed_parameters =
-            document
-                .exposed_parameters
-                .map_defaults(|value| match value {
-                    crate::exposed::ExposedValue::Color(color) => {
-                        report.borrow_mut().converted += 3;
-                        crate::exposed::ExposedValue::Color(color_upgrade::linearize_color(color))
-                    }
-                    other => other,
-                });
-
-        (document, report.into_inner())
-    }
-
     /// Apply a graph rewrite to every layer network of each composition in
     /// the document. Rewrites that must also reach nested subnets compose this
     /// with [`graph_walk::map_subnets`].
-    pub(crate) fn map_graphs(mut self, upgrade: impl Fn(&Graph) -> Graph) -> Self {
+    pub fn map_graphs(mut self, upgrade: impl Fn(&Graph) -> Graph) -> Self {
         let comp_ids: Vec<CompId> = self.compositions.keys().copied().collect();
         for id in comp_ids {
             let Some(comp) = self.compositions.get(&id) else {
@@ -3157,64 +3065,6 @@ mod tests {
             .expect("subnet preserved");
         assert_eq!(center(&subnet, 30), vec![5.0, 6.0]);
         assert_eq!(folded.validate(), Ok(()));
-    }
-
-    /// `upgrade_curve_params` reaches every graph of the document: the flat
-    /// graph, each layer network, and a subnet inside a layer network.
-    #[test]
-    fn upgrade_curve_params_reaches_every_graph_of_the_document() {
-        use crate::graph::{Node, ParameterValue};
-        use crate::id::{DataTypeId, NodeId};
-
-        let v5_curve = |id: u64, points: &str| {
-            Node::new(NodeId::new(id), "field.curve_remap")
-                .with_input("field", &[DataTypeId::FIELD])
-                .with_output("field", DataTypeId::FIELD)
-                .with_param("points", ParameterValue::String(points.into()))
-        };
-        let remapped = |graph: &Graph, id: u64, input: f32| {
-            graph
-                .node(NodeId::new(id))
-                .unwrap_or_else(|| panic!("node {id}"))
-                .parameters
-                .iter()
-                .find(|p| p.key == "points")
-                .and_then(|p| p.value.as_curve())
-                .unwrap_or_else(|| panic!("node {id} has no curve"))
-                .evaluate(input)
-        };
-
-        let inner = Graph::new().add_node(v5_curve(30, "0:0,1:3")).unwrap();
-        let network = Graph::new()
-            .add_node(v5_curve(20, "0:0,1:2"))
-            .unwrap()
-            .add_node(
-                Node::new(NodeId::new(21), "subnet")
-                    .with_subnet(inner)
-                    .with_output("out", DataTypeId::FIELD),
-            )
-            .unwrap();
-        let comp = Composition::new(
-            CompId::new(100),
-            "Comp",
-            (64, 64),
-            FrameRate::new(30, 1),
-            100,
-        )
-        .add_layer(Layer::new(LayerId::new(200), "L", network));
-        let document = Document::new().with_composition(comp);
-
-        let upgraded = document.upgrade_curve_params();
-        let network = &upgraded.get_composition(CompId::new(100)).unwrap().layers[0].network;
-        assert_eq!(remapped(network, 20, 1.0), 2.0);
-        let subnet = network
-            .node(NodeId::new(21))
-            .unwrap()
-            .subnet
-            .clone()
-            .expect("subnet preserved");
-        assert_eq!(remapped(&subnet, 30, 1.0), 3.0);
-        assert_eq!(upgraded.validate(), Ok(()));
     }
 
     /// Loading upgrades parameter ports in two ways: a legacy pin that
@@ -4412,29 +4262,11 @@ mod tests {
         assert!((source.gain.evaluate(0.0, &ctx) - 1.0).abs() < f32::EPSILON);
     }
 
-    /// A `.ravprj` v8 audio source names its asset by the **display string**.
-    /// It must still load — the id is minted for the string and matched with
-    /// the asset table entry of that name (`asset_legacy`) — because that is
-    /// the only chance the v8 → v9 upgrade gets to see the name.
-    #[test]
-    fn a_v8_audio_source_reads_its_asset_key_as_an_id() {
-        let (source, keys) = asset_legacy::scoped(|| {
-            ron::from_str::<AudioSource>(r#"AudioSource(asset_id: "clip")"#).unwrap()
-        });
-        assert_ne!(source.asset_id, AssetId::UNSET, "the key names an asset");
-        assert_eq!(keys.id_of("clip"), Some(source.asset_id));
-    }
-
     /// An audio source with no asset behind it — the `audio` layer template's
-    /// starting state, and the pre-v9 empty-string spelling of the same thing.
+    /// starting state.
     #[test]
     fn an_audio_source_without_an_asset_is_unset() {
         assert_eq!(AudioSource::default().asset_id, AssetId::UNSET);
-        let (source, keys) = asset_legacy::scoped(|| {
-            ron::from_str::<AudioSource>(r#"AudioSource(asset_id: "")"#).unwrap()
-        });
-        assert_eq!(source.asset_id, AssetId::UNSET);
-        assert!(keys.is_empty(), "\"no asset\" consumes no id");
     }
 
     #[test]

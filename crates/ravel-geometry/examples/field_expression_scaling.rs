@@ -24,8 +24,8 @@
 use std::time::Instant;
 
 use ravel_core::eval::EvalContext;
-use ravel_core::geometry::{ExpressionField, Field, FieldSample};
 use ravel_core::types::{FrameRate, Vec2};
+use ravel_geometry::{ExpressionField, Field, FieldSample};
 
 const COUNTS: [usize; 3] = [1_000, 10_000, 100_000];
 const ROUNDS: usize = 9;

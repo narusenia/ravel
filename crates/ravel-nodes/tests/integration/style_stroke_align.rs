@@ -10,11 +10,11 @@
 //! `-3.5 <= d <= -0.5`, outside `0.5 <= d <= 3.5`.
 
 use ravel_core::eval::{EvalContext, EvalScope, Evaluator, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::{Geometry, Primitive, names};
 use ravel_core::graph::{Graph, Node, ParameterValue};
 use ravel_core::id::{EdgeId, InputPortIndex, NodeId, OutputPortIndex};
 use ravel_core::registry::NodeRegistry;
 use ravel_core::types::{FrameBuffer, FrameRate, NodeData, Vec2};
+use ravel_geometry::{Geometry, Primitive, names};
 use ravel_nodes::builtin::register_builtins;
 use ravel_nodes::rasterize::RasterizeProcessor;
 use ravel_nodes::style::StyleStrokeProcessor;

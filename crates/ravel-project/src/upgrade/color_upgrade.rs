@@ -54,12 +54,13 @@
 
 use std::cell::RefCell;
 
-use crate::animation::channel::{AnimationChannel, ChannelSource};
-use crate::animation::curve::KeyframeCurve;
-use crate::color::{ColorSpace, convert};
-use crate::graph::{Graph, Node, ParameterValue};
-use crate::id::{DataTypeId, NodeId};
-use crate::registry::NodeRegistry;
+use ravel_core::animation::channel::{AnimationChannel, ChannelSource};
+use ravel_core::animation::curve::KeyframeCurve;
+use ravel_core::color::{ColorSpace, convert};
+use ravel_core::composition::graph_walk;
+use ravel_core::graph::{Graph, Node, ParameterValue};
+use ravel_core::id::{DataTypeId, NodeId};
+use ravel_core::registry::NodeRegistry;
 
 /// One parameter the pass could not convert, or converted with a caveat.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,7 +119,7 @@ pub fn is_color_param(registry: &NodeRegistry, node: &Node, key: &str) -> Option
             .iter()
             .find(|p| p.key == "type")
             .and_then(|p| p.value.as_str())?;
-        return crate::registry::builtin::ATTRIBUTE_SET_TYPES
+        return ravel_core::registry::builtin::ATTRIBUTE_SET_TYPES
             .contains(&declared)
             .then_some(declared == "color");
     }
@@ -146,8 +147,8 @@ fn linearize(value: f32) -> f32 {
 }
 
 /// Reinterpret an RGBA colour, leaving alpha alone.
-pub(super) fn linearize_color(color: crate::types::Color) -> crate::types::Color {
-    crate::types::Color {
+pub(super) fn linearize_color(color: ravel_core::types::Color) -> ravel_core::types::Color {
+    ravel_core::types::Color {
         r: linearize(color.r),
         g: linearize(color.g),
         b: linearize(color.b),
@@ -224,7 +225,7 @@ pub(super) fn upgrade_graph(
     registry: &NodeRegistry,
     report: &RefCell<ColorMigrationReport>,
 ) -> Graph {
-    super::graph_walk::map_subnets(graph, &|level| upgrade_level(level, registry, report))
+    graph_walk::map_subnets(graph, &|level| upgrade_level(level, registry, report))
 }
 
 fn upgrade_level(
@@ -288,13 +289,12 @@ fn upgrade_level(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::animation::Interpolation;
-    use crate::graph::Parameter;
-    use crate::registry::test_fixtures::register_test_builtins;
+    use ravel_core::animation::Interpolation;
+    use ravel_core::graph::Parameter;
 
     fn registry() -> NodeRegistry {
         let mut registry = NodeRegistry::new();
-        register_test_builtins(&mut registry);
+        ravel_nodes::register_builtins(&mut registry);
         registry
     }
 
@@ -425,7 +425,7 @@ mod tests {
     /// its value only exists at evaluation time.
     #[test]
     fn expression_driven_colours_are_reported_not_converted() {
-        use crate::animation::channel::ParameterExpression;
+        use ravel_core::animation::channel::ParameterExpression;
 
         let expression = ChannelSource::Expression(ParameterExpression::new("t"));
         let node = set(
@@ -435,7 +435,7 @@ mod tests {
             "color",
             channel4([
                 expression.clone(),
-                ChannelSource::NodeOutput(NodeId::new(9), crate::id::OutputPortIndex(0)),
+                ChannelSource::NodeOutput(NodeId::new(9), ravel_core::id::OutputPortIndex(0)),
                 ChannelSource::Blend(
                     Box::new(ChannelSource::Constant(0.2)),
                     Box::new(ChannelSource::Constant(0.8)),

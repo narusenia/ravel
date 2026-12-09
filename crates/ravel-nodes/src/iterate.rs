@@ -26,10 +26,10 @@ use ravel_core::eval::{
     BindingValues, Bindings, EvalContext, EvalError, EvalScope, NodeProcessor, PathSegment, Rebind,
     ResolvedParams,
 };
-use ravel_core::geometry::{Geometry, names, ops};
 use ravel_core::graph::Node;
 use ravel_core::network as net;
 use ravel_core::types::{NodeData, PortRecord, Scalar};
+use ravel_geometry::{Geometry, names, ops};
 use std::sync::Arc;
 
 use crate::geometry::merge_pair;
@@ -196,10 +196,10 @@ mod tests {
     use super::*;
     use crate::net::{NetInProcessor, NetOutProcessor};
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{AttributeArray, Primitive};
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::types::{FrameRate, Vec2};
+    use ravel_geometry::{AttributeArray, Primitive};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const SOURCE: u64 = 1;

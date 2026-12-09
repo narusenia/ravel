@@ -9,7 +9,10 @@ paths:
 # Rust and architecture rules
 
 - Keep UI concerns out of `ravel-core`. Core graph, composition, evaluation,
-  and persistence logic must work without a live UI.
+  and persistence logic must work without a live UI. Keep procedural geometry
+  kernels / fields (`ravel-geometry`), text shaping (`ravel-text`), and legacy
+  `.ravprj` upgrades (`ravel-project`) out of `ravel-core` (ADR-0004) so edits
+  to those domains do not rebuild the whole workspace.
 - Preserve the immutable graph model. Graph mutations return a new `Graph` and
   use `imbl` plus `Arc` for structural sharing.
 - Preserve Hybrid Pull + Dirty Notification evaluation. Mark affected nodes

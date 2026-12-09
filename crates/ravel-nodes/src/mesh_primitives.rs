@@ -32,9 +32,9 @@ use std::sync::Arc;
 
 use anyhow::bail;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::{AttributeArray, Geometry, names};
 use ravel_core::graph::Node;
 use ravel_core::types::{NodeData, Vec2, Vec3};
+use ravel_geometry::{AttributeArray, Geometry, names};
 
 /// Most vertices one primitive node will build. A division count is an `Int`
 /// the user can type, and the cost is a product of them: this turns a slip of

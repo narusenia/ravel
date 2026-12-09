@@ -15,9 +15,9 @@
 use crate::builtin::has_transform_section;
 use crate::geometry::apply_transform;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::Geometry;
 use ravel_core::graph::Node;
 use ravel_core::types::NodeData;
+use ravel_geometry::Geometry;
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -87,11 +87,11 @@ mod tests {
     use super::*;
     use crate::geometry::GeometryTransformProcessor;
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{AttributeArray, names};
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::registry::TRANSFORM_SECTION_PARAMS;
     use ravel_core::types::{FrameBuffer, FrameRate, Vec2};
+    use ravel_geometry::{AttributeArray, names};
 
     fn ctx() -> EvalContext {
         EvalContext::new(0, FrameRate::new(30, 1), (64, 64))
@@ -374,11 +374,11 @@ mod declared_nodes {
     use crate::shape::RectProcessor;
     use crate::text::{LayoutProcessor, ToPathProcessor};
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{names, ops};
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::registry::NodeRegistry;
     use ravel_core::types::{FrameBuffer, FrameRate, Rect, Vec2};
+    use ravel_geometry::{names, ops};
 
     fn ctx() -> EvalContext {
         EvalContext::new(0, FrameRate::new(30, 1), (64, 64))

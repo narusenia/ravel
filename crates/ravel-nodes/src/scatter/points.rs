@@ -29,10 +29,10 @@ use std::sync::Arc;
 
 use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::rotation::Quat;
-use ravel_core::geometry::{AttributeArray, Domain, Geometry, Positions, names};
 use ravel_core::graph::Node;
 use ravel_core::types::{NodeData, Vec2, Vec3};
+use ravel_geometry::rotation::Quat;
+use ravel_geometry::{AttributeArray, Domain, Geometry, Positions, names};
 
 use super::{attach_instance_sources, populate_instances, populate_instances3, source_inputs};
 

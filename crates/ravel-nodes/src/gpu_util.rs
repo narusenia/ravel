@@ -10,8 +10,8 @@
 //! CPU-only processors (a readback happens only for GPU inputs).
 
 use anyhow::Context as _;
-use ravel_core::geometry::Geometry;
 use ravel_core::types::{FrameBuffer, NodeData};
+use ravel_geometry::Geometry;
 use ravel_gpu::{
     BindingDesc, BindingKind, BufferPool, GpuContext, GpuFrameBuffer, GpuGeometry, PooledTexture,
     ShaderVisibility, TextureFormat, TextureKey, TexturePool, TextureUsage,
@@ -488,8 +488,8 @@ mod shader_translation {
 #[cfg(test)]
 mod geometry_input {
     use super::*;
-    use ravel_core::geometry::AttributeArray;
     use ravel_core::types::Vec2;
+    use ravel_geometry::AttributeArray;
 
     fn rig() -> Option<(GpuContext, Arc<Mutex<BufferPool>>)> {
         let Some(ctx) = GpuContext::new_blocking().ok() else {

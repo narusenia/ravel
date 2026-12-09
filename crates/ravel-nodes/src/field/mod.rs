@@ -6,15 +6,15 @@
 use crate::gpu_util::ensure_cpu_geometry;
 use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams, ResolvedValue};
-use ravel_core::geometry::{
+use ravel_core::graph::{Node, ParameterValue};
+use ravel_core::types::{NodeData, Vec2};
+use ravel_geometry::{
     AddField, AngleField, AttributeField, BlendField, CombineMode, ComponentField, ComponentMask,
     ComposeField, ConstantField, CurlNoiseField, CurveRemapField, DirectionToField, DivideField,
     Domain, ExpressionField, FalloffField, FalloffShape, FieldApply, FieldValue, Geometry,
     GradientField, LengthField, MaxField, MinField, MultiplyField, NoiseField, NoiseType,
     RadialField, RampField, SubtractField, TimeField, TimeMode, apply_field, component_index,
 };
-use ravel_core::graph::{Node, ParameterValue};
-use ravel_core::types::{NodeData, Vec2};
 use std::sync::Arc;
 
 mod gpu;
@@ -85,7 +85,7 @@ impl NodeProcessor for DirectionToFieldProcessor {
                 let geometry = input
                     .downcast_ref::<Geometry>()
                     .ok_or_else(|| anyhow::anyhow!("field.direction_to: target is not Geometry"))?;
-                ravel_core::geometry::bounds_center(geometry)
+                ravel_geometry::bounds_center(geometry)
                     .map(|center| Vec2(center.0, center.1))
                     .unwrap_or_else(parameter_target)
             }
@@ -745,14 +745,14 @@ fn field_input(
 mod tests {
     use super::*;
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{
-        AttributeArray, AttributeSet, AttributeType, ConstantField, FieldSample, names,
-    };
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::param_curve::CurveParam;
     use ravel_core::param_ramp::RampParam;
     use ravel_core::types::{Color, FrameRate};
+    use ravel_geometry::{
+        AttributeArray, AttributeSet, AttributeType, ConstantField, FieldSample, names,
+    };
     use ravel_gpu::GpuGeometry;
 
     fn ctx() -> EvalContext {
@@ -1987,8 +1987,8 @@ mod tests {
     use crate::builtin::{
         FIELD_COMPONENTS, FIELD_COMPOSE, FIELD_MATH, VECTOR_CONSTRUCT, VECTOR_LENGTH, VECTOR_SPLIT,
     };
-    use ravel_core::geometry::Field;
     use ravel_core::types::{PortRecord, Scalar, Vec3, Vec4};
+    use ravel_geometry::Field;
 
     /// A field answering a fixed column, so a test can hand a transform a
     /// source of any attribute type.
@@ -2116,7 +2116,7 @@ mod tests {
     #[test]
     fn gradient_matches_the_analytic_gradient_of_a_scalar_field() {
         let source: Arc<dyn NodeData> = Arc::new(FieldValue::new(
-            ravel_core::geometry::ExpressionField::new("@P.x * 2 + @P.y * 3", 0.0),
+            ravel_geometry::ExpressionField::new("@P.x * 2 + @P.y * 3", 0.0),
         ));
         let node = Node::new(NodeId::new(1), "field.gradient")
             .with_input("field", &[DataTypeId::FIELD])

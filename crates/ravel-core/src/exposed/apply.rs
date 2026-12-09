@@ -670,7 +670,7 @@ fn asset_name_for(name: &str) -> String {
 /// [`MediaAssetEntry::exposed_owner`] existed, that name was the *only* record
 /// of which declaration had created an entry
 /// (`super::super::composition::asset_upgrade`).
-pub(crate) const EXPOSED_ASSET_NAME_PREFIX: &str = "exposed:";
+pub const EXPOSED_ASSET_NAME_PREFIX: &str = "exposed:";
 
 // ===========================================================================
 // Application

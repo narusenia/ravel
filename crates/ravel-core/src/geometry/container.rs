@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::attribute::{AttrName, AttributeArray, AttributeSet, AttributeType, GeometryError};
 use super::rotation::Quat;
-use super::{names, ops};
+use super::{bounds, names};
 use crate::id::DataTypeId;
 use crate::types::{GeometricData, NodeData, Rect, Transform2D, Vec2, Vec3, Vec4};
 
@@ -926,7 +926,7 @@ impl Geometry {
     /// reorder or remove primitives, which have to keep the list and the
     /// primitive attribute columns in step — building it up with
     /// [`Self::push_primitive`] would leave the old ones in front.
-    pub(crate) fn set_primitives(&mut self, primitives: Vec<Primitive>) {
+    pub fn set_primitives(&mut self, primitives: Vec<Primitive>) {
         self.primitives = primitives;
     }
 
@@ -1060,7 +1060,7 @@ impl Geometry {
         }
     }
 
-    pub(crate) fn attribute_set_mut(&mut self, domain: Domain) -> &mut AttributeSet {
+    pub fn attribute_set_mut(&mut self, domain: Domain) -> &mut AttributeSet {
         match domain {
             Domain::Point => &mut self.points,
             Domain::Primitive => &mut self.primitive_attrs,
@@ -1110,7 +1110,7 @@ impl Geometry {
     /// which is why the module next door can see it: a geometry's full extent
     /// is this unioned with what its instances stamp, and only one of the two
     /// needs the `P` column.
-    pub(super) fn positions_bounds(&self) -> Option<Rect> {
+    pub fn positions_bounds(&self) -> Option<Rect> {
         let positions = self.positions(Domain::Point)?.ok()?;
         let mut components = positions.iter3();
         let first = components.next()?;
@@ -1203,7 +1203,7 @@ impl GeometricData for Geometry {
     /// to tell "nothing" from "a point at the origin" asks `drawn_bounds`
     /// directly.
     fn bounds(&self) -> Rect {
-        ops::drawn_bounds(self).unwrap_or(Rect {
+        bounds::drawn_bounds(self).unwrap_or(Rect {
             x: 0.0,
             y: 0.0,
             width: 0.0,

@@ -10,16 +10,16 @@
 
 use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::absent::absent_column;
-use ravel_core::geometry::rotation::Quat;
-use ravel_core::geometry::{
+use ravel_core::graph::Node;
+use ravel_core::types::{NodeData, Vec2, Vec3};
+use ravel_geometry::absent::absent_column;
+use ravel_geometry::rotation::Quat;
+use ravel_geometry::{
     AttributeArray, AttributeSet, ConnectInterpolation, ConnectMode, Domain, Geometry,
     GeometryOpError, InstanceColumns, InstanceColumns3, InstanceImage, InstancePlacement3,
     InstanceSource, InstanceTransform, Measure, Primitive, SortMode, bounds_center, connect,
     group_selection, measure, names, resample, sort,
 };
-use ravel_core::graph::Node;
-use ravel_core::types::{NodeData, Vec2, Vec3};
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -203,7 +203,7 @@ pub fn apply_transform_in_group<'a>(
     };
     let points_spatial = matches!(
         geometry.positions(Domain::Point),
-        Some(Ok(ravel_core::geometry::Positions::D3(_)))
+        Some(Ok(ravel_geometry::Positions::D3(_)))
     );
     let point_linear = if points_spatial {
         spatial_linear
@@ -293,7 +293,7 @@ pub fn apply_transform_in_group<'a>(
         }
         let instances_spatial = matches!(
             geometry.positions(Domain::Instance),
-            Some(Ok(ravel_core::geometry::Positions::D3(_)))
+            Some(Ok(ravel_geometry::Positions::D3(_)))
         );
         if instances_spatial {
             compose_spatial_instances(&mut out, &spatial_linear, &in_instance)?;
@@ -558,7 +558,7 @@ fn transform_positions(
 /// list), and instances are appended A-then-B. Attribute columns are the
 /// **union** of both sides; a column missing on one side is filled with
 /// what a reader sees without that column for that side's rows
-/// (`ravel_core::geometry::absent`: `alpha` 1, an instance's `scale`
+/// (`ravel_geometry::absent`: `alpha` 1, an instance's `scale`
 /// (1, 1), a point's `pscale` 2, ...), and the typed zero for a name that is
 /// not reserved (Houdini semantics). A same-name
 /// type conflict is an error. Detail attributes take A wholesale (B's
@@ -828,7 +828,7 @@ impl NodeProcessor for GeometrySortProcessor {
 /// `geometry.blast`: delete the elements a Bool `group` attribute flags.
 ///
 /// An empty or unresolvable `group` deletes nothing (see
-/// [`ravel_core::geometry::blast`]); `invert` flips which side goes.
+/// [`ravel_geometry::blast`]); `invert` flips which side goes.
 pub struct GeometryBlastProcessor;
 
 impl NodeProcessor for GeometryBlastProcessor {
@@ -842,7 +842,7 @@ impl NodeProcessor for GeometryBlastProcessor {
     ) -> anyhow::Result<Arc<dyn NodeData>> {
         let geometry = geometry_input(inputs, 0, "geometry.blast")?;
         let domain = crate::attribute::domain_param(params, "domain", Domain::Point);
-        Ok(Arc::new(ravel_core::geometry::blast_with_options(
+        Ok(Arc::new(ravel_geometry::blast_with_options(
             geometry,
             domain,
             params.str_or("group", ""),
@@ -888,7 +888,7 @@ impl NodeProcessor for GeometryMeasureProcessor {
 /// `geometry.resample`: re-place the points of every path at even spacing.
 ///
 /// `length` wins when positive, otherwise `segments` decides; see
-/// [`ravel_core::geometry::resample`] for how attributes and corners behave.
+/// [`ravel_geometry::resample`] for how attributes and corners behave.
 pub struct GeometryResampleProcessor;
 
 impl NodeProcessor for GeometryResampleProcessor {
@@ -1022,10 +1022,10 @@ impl NodeProcessor for GeometryFromImageProcessor {
 mod tests {
     use super::*;
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::Primitive;
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::types::{Color, FrameBuffer, FrameRate};
+    use ravel_geometry::Primitive;
 
     fn ctx() -> EvalContext {
         EvalContext::new(0, FrameRate::new(30, 1), (64, 64))
@@ -1205,7 +1205,7 @@ mod tests {
         );
         assert_eq!(depth, 2, "from_image → scatter is two levels");
         assert!(
-            depth < ravel_core::geometry::MAX_INSTANCE_DEPTH,
+            depth < ravel_geometry::MAX_INSTANCE_DEPTH,
             "two levels stay inside the rasterizer's limit"
         );
     }
@@ -1847,7 +1847,7 @@ mod tests {
     fn a_non_uniform_transform_over_turned_instances_matches_expand_then_transform() {
         let mut glyph =
             Geometry::from_points(vec![Vec2(1.0, 0.0), Vec2(0.0, 2.0), Vec2(-1.0, 1.0)]);
-        glyph.push_primitive(ravel_core::geometry::Primitive::Path {
+        glyph.push_primitive(ravel_geometry::Primitive::Path {
             verts: 0..3,
             closed: true,
         });
@@ -1876,11 +1876,9 @@ mod tests {
             ("scale", ParameterValue::vec3(2.5, 0.6, 1.0)),
         ];
         let placed_then_flattened =
-            ravel_core::geometry::expand_instances(&transformed(&params, geo.clone())).unwrap();
-        let flattened_then_placed = transformed(
-            &params,
-            ravel_core::geometry::expand_instances(&geo).unwrap(),
-        );
+            ravel_geometry::expand_instances(&transformed(&params, geo.clone())).unwrap();
+        let flattened_then_placed =
+            transformed(&params, ravel_geometry::expand_instances(&geo).unwrap());
         let (a, b) = (
             point_positions(&placed_then_flattened),
             point_positions(&flattened_then_placed),
@@ -3563,8 +3561,8 @@ mod tests {
 
     // ----- normals and 3D instances ------------------------------------------
 
-    use ravel_core::geometry::{InstanceColumns3, expand_instances};
     use ravel_core::types::Vec4;
+    use ravel_geometry::{InstanceColumns3, expand_instances};
 
     fn near3(a: Vec3, b: Vec3) {
         assert!(

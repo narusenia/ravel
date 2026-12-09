@@ -370,10 +370,8 @@ mod tests {
 
     #[test]
     fn curve_matches_field_curve_remap_for_the_same_control_points() {
-        use ravel_core::geometry::{
-            ConstantField, CurveRemapField, Field, FieldSample, FieldValue,
-        };
         use ravel_core::types::Vec2;
+        use ravel_geometry::{ConstantField, CurveRemapField, Field, FieldSample, FieldValue};
 
         let curve = CurveParam::linear([(0.0, 0.0), (0.25, 0.8), (1.0, 0.2)]);
         let input = 0.5;
@@ -435,7 +433,7 @@ mod tests {
     /// `shape.rect` `width` parameter port, re-evaluated per frame.
     #[test]
     fn f_drives_a_shape_param_through_math() {
-        use ravel_core::geometry::{Geometry, names};
+        use ravel_geometry::{Geometry, names};
 
         let in_node = Node::new(NodeId::new(1), net::NET_IN_TYPE_KEY)
             .with_output(net::PORT_FRAME_INDEX, DataTypeId::SCALAR);

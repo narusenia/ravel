@@ -36,8 +36,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
-use crate::id::DataTypeId;
-use crate::types::NodeData;
+use ravel_core::id::DataTypeId;
+use ravel_core::types::NodeData;
 
 /// The face compiled into the binary, used as the resolution fallback.
 ///
@@ -45,7 +45,7 @@ use crate::types::NodeData;
 /// lives beside the file in `assets/fonts/` and has to travel with any release
 /// bundle). Regular alone: it costs ~123 KiB in every binary including
 /// `ravel-cli`, and a fallback needs one face, not a family.
-const FALLBACK_FONT: &[u8] = include_bytes!("../../../../assets/fonts/Geist-Regular.ttf");
+const FALLBACK_FONT: &[u8] = include_bytes!("../../../assets/fonts/Geist-Regular.ttf");
 
 /// The family a new `text.font` node asks for.
 ///

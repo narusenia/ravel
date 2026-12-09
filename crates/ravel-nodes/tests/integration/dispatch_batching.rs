@@ -9,10 +9,10 @@
 //! Requires a GPU adapter; tests skip gracefully without one.
 
 use ravel_core::eval::{EvalContext, Evaluator, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::{Geometry, Primitive};
 use ravel_core::graph::{Graph, Node, ParameterValue};
 use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
 use ravel_core::types::{FrameBuffer, FrameRate, NodeData, Vec2};
+use ravel_geometry::{Geometry, Primitive};
 use ravel_gpu::{
     GpuContext, GpuFrameBuffer, ShaderManager, TextureFormat, TextureKey, TexturePool, TextureUsage,
 };

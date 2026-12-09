@@ -13,9 +13,9 @@
 //! rather than a centre, and spacing by the **gap between edges**, which
 //! needs every element's size.
 
-use super::ops::instance_extents;
-use super::{Domain, Geometry, GeometryError, names};
-use crate::types::Vec2;
+use crate::ops::instance_extents;
+use ravel_core::geometry::{Domain, Geometry, GeometryError, names};
+use ravel_core::types::{Rect, Vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DistributeAxis {
@@ -110,7 +110,7 @@ pub fn distribute(
 
 /// Bounds of each primitive's points. A primitive with no points sits at the
 /// origin with no size.
-fn primitive_extents(geometry: &Geometry) -> Result<Vec<crate::types::Rect>, GeometryError> {
+fn primitive_extents(geometry: &Geometry) -> Result<Vec<Rect>, GeometryError> {
     let points = match geometry.positions(Domain::Point) {
         Some(positions) => positions?.require_planar("geometry.distribute")?.to_vec(),
         None => Vec::new(),
@@ -122,7 +122,7 @@ fn primitive_extents(geometry: &Geometry) -> Result<Vec<crate::types::Rect>, Geo
             let run = points.get(primitive.verts().clone()).unwrap_or(&[]);
             // `f32::min` / `max` skip NaN, which would hide a broken point.
             if run.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()) {
-                return crate::types::Rect {
+                return Rect {
                     x: f32::NAN,
                     y: f32::NAN,
                     width: f32::NAN,
@@ -137,7 +137,7 @@ fn primitive_extents(geometry: &Geometry) -> Result<Vec<crate::types::Rect>, Geo
                 lo = Vec2(lo.0.min(p.0), lo.1.min(p.1));
                 hi = Vec2(hi.0.max(p.0), hi.1.max(p.1));
             }
-            crate::types::Rect {
+            Rect {
                 x: lo.0,
                 y: lo.1,
                 width: hi.0 - lo.0,
@@ -226,8 +226,8 @@ fn shifts_wide(spans: &[(f64, f64)], mode: DistributeMode) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::ops::instance_extents;
-    use crate::geometry::{AttributeArray, Primitive};
+    use crate::ops::instance_extents;
+    use ravel_core::geometry::{AttributeArray, Primitive};
     use std::sync::Arc;
 
     /// One closed square-ish path per `(x, width)`, all 10 tall on y = 0..10.

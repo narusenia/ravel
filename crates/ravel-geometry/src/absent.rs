@@ -14,9 +14,11 @@
 //!
 //! [`expand_instances`]: super::ops::expand_instances
 
-use super::ops::{AttributeValue, broadcast_value};
-use super::{AttributeArray, AttributeType, Domain, Geometry, InstanceTransform, names};
-use crate::types::{Color, Vec2, Vec3, Vec4};
+use crate::ops::{AttributeValue, broadcast_value};
+use ravel_core::geometry::{
+    AttributeArray, AttributeType, Domain, Geometry, InstanceTransform, names,
+};
+use ravel_core::types::{Color, Vec2, Vec3, Vec4};
 
 /// Opacity of an element with no `alpha`.
 pub const DEFAULT_ALPHA: f32 = 1.0;
@@ -360,11 +362,11 @@ mod tests {
     fn two_path_geometry() -> Geometry {
         // Two 2-vertex paths, then one loose point.
         let mut geometry = Geometry::from_points(vec![Vec2(0.0, 0.0); 5]);
-        geometry.push_primitive(crate::geometry::Primitive::Path {
+        geometry.push_primitive(ravel_core::geometry::Primitive::Path {
             verts: 0..2,
             closed: false,
         });
-        geometry.push_primitive(crate::geometry::Primitive::Path {
+        geometry.push_primitive(ravel_core::geometry::Primitive::Path {
             verts: 2..4,
             closed: false,
         });

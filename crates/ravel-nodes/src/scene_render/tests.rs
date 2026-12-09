@@ -11,13 +11,11 @@
 use std::sync::{Arc, Mutex};
 
 use ravel_core::eval::{EvalContext, Evaluator, NodeProcessor, ResolvedParams};
-use ravel_core::geometry::{
-    AttributeArray, Geometry, InstanceImage, InstanceSource, Primitive, names,
-};
 use ravel_core::graph::Node;
 use ravel_core::id::NodeId;
 use ravel_core::scene::{Camera, Projection, Scene, SceneObject, Transform3D};
 use ravel_core::types::{Color, FrameBuffer, FrameRate, NodeData, Vec2, Vec3};
+use ravel_geometry::{AttributeArray, Geometry, InstanceImage, InstanceSource, Primitive, names};
 use ravel_gpu::{GpuContext, GpuFrameBuffer, ShaderManager, TexturePool};
 
 use super::prepare::{Blended, SceneParams, prepare};

@@ -386,12 +386,10 @@ mod tests {
         ev.register(NodeId::new(2), Arc::new(crate::shape::RectProcessor));
 
         let out = ev.evaluate(&graph, NodeId::new(2), &ctx()).unwrap();
-        let geometry = out
-            .downcast_ref::<ravel_core::geometry::Geometry>()
-            .unwrap();
+        let geometry = out.downcast_ref::<ravel_geometry::Geometry>().unwrap();
         let anchor = geometry
             .detail()
-            .get(ravel_core::geometry::names::ANCHOR)
+            .get(ravel_geometry::names::ANCHOR)
             .unwrap()
             .as_vec2("anchor")
             .unwrap();

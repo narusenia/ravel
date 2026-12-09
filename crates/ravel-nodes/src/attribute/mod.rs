@@ -6,13 +6,13 @@
 use crate::builtin::{ATTRIBUTE_SET_DEFAULT_TYPE, attribute_set_value_defaults};
 use anyhow::Context as _;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams, ResolvedValue};
-use ravel_core::geometry::{
+use ravel_core::graph::Node;
+use ravel_core::types::{Color, NodeData, Vec2, Vec3, Vec4};
+use ravel_geometry::{
     AggregateMode, AttributeArray, AttributeValue, CurveUMode, Domain, Geometry, TransferMode,
     attribute_delete, attribute_set_in_group, attribute_transfer, curve_u, path_sample,
     promote_attribute_in_group,
 };
-use ravel_core::graph::Node;
-use ravel_core::types::{Color, NodeData, Vec2, Vec3, Vec4};
 use std::sync::Arc;
 
 pub struct AttributeSetProcessor;
@@ -298,10 +298,10 @@ mod tests {
     use super::*;
     use crate::scatter::GridProcessor;
     use ravel_core::eval::Evaluator;
-    use ravel_core::geometry::{attribute_set, promote_attribute};
     use ravel_core::graph::{Graph, ParameterValue};
     use ravel_core::id::{DataTypeId, EdgeId, InputPortIndex, NodeId, OutputPortIndex};
     use ravel_core::types::FrameRate;
+    use ravel_geometry::{attribute_set, promote_attribute};
 
     fn ctx() -> EvalContext {
         EvalContext::new(0, FrameRate::new(30, 1), (100, 100))
@@ -373,7 +373,7 @@ mod tests {
     fn geometry_with_domains() -> Geometry {
         let mut geometry =
             Geometry::from_points(vec![Vec2(0.0, 0.0), Vec2(1.0, 0.0), Vec2(0.0, 1.0)]);
-        geometry.push_primitive(ravel_core::geometry::Primitive::Path {
+        geometry.push_primitive(ravel_geometry::Primitive::Path {
             verts: 0..3,
             closed: false,
         });
@@ -390,7 +390,7 @@ mod tests {
     fn transfer_geometry() -> Geometry {
         let mut geometry =
             Geometry::from_points(vec![Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(20.0, 0.0)]);
-        geometry.push_primitive(ravel_core::geometry::Primitive::Path {
+        geometry.push_primitive(ravel_geometry::Primitive::Path {
             verts: 0..3,
             closed: false,
         });
@@ -445,7 +445,7 @@ mod tests {
     fn transfer_target_geometry() -> Geometry {
         let mut geometry =
             Geometry::from_points(vec![Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(20.0, 0.0)]);
-        geometry.push_primitive(ravel_core::geometry::Primitive::Path {
+        geometry.push_primitive(ravel_geometry::Primitive::Path {
             verts: 0..3,
             closed: false,
         });
@@ -567,7 +567,7 @@ mod tests {
                 )
                 .unwrap();
             let mut geometry = Geometry::from_points(vec![Vec2(0.0, 0.0), Vec2(1.0, 0.0)]);
-            geometry.push_primitive(ravel_core::geometry::Primitive::Path {
+            geometry.push_primitive(ravel_geometry::Primitive::Path {
                 verts: 0..2,
                 closed: false,
             });
@@ -955,7 +955,7 @@ mod tests {
             assert_eq!(result.validate(), Ok(()), "{label} produced valid geometry");
             assert_eq!(
                 result.points().get("P").unwrap().attr_type(),
-                ravel_core::geometry::AttributeType::Vec3,
+                ravel_geometry::AttributeType::Vec3,
                 "{label} kept the position dimension"
             );
         }

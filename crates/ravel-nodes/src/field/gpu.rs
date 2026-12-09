@@ -61,13 +61,13 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::Context as _;
 use ravel_core::eval::EvalContext;
-use ravel_core::geometry::absent::derived_color_sources;
-use ravel_core::geometry::{
+use ravel_core::types::NodeData;
+use ravel_geometry::absent::derived_color_sources;
+use ravel_geometry::{
     APPLY_ROW_WIDTH, APPLY_WORKGROUP, ApplyKernelSpec, AttributeArray, AttributeLookup,
     AttributeType, Domain, Field, FieldApply, FieldProgram, Geometry, apply_kernel, created_column,
     created_column_type,
 };
-use ravel_core::types::NodeData;
 use ravel_gpu::{
     BindingDesc, BindingKind, BufferBinding, BufferDispatch, BufferPool, BufferUsage, GpuColumn,
     GpuContext, GpuGeometry, ShaderManager, ShaderVisibility,

@@ -11,7 +11,7 @@
 //! the domain's end — warns and is ignored rather than failing the evaluation,
 //! the same rule an unusable `group` name follows.
 
-use super::{AttributeArray, Domain, Geometry, GeometryError};
+use ravel_core::geometry::{AttributeArray, Domain, Geometry, GeometryError};
 
 /// One `start[-end][:step]` token. `end` is inclusive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,7 +116,7 @@ pub fn group_index(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::Vec2;
+    use ravel_core::types::Vec2;
 
     fn selected(text: &str, count: usize) -> Vec<usize> {
         select_indices(&parse_index_ranges(text), count)

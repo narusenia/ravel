@@ -845,7 +845,15 @@ pub fn register_builtin_catalog(catalog: &mut NodeCatalog) {
     });
     catalog.register_prefix(
         "comp.matte.",
-        Arc::new(|node, _svc| comp::CompMatteProcessor::from_node(node).map(|p| Arc::new(p) as _)),
+        Arc::new(|node, svc| {
+            comp::CompMatteGpuProcessor::from_node(
+                svc.ctx.clone(),
+                svc.shaders,
+                svc.pool.clone(),
+                node,
+            )
+            .map(|p| Arc::new(p) as _)
+        }),
     );
     catalog.register_prefix(
         "comp.merge.",

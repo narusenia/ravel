@@ -8,8 +8,9 @@
 | 該当 | `Cargo.toml:48-190`, `Cargo.lock` (966 パッケージ / 830 ユニーク名) |
 
 > **一部解決**: `SWEEP-1-01`（#665）で `tokio` / `bincode` を外し、`SWEEP-1-06`（#667）で
-> `toml` / `sha2` / `base64` / `zip` / `indicatif` / `criterion` を上げた（`cargo tree -d` 57 → 51）。
-> `toml` 0.8 と `base64` 0.22 は gpui 系の推移依存がまだ引く。残りは `SWEEP-1-07`〜`1-09`。
+> `toml` / `sha2` / `base64` / `zip` / `indicatif` / `criterion` を上げ、`OVERHAUL-0-04` の
+> `SWEEP-1-07`・`SWEEP-1-08`（#668）で `cpal 0.18` / `rubato 5.1` 移行と `im` → `imbl` 移行を完了。
+> 残りは `SWEEP-1-09`（`gpui-kit-ravel` フォークの推移依存揃え）。
 
 ## 現状
 

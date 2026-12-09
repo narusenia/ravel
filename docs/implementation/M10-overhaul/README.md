@@ -19,17 +19,17 @@
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
-| OVERHAUL-0-01 | 統合テスト 66 バイナリの集約（リンク爆発の解消） | REQ-INFRA-001 | — | 🟡 | — |
-| OVERHAUL-0-02 | CI ワークフローの重複排除と PR ゲート高速化 | REQ-INFRA-001 | OVERHAUL-0-01 | ⬜ | — |
-| OVERHAUL-0-03 | レガシー `Document.graph` 撤去・未使用 UI API 削除・`NodeRegistry` 一本化（SWEEP-1-03〜1-05） | — | OVERHAUL-0-01 | ⬜ | — |
-| OVERHAUL-0-04 | 依存整理の完了（`cpal`/`rubato`・`im→imbl`・`gpui-kit` 重複解消、SWEEP-1-07〜1-09） | — | OVERHAUL-0-03 | ⬜ | — |
+| OVERHAUL-0-01 | 統合テスト 66 バイナリの集約（リンク爆発の解消） | REQ-INFRA-001 | — | ✅ | #668 |
+| OVERHAUL-0-02 | CI ワークフローの重複排除と PR ゲート高速化 | REQ-INFRA-001 | OVERHAUL-0-01 | ✅ | #668 |
+| OVERHAUL-0-03 | レガシー `Document.graph` 撤去・未使用 UI API 削除・`NodeRegistry` 一本化（SWEEP-1-03〜1-05） | — | OVERHAUL-0-01 | ✅ | #668 |
+| OVERHAUL-0-04 | 依存整理の完了（`cpal`/`rubato`・`im→imbl`・`gpui-kit` 重複解消、SWEEP-1-07〜1-09；`1-07`/`1-08` は #668 で完了） | — | OVERHAUL-0-03 | 🟡 | — |
 
 ### Phase 1: コア分割と「1 ノード 1 定義」の新ノード基盤
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
-| OVERHAUL-1-01 | 宣言的ノード定義基盤とテンプレートの `ravel-nodes` 移設（PLUG-1, SWEEP-3-02） | REQ-CORE-001, REQ-PLUGIN-002 | OVERHAUL-0-04 | ⬜ | — |
-| OVERHAUL-1-02 | `IntChannel` 精度修正とパラメータ型の対称化（SWEEP-3-05） | REQ-CORE-003 | OVERHAUL-1-01 | ⬜ | — |
+| OVERHAUL-1-01 | 宣言的ノード定義基盤とテンプレートの `ravel-nodes` 移設（PLUG-1, SWEEP-3-02） | REQ-CORE-001, REQ-PLUGIN-002 | OVERHAUL-0-04 | ✅ | #668 |
+| OVERHAUL-1-02 | `IntChannel` 精度修正とパラメータ型の対称化（SWEEP-3-05） | REQ-CORE-003 | OVERHAUL-1-01 | 🟡 | — |
 | OVERHAUL-1-03 | `ravel-core` の分割（ジオメトリ演算・テキスト・レガシー移行分離、SWEEP-3-01/3-03/3-04） | REQ-CORE-001 | OVERHAUL-1-02 | ⬜ | — |
 | OVERHAUL-1-04 | `Composition`/`Graph` 索引化と `ravel-project → ravel-ui` 逆依存解消（SWEEP-3-06/3-07） | REQ-CORE-001 | OVERHAUL-1-03 | ⬜ | — |
 
@@ -37,7 +37,7 @@
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
-| OVERHAUL-2-01 | ノード命名・カテゴリ・共通パラメータ規約の確定と整理（無印廃止・Color/Image 整理・Scatter 整理） | REQ-CORE-001, REQ-MOGRAPH-001 | OVERHAUL-1-01 | ⬜ | — |
+| OVERHAUL-2-01 | ノード命名・カテゴリ・共通パラメータ規約の確定と整理（無印廃止・Color/Image 整理・Scatter 整理） | REQ-CORE-001, REQ-MOGRAPH-001 | OVERHAUL-1-01 | 🟡 | — |
 | OVERHAUL-2-02 | Noise 系統一と `evolution`・ノイズ種別・共通語彙の導入（`comp.noise` / `field.noise` / `field.curl_noise`） | REQ-MOGRAPH-001 | OVERHAUL-2-01, OVERHAUL-1-02 | ⬜ | — |
 | OVERHAUL-2-03 | Procedural・Effects パラメータ刷新と出力バグ修正（`glow.threshold`・`blur`・`fractal` 改名・SWEEP-5-18〜5-20） | REQ-MOGRAPH-001 | OVERHAUL-2-02 | ⬜ | — |
 | OVERHAUL-2-04 | 多態ポートによる型別ノード爆発の解消（`constant.vec*` / `vector.*` / `field.compose_*` 統合） | REQ-CORE-001 | OVERHAUL-2-01 | ⬜ | — |

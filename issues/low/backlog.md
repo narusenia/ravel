@@ -502,13 +502,6 @@ UI 側で種別判定を書き足すな」と書いており、`is_color_paramet
 
 ---
 
-**LOW-APP-18 | debt | `ViewStates<T>` が呼び出し元ゼロの公開 API**
-`crates/ravel-ui/src/lib.rs`（再公開）
-多重インスタンスのビュー状態はインスタンスごとに別エンティティであることで
-成立していて、この型は誰も使っていない。`LOW-APP-14` の
-`WindowPlacement`（配線されていない契約）と同じ形の負債。
-→ 配線するか削除する。
-
 **LOW-APP-19 | debt | detach した窓がドロップ位置ではなく画面中央に開く**
 `crates/ravel-app/src/window_host.rs`（`open` / `window_bounds_for`）
 `DockEvent::TabDetachRequested` はリリース位置を画面座標で運んでいるが、
@@ -654,6 +647,7 @@ Timeline と異なり、`OutlinerGpuiPanel::render` は毎回 `self.rows` を丸
 → `Arc` 共有と可視範囲のみの仮想化（または `uniform_list`）にする。
 
 **LOW-APP-34 | debt | 3 パネルに `Rc<Cell<...>>` の prepaint 捕捉セルが 10 個重複し、`ravel-ui` のクレート doc も古い**
+（**一部解決**: `OVERHAUL-0-03` / `SWEEP-1-04`（#668）で `ravel-ui/src/lib.rs` のクレート doc を `ravel-dock` / `ravel-widgets` 構成へ更新済み。残りは 3 パネルの `Rc<Cell<...>>` 共通化）
 `crates/ravel-app/src/panels/{timeline.rs, node_editor.rs, viewer.rs}`, `crates/ravel-ui/src/lib.rs:14`
 `timeline.rs`（5 個）・`node_editor.rs`（3 個）・`viewer.rs`（2 個）で prepaint ジオメトリをイベントハンドラへ渡す `Rc<Cell<...>>` パターンが重複している。また `ravel-ui/src/lib.rs:14` が今も「built on `gpui_component`'s dock/sheet」と旧構成を記述している。
 → 共通ヘルパーへ集約し、クレート doc を `ravel-dock` / `ravel-widgets` 構成へ更新する。

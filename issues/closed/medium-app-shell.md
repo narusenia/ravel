@@ -1671,3 +1671,31 @@ push は `bench` だけ毎回 failure（`check` は緑）。`bench` は main へ
 
 **severity の根拠**: bug。ビルドは CI の 1 ジョブだけだが、main を常時赤にして
 回帰検出を殺すので low ではない。
+
+---
+
+## MED-APP-14 | debt | NodeEditorPanel がプロジェクトのレジストリではなく自前の `NodeRegistry` を作る
+
+> **解決済み**: `OVERHAUL-0-03` / `SWEEP-1-05`（#668）。`NodeEditorPanel` が `ProjectState::shared_registry()` の `Arc<NodeRegistry>` を共有するよう統一し、プロジェクト不在時のみ組み込みへフォールバックするようにした（回帰テスト: `add_node_menu_uses_project_registry_templates`）。
+
+**該当**: `crates/ravel-app/src/panels/node_editor.rs:474`, `:497-498`
+
+パネルは自分のレジストリに `register_builtins` するが、
+authoritative なレジストリは `ProjectState` が所有している（Viewer は `project.registry()` を使う）。
+プロジェクトレジストリにのみ登録されたものは Add Node メニュー、`param_range` のクランプ、
+カテゴリ色から欠落する。2つが無言で乖離しうる。
+
+**修正方針**: レジストリを `ProjectState` から解決し、プロジェクトが無い場合のみ builtins にフォールバック。
+
+---
+
+## MED-APP-50 | debt | `AppShell.properties` が完全に未使用、かつ `PropertiesGpuiPanel` も自前の `NodeRegistry` を複製している
+
+> **解決済み**: `OVERHAUL-0-03` / `SWEEP-1-04`・`SWEEP-1-05`（#668）。未使用の `AppShell.properties` と `ravel_ui::panels::properties::PropertiesPanel` を削除し、`PropertiesGpuiPanel` が `ProjectState::shared_registry()` を共有するよう統一した（回帰テスト: `properties_panel_uses_project_registry_param_ranges`）。
+
+**該当**: `crates/ravel-ui/src/shell.rs:80, 197-204`, `crates/ravel-app/src/panels/properties.rs:2154, 2459`
+
+- `AppShell` がヘッドレスの `properties: ravel_ui::panels::properties::PropertiesPanel` を所有しているが、`ravel-app` のプロダクションコードから一切参照・更新されていない（`PropertiesGpuiPanel` は `SelectedPropertiesTarget` Global を直接読む）。
+- `PropertiesGpuiPanel::new` が `ProjectState.registry: Arc<NodeRegistry>` を使わず、毎回 `register_builtins` で自前の `NodeRegistry` を新規構築している（`MED-APP-14` で指摘された `NodeEditorPanel` と同じ重複）。
+
+**修正方針**: 未使用の `AppShell.properties` を配線するか削除し、`PropertiesGpuiPanel`（および `NodeEditorPanel`）が `ProjectState` の共有 `Arc<NodeRegistry>` を参照するよう統一する。

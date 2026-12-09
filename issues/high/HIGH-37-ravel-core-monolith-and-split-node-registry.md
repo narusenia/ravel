@@ -7,6 +7,8 @@
 | 領域 | ravel-core / ravel-nodes |
 | 該当 | `crates/ravel-core/src/`, `crates/ravel-core/src/registry/builtin.rs` (5,054 LOC), `crates/ravel-core/src/geometry/ops.rs` (8,936 LOC), `crates/ravel-core/src/eval.rs` (10,648 LOC), `crates/ravel-nodes/src/lib.rs:84-98` |
 
+> **一部解決**: `SWEEP-1-01`（#665）で未使用ランタイム・ジャーナル、`SWEEP-1-02`（#666）で `logging.rs` の依存、`OVERHAUL-1-01` / `SWEEP-3-02`（#668）で全 142 組込みノードテンプレートの `ravel-nodes` 移設（`ravel-core/src/registry/builtin.rs` は 5,054 → 168 行）まで完了。残りは `OVERHAUL-1-03`（ジオメトリ演算・テキスト・レガシー移行の分離）。
+
 ## 現状
 
 ### 1. `ravel-core` が 104,309 LOC（96 ファイル）の単一コンパイル単位に肥大化している

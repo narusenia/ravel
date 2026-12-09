@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | critical | 0 | — |
 | high | 11 | [high/](high/) — 1件1ファイル |
-| medium | 31 | [medium/](medium/) — 領域別6ファイル |
-| low | 52 | [low/backlog.md](low/backlog.md) — 1ファイル |
+| medium | 27 | [medium/](medium/) — 領域別6ファイル |
+| low | 51 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の
 `**解決済み**` 行に結果を記録する。一覧は [closed/README.md](closed/README.md)。
@@ -47,7 +47,7 @@
   `ProjectState` の 6 責務混在（34 フィールド）と主要 4 パネル（各 4.5k〜6.7k prod LOC、32〜45 フィールド）の巨大化
 - **[HIGH-39](high/HIGH-39-global-state-proliferation-and-split-selection.md)**
   39 個の GPUI `Global` 乱立と選択状態の 5 分割による手動同期チェーン・二重通知
-- 関連 medium: [medium/core-evaluator.md](medium/core-evaluator.md)（`MED-CORE-15`〜`18`）、[medium/app-shell.md](medium/app-shell.md)（`MED-APP-48`〜`51`）、[medium/media-audio.md](medium/media-audio.md)（`MED-MED-11`, `MED-MED-13`）
+- 関連 medium: [medium/core-evaluator.md](medium/core-evaluator.md)（`MED-CORE-16`〜`18`）、[medium/app-shell.md](medium/app-shell.md)（`MED-APP-48`〜`49`, `51`）、[medium/media-audio.md](medium/media-audio.md)（`MED-MED-11`, `MED-MED-13`）
 
 ### ランタイムパフォーマンス（GPU / 書き出し / UI）
 

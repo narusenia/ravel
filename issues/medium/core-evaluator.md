@@ -9,41 +9,6 @@
 
 ---
 
-## MED-CORE-09 | debt | テンプレートとプロセッサの対応を機械的に確かめるテストが無いので、登録忘れは「置けるが評価されない」ノードになる
-
-**該当**: `crates/ravel-nodes/src/lib.rs`（`processor_for_node` の巨大な
-`match`）、`crates/ravel-core/src/registry/builtin.rs`（`register_builtins`）
-
-ノードを足すには 2 か所に書く必要がある — レジストリに `NodeTemplate` を、
-`processor_for_node` に `type_key` の腕を。**片方を忘れてもコンパイルは通る**。
-テンプレートだけ足すと、Add Node に出て配線もできるが評価だけが `None` を
-返すノードができる。`docs/dev/add-node.md` は「忘れやすいもの」として
-名指ししているが、**コード側のガードは無い**。
-
-同種の抜けは他の資産では塞がれている: ロケールは
-`all_builtin_templates_have_a_label_in_every_locale` が全テンプレートを走査し、
-アイコンは `every_node_template_icon_is_embedded` が走査し、テンプレート数は
-`register_all_builtins` が数える。**評価経路だけが走査されていない。**
-
-**実害**: 中程度。壊れ方は「ノードを置いたのに何も出ない」で、原因が
-レジストリと処理系の食い違いだと分かるまで時間を食う。データは壊れない。
-
-**なぜ素朴なテストが書けないか**: `processor_for_node` は `GpuContext` を
-要求するので、「全テンプレートを回して `Some` が返ることを確かめる」テストは
-GPU アダプタが無い環境で通らない。
-
-**修正方針**: アダプタを要らない形にする。案としては、(a) `type_key` の
-集合を宣言的に持って両側から突き合わせる、(b) プロセッサ構築を GPU 依存から
-切り離して「構築できるか」だけを問える関数を出す、(c) アダプタ必須の
-スイープテストにして CI の GPU 有無で skip する。**(a) が最も安い**
-（`processor_for_node` の `match` の腕を配列から生成するか、逆に配列を
-match から導く）。
-
-**severity の根拠**: bug ではなく debt（現在の登録は全部揃っている）。
-low でないのは、`docs/dev/add-node.md` 自身が警告している穴が
-**ノードを足すたびに踏まれる可能性を持ち続ける**ため。2026-09-03 の
-`MOD-3` / `MOD-4` / `OPS-2` の実装で**3 回独立に指摘された**。
-
 ## MED-CORE-14 | debt | 評価失敗のメッセージが原因を落とし、ノード ID しか出ない
 
 **該当**: `crates/ravel-core/src/runtime/render.rs:271`
@@ -65,14 +30,6 @@ unsupported」が原因と推測。原因メッセージは表示されないの
 
 **修正方針**: 表示側でエラー連鎖を辿る（`anyhow` の `{:#}` 相当、または
 `std::error::Error::source` を順に連結）。ノード ID は型名とレイヤー名に解決して出す。
-
-## MED-CORE-15 | debt | レガシーの `Document.graph` が `Document.compositions` と並存し、全ドキュメント走査が二重化している
-
-**該当**: `crates/ravel-core/src/composition/mod.rs:900-922, 1554, 1570, 1607, 1896, 1917, 2123, 2209, 2314-2315`
-
-`Document` に「legacy flat graph」として `pub graph: Graph` が残っており、`compositions: im::HashMap<CompId, Arc<Composition>>` と並存している。そのため `composition/mod.rs` のドキュメント横断パス（8 箇所以上）が毎回 `self.graph` と全コンポジションのレイヤーネットワークの両方を二重走査している。
-
-**修正方針**: 旧フラットグラフの読み込み時マイグレーションのみを `ravel-project` 境界へ閉じ込め、`Document` 型から `graph: Graph` フィールドを撤去する。
 
 ## MED-CORE-16 | debt | `Composition.layers` の値保持・線形走査・手動チャネル列挙と、`Graph` の隣接索引欠如
 

@@ -257,3 +257,11 @@ retype しない。したがって旧文書を開くと:
 `crates/ravel-app/Cargo.toml:60`, `crates/ravel-app/src/workspace.rs:1327`
 macOS では GPUI が Metal ネイティブのため wgpu ホストデバイスを採用しないにもかかわらず、`ravel-app` の `wgpu` 依存が `cfg(not(target_os = "macos"))` でゲートされていない。
 → 非 macOS ターゲット依存へ移す（または実際に不要か精査して整理する）。
+
+**LOW-APP-18 | debt | `ViewStates<T>` が呼び出し元ゼロの公開 API**
+（**解決済み**: `OVERHAUL-0-03` / `SWEEP-1-04`（#668）。`crates/ravel-ui/src/view_state.rs` と `ravel_ui::ViewStates` の再公開を削除した）
+`crates/ravel-ui/src/lib.rs`（再公開）
+多重インスタンスのビュー状態はインスタンスごとに別エンティティであることで
+成立していて、この型は誰も使っていない。`LOW-APP-14` の
+`WindowPlacement`（配線されていない契約）と同じ形の負債。
+→ 配線するか削除する。

@@ -55,8 +55,8 @@ proc-macro のクレート名ハードコードだけだった。**gpui-pre へ�
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
-| PLUG-1 | `ProcessorRegistry` と組み込みの移設 | REQ-PLUGIN-002 / REQ-PLUGIN-004 | — | 🟡 | — |
-| PLUG-2 | manifest 形式とスキャン・ロード | REQ-PLUGIN-002 / REQ-PLUGIN-004 | PLUG-1, EXPO-1 ✅ | ⬜ | — |
+| PLUG-1 | `ProcessorRegistry` と組み込みの移設 | REQ-PLUGIN-002 / REQ-PLUGIN-004 | — | ✅ | #668 |
+| PLUG-2 | manifest 形式とスキャン・ロード | REQ-PLUGIN-002 / REQ-PLUGIN-004 | PLUG-1, EXPO-1 ✅ | 🟡 | — |
 | PLUG-3 | WGSL シェーダノード | REQ-PLUGIN-002 / REQ-PLUGIN-004 | PLUG-2, GPUBK-1 | ⬜ | — |
 | PLUG-4 | プラグインマネージャ UI | REQ-PLUGIN-002 / REQ-PLUGIN-004 | PLUG-3 | ⬜ | — |
 | PLUG-5 | WASM ジオメトリノード | REQ-PLUGIN-002 / REQ-PLUGIN-004 | PLUG-2 | ⬜ | — |

@@ -4281,7 +4281,7 @@ fn timings_never_outgrow_the_document(cx: &mut TestAppContext) {
     let stored = |cx: &mut TestAppContext| {
         cx.update(|cx| {
             cx.try_global::<NodeEvalTimings>()
-                .map(|t| t.0.clone())
+                .map(|t| (*t.0).clone())
                 .unwrap_or_default()
         })
     };

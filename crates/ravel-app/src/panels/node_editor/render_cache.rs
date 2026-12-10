@@ -5,6 +5,7 @@
 //! pass for [`super::NodeEditorPanel`].
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use gpui::*;
 use ravel_core::graph::Graph;
@@ -13,36 +14,57 @@ use ravel_core::registry::NodeCategory;
 use ravel_ui::node_editor::FlowDirection;
 
 use super::NodeEditorPanel;
-use crate::node_editor::painting::{self, EvalReadout};
+use crate::node_editor::painting::{self, CachedParamText, EvalReadout};
 
 /// Consolidated render/layout cache for the currently displayed graph,
-/// replacing six separate hash maps on [`NodeEditorPanel`].
+/// wrapped in `Arc` so `render()` shares every map with `O(1)` refcount bumps
+/// instead of cloning five maps on every repaint (`MED-UI-08`, `LOW-UI-01`).
 #[derive(Default)]
 pub(super) struct GraphRenderCache {
     /// Load readouts of the displayed nodes, already reduced to what the
     /// canvas draws.
-    pub(super) displayed_timings: HashMap<NodeId, EvalReadout>,
+    pub(super) displayed_timings: Arc<HashMap<NodeId, EvalReadout>>,
     /// Measured node box sizes at zoom 1.0.
-    pub(super) node_sizes: HashMap<NodeId, (f32, f32)>,
+    pub(super) node_sizes: Arc<HashMap<NodeId, (f32, f32)>>,
     /// Header tint category per node.
-    pub(super) node_categories: HashMap<NodeId, NodeCategory>,
+    pub(super) node_categories: Arc<HashMap<NodeId, NodeCategory>>,
     /// Localized display label per node.
-    pub(super) node_labels: HashMap<NodeId, String>,
+    pub(super) node_labels: Arc<HashMap<NodeId, String>>,
+    /// Pre-formatted parameter strings per node (`LOW-UI-01`).
+    pub(super) param_texts: Arc<HashMap<NodeId, CachedParamText>>,
+    /// Visible node IDs in ascending `z` order (`MED-UI-08`).
+    pub(super) z_order: Arc<Vec<NodeId>>,
     /// Measured width of each node's top-down label column (zoom 1.0).
     pub(super) label_widths: HashMap<NodeId, painting::LabelWidths>,
     /// Text -> width at zoom 1.0, keyed by `(monospace, text)`.
     pub(super) text_widths: HashMap<(bool, String), f32>,
 }
 
+impl GraphRenderCache {
+    pub(super) fn clear(&mut self) {
+        self.node_sizes = Arc::default();
+        self.node_categories = Arc::default();
+        self.node_labels = Arc::default();
+        self.param_texts = Arc::default();
+        self.z_order = Arc::default();
+        self.label_widths.clear();
+        self.displayed_timings = Arc::default();
+    }
+}
+
 impl NodeEditorPanel {
     pub(super) fn refresh_node_sizes(&mut self) {
-        self.render_cache.node_sizes = Self::compute_all_sizes(
+        self.render_cache.node_sizes = Arc::new(Self::compute_all_sizes(
             &self.graph,
             self.viewport.zoom,
             self.show_param_values,
             self.flow_direction,
             &self.render_cache.label_widths,
-        );
+        ));
+    }
+
+    pub(super) fn refresh_z_order(&mut self) {
+        self.render_cache.z_order = Arc::new(painting::z_ordered_ids(&self.graph));
     }
 
     /// Measure every node's label column at zoom 1.0 — the name and the widest
@@ -126,27 +148,31 @@ impl NodeEditorPanel {
     pub(super) fn refresh_graph_caches(&mut self, cx: &App) {
         // Nodes without a registered template (and synthetic ones) get no
         // header tint, so they are simply absent from the map.
-        self.render_cache.node_categories = self
-            .graph
-            .nodes()
-            .filter_map(|n| {
-                self.registry
-                    .get(&n.type_key)
-                    .map(|template| (n.id, template.category))
-            })
-            .collect();
+        self.render_cache.node_categories = Arc::new(
+            self.graph
+                .nodes()
+                .filter_map(|n| {
+                    self.registry
+                        .get(&n.type_key)
+                        .map(|template| (n.id, template.category))
+                })
+                .collect(),
+        );
         // A user rename wins over the locale entry; the paint path only
         // looks the map up.
-        self.render_cache.node_labels = self
-            .graph
-            .nodes()
-            .map(|n| (n.id, crate::node_locale::display_label(n, &self.registry)))
-            .collect();
+        self.render_cache.node_labels = Arc::new(
+            self.graph
+                .nodes()
+                .map(|n| (n.id, crate::node_locale::display_label(n, &self.registry)))
+                .collect(),
+        );
+        self.render_cache.param_texts = Arc::new(painting::build_param_text_cache(&self.graph));
+        self.refresh_z_order();
         // Labels first: the top-down label column is measured from them, and
         // the sizes read the measurement.
         self.measure_label_columns(cx);
         self.refresh_node_sizes();
-        self.render_cache.displayed_timings = Self::collect_readouts(&self.graph, cx);
+        self.render_cache.displayed_timings = Arc::new(Self::collect_readouts(&self.graph, cx));
     }
 
     /// Load readouts for the nodes of `graph`, from the published timings

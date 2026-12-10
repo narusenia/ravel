@@ -355,45 +355,110 @@ pub fn paint_background(bounds: &Bounds<Pixels>, bg: Hsla, window: &mut Window) 
     window.paint_quad(fill(*bounds, bg));
 }
 
+/// Base grid spacing in flow coordinates.
+const BASE_GRID_SPACING: f32 = 20.0;
+/// Minimum screen-space dot spacing before LOD doubles the step.
+const MIN_SCREEN_GRID_SPACING: f32 = 20.0;
+/// Upper bound on dot quads emitted in a single `paint_grid` pass (`HIGH-45`).
+pub const MAX_GRID_QUADS: usize = 3_000;
+
+/// Precomputed LOD grid geometry for one canvas size and viewport.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GridLayout {
+    pub step: u32,
+    pub spacing: f32,
+    pub dot_size: f32,
+    pub start_x: f32,
+    pub start_y: f32,
+    pub cols: usize,
+    pub rows: usize,
+}
+
+impl GridLayout {
+    /// Total number of dot quads this layout paints.
+    pub fn quad_count(&self) -> usize {
+        self.cols.saturating_mul(self.rows)
+    }
+}
+
+/// Compute the LOD grid layout for `viewport` over a canvas of `(width, height)`.
+///
+/// Returns `None` when zoomed too far out (`20.0 * zoom < 5.0`) or when the
+/// canvas has non-positive dimensions. Doubles the world step until screen
+/// spacing reaches at least `20 px` and total dot count stays within
+/// [`MAX_GRID_QUADS`], preventing the 82k-quad explosion at `zoom = 0.25`.
+pub fn compute_grid_layout(viewport: &Viewport, width: f32, height: f32) -> Option<GridLayout> {
+    if width <= 0.0 || height <= 0.0 || BASE_GRID_SPACING * viewport.zoom < 5.0 {
+        return None;
+    }
+
+    let mut step = 1u32;
+    let mut spacing = BASE_GRID_SPACING * viewport.zoom;
+    while spacing < MIN_SCREEN_GRID_SPACING {
+        step = step.saturating_mul(2);
+        spacing *= 2.0;
+    }
+    loop {
+        let start_x = viewport.x.rem_euclid(spacing);
+        let start_y = viewport.y.rem_euclid(spacing);
+        let cols = if start_x < width {
+            ((width - start_x) / spacing).ceil() as usize
+        } else {
+            0
+        };
+        let rows = if start_y < height {
+            ((height - start_y) / spacing).ceil() as usize
+        } else {
+            0
+        };
+        if cols.saturating_mul(rows) <= MAX_GRID_QUADS || step >= 1024 {
+            let dot_size = (1.5 * (viewport.zoom * step as f32).min(1.0)).max(1.0);
+            return Some(GridLayout {
+                step,
+                spacing,
+                dot_size,
+                start_x,
+                start_y,
+                cols,
+                rows,
+            });
+        }
+        step = step.saturating_mul(2);
+        spacing *= 2.0;
+    }
+}
+
 pub fn paint_grid(
     bounds: &Bounds<Pixels>,
     viewport: &Viewport,
     colors: &Colors,
     window: &mut Window,
 ) {
-    let spacing = 20.0 * viewport.zoom;
-    if spacing < 5.0 {
+    let bw: f32 = bounds.size.width.into();
+    let bh: f32 = bounds.size.height.into();
+    let Some(layout) = compute_grid_layout(viewport, bw, bh) else {
         return;
-    }
+    };
 
     let dot_color = Hsla {
         alpha: 0.3,
         ..colors.border
     };
-    let dot_size = 1.5 * viewport.zoom.min(1.0);
     let ox: f32 = bounds.origin.x.into();
     let oy: f32 = bounds.origin.y.into();
-    let bw: f32 = bounds.size.width.into();
-    let bh: f32 = bounds.size.height.into();
+    let half = layout.dot_size / 2.0;
+    let dot_extent = Size {
+        width: px(layout.dot_size),
+        height: px(layout.dot_size),
+    };
 
-    let start_x = viewport.x.rem_euclid(spacing);
-    let start_y = viewport.y.rem_euclid(spacing);
-
-    let mut x = start_x;
-    while x < bw {
-        let mut y = start_y;
-        while y < bh {
-            let dot = Bounds::new(
-                Point::new(px(ox + x - dot_size / 2.0), px(oy + y - dot_size / 2.0)),
-                Size {
-                    width: px(dot_size),
-                    height: px(dot_size),
-                },
-            );
+    for col in 0..layout.cols {
+        let x = layout.start_x + col as f32 * layout.spacing;
+        for row in 0..layout.rows {
+            let y = layout.start_y + row as f32 * layout.spacing;
+            let dot = Bounds::new(Point::new(px(ox + x - half), px(oy + y - half)), dot_extent);
             window.paint_quad(fill(dot, dot_color));
-            y += spacing;
         }
-        x += spacing;
     }
 }
 
@@ -439,6 +504,58 @@ fn step_points(flow: FlowDirection, sx: f32, sy: f32, tx: f32, ty: f32) -> [(f32
     }
 }
 
+/// Conservative margin around an edge's control-point/endpoint AABB to cover
+/// stroke width and arrowhead overhang (`MED-UI-08`, `LOW-UI-01`).
+const EDGE_CULL_MARGIN: f32 = 16.0;
+
+/// Whether an edge with local canvas endpoints `(sx, sy)` → `(tx, ty)` can
+/// intersect a viewport of size `(bw, bh)`.
+///
+/// Uses the convex hull of the cubic Bézier control points for `Bezier` edges
+/// so backward-looping curves whose endpoints lie slightly off-screen are still
+/// painted when their curve enters the viewport.
+pub fn edge_in_viewport(
+    sx: f32,
+    sy: f32,
+    tx: f32,
+    ty: f32,
+    flow: FlowDirection,
+    edge_style: super::EdgeStyle,
+    bw: f32,
+    bh: f32,
+) -> bool {
+    let (min_x, max_x, min_y, max_y) = match edge_style {
+        super::EdgeStyle::Bezier => {
+            let path = flow_bezier(flow, sx, sy, tx, ty);
+            let xs = [
+                path.source.0,
+                path.source_control.0,
+                path.target_control.0,
+                path.target.0,
+            ];
+            let ys = [
+                path.source.1,
+                path.source_control.1,
+                path.target_control.1,
+                path.target.1,
+            ];
+            (
+                xs.into_iter().fold(f32::INFINITY, f32::min),
+                xs.into_iter().fold(f32::NEG_INFINITY, f32::max),
+                ys.into_iter().fold(f32::INFINITY, f32::min),
+                ys.into_iter().fold(f32::NEG_INFINITY, f32::max),
+            )
+        }
+        super::EdgeStyle::Straight | super::EdgeStyle::Step => {
+            (sx.min(tx), sx.max(tx), sy.min(ty), sy.max(ty))
+        }
+    };
+    max_x + EDGE_CULL_MARGIN >= 0.0
+        && min_x - EDGE_CULL_MARGIN <= bw
+        && max_y + EDGE_CULL_MARGIN >= 0.0
+        && min_y - EDGE_CULL_MARGIN <= bh
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn paint_edges(
     graph: &Graph,
@@ -452,6 +569,8 @@ pub fn paint_edges(
 ) {
     let ox: f32 = bounds.origin.x.into();
     let oy: f32 = bounds.origin.y.into();
+    let bw: f32 = bounds.size.width.into();
+    let bh: f32 = bounds.size.height.into();
     let normal_color: Hsla = Hsla {
         alpha: 0.6,
         ..colors.muted_foreground
@@ -470,12 +589,15 @@ pub fn paint_edges(
             continue;
         }
 
-        let ((sx, sy), (tx, ty)) = edge_endpoints(edge, src_node, tgt_node, viewport, flow);
+        let ((lsx, lsy), (ltx, lty)) = edge_endpoints(edge, src_node, tgt_node, viewport, flow);
+        if !edge_in_viewport(lsx, lsy, ltx, lty, flow, edge_style, bw, bh) {
+            continue;
+        }
 
-        let sx = sx + ox;
-        let sy = sy + oy;
-        let tx = tx + ox;
-        let ty = ty + oy;
+        let sx = lsx + ox;
+        let sy = lsy + oy;
+        let tx = ltx + ox;
+        let ty = lty + oy;
 
         let highlight = colors.primary;
         let is_selected = selected_edges.contains(&edge.id);
@@ -674,6 +796,40 @@ impl EvalReadout {
     }
 }
 
+/// Pre-formatted parameter strings for one node, rebuilt only when the graph
+/// changes so `paint_nodes` does zero `format!` allocations per frame
+/// (`LOW-UI-01`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CachedParamText {
+    /// `(key, value)` strings for horizontal node bodies.
+    pub rows: Vec<(String, String)>,
+    /// `"key: value"` strings for vertical label columns.
+    pub lines: Vec<String>,
+}
+
+/// Build the parameter display-string cache for every visible node in `graph`.
+pub fn build_param_text_cache(graph: &Graph) -> HashMap<NodeId, CachedParamText> {
+    graph
+        .nodes()
+        .filter(|n| !n.metadata.synthetic)
+        .map(|node| {
+            let mut rows = Vec::with_capacity(node.parameters.len());
+            let mut lines = Vec::with_capacity(node.parameters.len());
+            for param in &node.parameters {
+                let value = param_value_text(&param.value);
+                lines.push(format!("{}: {value}", param.key));
+                rows.push((param.key.clone(), value));
+            }
+            (node.id, CachedParamText { rows, lines })
+        })
+        .collect()
+}
+
+/// Visible (non-synthetic) node IDs in ascending `z` order (`MED-UI-08`).
+pub fn z_ordered_ids(graph: &Graph) -> Vec<NodeId> {
+    z_ordered(graph).into_iter().map(|n| n.id).collect()
+}
+
 /// Visible (non-synthetic) nodes in paint order: ascending `metadata.z`,
 /// ties keeping graph iteration order (stable sort). The last element
 /// paints frontmost; hit tests walk the same order and keep the last hit
@@ -687,6 +843,7 @@ pub fn z_ordered(graph: &Graph) -> Vec<&std::sync::Arc<Node>> {
 #[allow(clippy::too_many_arguments)]
 pub fn paint_nodes(
     graph: &Graph,
+    z_order: &[NodeId],
     viewport: &Viewport,
     bounds: &Bounds<Pixels>,
     selected: &HashSet<NodeId>,
@@ -694,6 +851,7 @@ pub fn paint_nodes(
     timings: &HashMap<NodeId, EvalReadout>,
     categories: &HashMap<NodeId, NodeCategory>,
     labels: &HashMap<NodeId, String>,
+    param_texts: &HashMap<NodeId, CachedParamText>,
     show_param_values: bool,
     flow: FlowDirection,
     colors: &Colors,
@@ -706,7 +864,13 @@ pub fn paint_nodes(
     let bh: f32 = bounds.size.height.into();
     let z = viewport.zoom;
 
-    for node in z_ordered(graph) {
+    for &node_id in z_order {
+        let Some(node) = graph.node(node_id) else {
+            continue;
+        };
+        if node.metadata.synthetic {
+            continue;
+        }
         let (sw, sh) = node_sizes
             .get(&node.id)
             .copied()
@@ -727,6 +891,7 @@ pub fn paint_nodes(
                 .get(&node.id)
                 .map(String::as_str)
                 .unwrap_or(&node.type_key),
+            param_texts.get(&node.id),
             wx,
             wy,
             sw,
@@ -778,6 +943,7 @@ const HEADER_TINT_ALPHA: f32 = 0.18;
 fn paint_single_node(
     node: &Node,
     label: &str,
+    cached_params: Option<&CachedParamText>,
     x: f32,
     y: f32,
     w: f32,
@@ -952,6 +1118,7 @@ fn paint_single_node(
         paint_vertical_label(
             node,
             label,
+            cached_params,
             (x, y),
             (face_w, face_h),
             // The label column is whatever the extent leaves beside the box:
@@ -1073,22 +1240,31 @@ fn paint_single_node(
 
         for (i, param) in node.parameters.iter().enumerate().take(rows) {
             let py = params_base_y + i as f32 * param_row_h;
+            let cached_row = cached_params.and_then(|c| c.rows.get(i));
+            let key_str = cached_row.map_or(param.key.as_str(), |(k, _)| k.as_str());
             let key_w = paint_mono_text_measured(
-                &param.key,
+                key_str,
                 Point::new(px(x + pad), px(py)),
                 font_param,
                 dim(colors.muted_foreground),
                 window,
                 cx,
             );
-            let val_str = param_value_text(&param.value);
+            let fallback_val;
+            let val_str = match cached_row {
+                Some((_, v)) => v.as_str(),
+                None => {
+                    fallback_val = param_value_text(&param.value);
+                    fallback_val.as_str()
+                }
+            };
             // The value is right-aligned against a fixed node width, so a long
             // one — a vec4, a long string — would otherwise run back over the
             // key on its left.
             let avail = (w - pad * 2.0 - key_w - BASE_PARAM_KEY_VALUE_GAP * z).max(0.0);
             let mono = crate::fonts::mono_font(cx);
             let shaped = shape_elided(
-                &val_str,
+                val_str,
                 font_param,
                 &mono,
                 dim(colors.foreground),
@@ -1141,6 +1317,7 @@ fn param_value_text(value: &ParameterValue) -> String {
 fn paint_vertical_label(
     node: &Node,
     label: &str,
+    cached_params: Option<&CachedParamText>,
     origin: (f32, f32),
     box_size: (f32, f32),
     column_w: f32,
@@ -1211,9 +1388,16 @@ fn paint_vertical_label(
     let font_param = VERTICAL_VALUE_FONT * z;
     let mono = crate::fonts::mono_font(cx);
     for (i, param) in node.parameters.iter().enumerate().take(rows) {
-        let text = param_line(param);
+        let fallback_line;
+        let text = match cached_params.and_then(|c| c.lines.get(i)) {
+            Some(line) => line.as_str(),
+            None => {
+                fallback_line = param_line(param);
+                fallback_line.as_str()
+            }
+        };
         shape_elided(
-            &text,
+            text,
             font_param,
             &mono,
             dim(colors.muted_foreground),
@@ -2002,6 +2186,71 @@ mod tests {
 
         let order: Vec<u64> = z_ordered(&graph).iter().map(|n| n.metadata.z).collect();
         assert_eq!(order, vec![1, 8]);
+    }
+
+    #[test]
+    fn grid_lod_bounds_quad_count_across_zoom_levels() {
+        for zoom in [0.25f32, 1.0, 4.0] {
+            let vp = Viewport {
+                x: 17.5,
+                y: -42.0,
+                zoom,
+            };
+            let layout = compute_grid_layout(&vp, 1920.0, 1080.0).expect("grid visible at zoom");
+            assert!(
+                layout.quad_count() <= MAX_GRID_QUADS,
+                "zoom {zoom} emitted {} quads (> {MAX_GRID_QUADS})",
+                layout.quad_count()
+            );
+            assert!(
+                layout.spacing >= MIN_SCREEN_GRID_SPACING,
+                "zoom {zoom} spacing {} must stay >= {MIN_SCREEN_GRID_SPACING}",
+                layout.spacing
+            );
+        }
+        let too_far_out = Viewport {
+            x: 0.0,
+            y: 0.0,
+            zoom: 0.24,
+        };
+        assert!(compute_grid_layout(&too_far_out, 1920.0, 1080.0).is_none());
+    }
+
+    #[test]
+    fn offscreen_edges_are_culled_while_visible_and_crossing_curves_stay_visible() {
+        for style in [
+            super::super::EdgeStyle::Bezier,
+            super::super::EdgeStyle::Straight,
+            super::super::EdgeStyle::Step,
+        ] {
+            for flow in [FlowDirection::Horizontal, FlowDirection::Vertical] {
+                assert!(
+                    !edge_in_viewport(-500.0, -400.0, -200.0, -100.0, flow, style, 800.0, 600.0),
+                    "{style:?} {flow:?} completely off-screen edge must be culled"
+                );
+                assert!(
+                    !edge_in_viewport(900.0, 700.0, 1200.0, 900.0, flow, style, 800.0, 600.0),
+                    "{style:?} {flow:?} beyond bottom-right edge must be culled"
+                );
+                assert!(
+                    edge_in_viewport(-100.0, 300.0, 900.0, 300.0, flow, style, 800.0, 600.0),
+                    "{style:?} {flow:?} spanning across viewport must stay visible"
+                );
+            }
+        }
+        // Backward-looping Bézier whose endpoints sit just outside the right
+        // edge, but whose curve loop bulges inside if close enough, or far
+        // outside when distant.
+        assert!(!edge_in_viewport(
+            2000.0,
+            300.0,
+            1900.0,
+            300.0,
+            FlowDirection::Horizontal,
+            super::super::EdgeStyle::Bezier,
+            800.0,
+            600.0,
+        ));
     }
 
     #[test]

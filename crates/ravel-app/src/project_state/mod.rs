@@ -84,8 +84,11 @@ impl Global for ProjectStateHandle {}
 
 /// Durable shared state: latest per-node evaluation durations, merged across
 /// background evaluations. Read by the node editor's load readout.
+///
+/// Wrapped in `Arc` so reading or publishing timings does not deep-clone the
+/// whole map twice per evaluation update (`LOW-UI-02`).
 #[derive(Clone, Default)]
-pub struct NodeEvalTimings(pub HashMap<NodeId, Duration>);
+pub struct NodeEvalTimings(pub Arc<HashMap<NodeId, Duration>>);
 
 impl Global for NodeEvalTimings {}
 

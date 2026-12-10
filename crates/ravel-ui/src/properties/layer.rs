@@ -2607,7 +2607,7 @@ mod tests {
         );
         let comp = {
             let mut c = comp.clone();
-            c.layers[0] = target.clone();
+            c.layers.set(0, target.clone());
             c
         };
         assert_eq!(matte_picker(&target, &comp).0, "2");

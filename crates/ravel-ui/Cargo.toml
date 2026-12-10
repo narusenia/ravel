@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 ravel-core = { workspace = true }
+ravel-project = { workspace = true }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true }

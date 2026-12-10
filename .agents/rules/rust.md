@@ -65,11 +65,11 @@ paths:
   for, so replacing the backend changes those signatures too. That is the
   definition of the interop boundary, not a leak through it.
 - Keep the headless crates GUI-free **by construction**, not by convention.
-  `ravel-project` depends on `ravel-core` and `ravel-ui` only, never on `gpui`,
-  so a headless caller can load and save projects. `ravel-cli` additionally
-  depends on none of `gpui`, `ravel-ui`, `ravel-dock`, `ravel-app`. A
-  dependency edge is what makes this checkable at all; without it "headless"
-  is a claim nobody can verify.
+  `ravel-project` depends on `ravel-core` only, never on `ravel-ui` or `gpui`,
+  so a headless caller can load and save projects without pulling in the UI
+  shell. `ravel-cli` additionally depends on none of `gpui`, `ravel-ui`,
+  `ravel-dock`, `ravel-app`. A dependency edge is what makes this checkable at
+  all; without it "headless" is a claim nobody can verify.
 - **Build the CLI with `cargo build -p ravel-cli`, never as part of a
   `--workspace` build.** Cargo unifies features across one build, so
   `ravel-app`'s `ravel-audio/playback` reaches `ravel-cli` too and the binary

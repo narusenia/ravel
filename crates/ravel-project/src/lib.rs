@@ -60,6 +60,7 @@ pub mod paths;
 pub mod settings;
 pub mod subgraph_template;
 pub mod timestamp;
+pub mod ui_prefs;
 pub mod ui_state;
 pub mod upgrade;
 
@@ -77,7 +78,6 @@ use crate::manifest::{Manifest, RationalRate, Resolution};
 use crate::settings::{ResolvedSettings, SettingsLayer};
 use crate::ui_state::UiState;
 use crate::upgrade::LegacyAssetKeys;
-use ravel_ui::layout_doc::LayoutDocument;
 
 /// Aggregate error type for project load/save operations.
 #[derive(Debug, Error)]
@@ -108,9 +108,6 @@ pub enum ProjectError {
 
     #[error("failed to parse settings.toml: {0}")]
     SettingsParse(#[from] toml::de::Error),
-
-    #[error("failed to serialize workspace_layout.toml: {0}")]
-    WorkspaceLayoutSerialize(#[source] ravel_ui::layout_doc::LayoutDocError),
 
     #[error("failed to serialize settings.toml: {0}")]
     SettingsSerialize(#[from] toml::ser::Error),
@@ -149,13 +146,13 @@ pub struct ProjectFile {
     /// composition switch is neither an undo step nor a saved diff
     /// (REQ-UI-013).
     pub ui_state: UiState,
-    /// The workspace layout this project ships, when its author opted in.
+    /// The workspace layout this project ships, encoded as TOML when its
+    /// author opted in (`workspace_layout.toml`).
     ///
-    /// `None` — the default, and what every project written before this entry
-    /// existed has — means "open me in whatever layout the user works in".
-    /// A layout that *is* present applies to that session only; it never
-    /// becomes the user's own default (`ravel-app`'s `layout_persist`).
-    pub workspace_layout: Option<LayoutDocument>,
+    /// Kept as raw TOML text here so `ravel-project` (and headless `ravel-cli`)
+    /// stays free of `ravel-ui`'s layout tree; the GUI parses and encodes it
+    /// with `ravel_ui::layout_doc::LayoutDocument` at the app boundary.
+    pub workspace_layout: Option<String>,
 }
 
 impl ProjectFile {
@@ -247,15 +244,11 @@ impl ProjectFile {
         // failing the save — the read direction degrades the same way, and
         // losing the document because its window arrangement would not encode
         // is never the right trade.
-        if let Some(layout) = &self.workspace_layout {
-            match layout.to_toml() {
-                Ok(toml) => {
-                    archive.insert(container::entry::WORKSPACE_LAYOUT, toml.into_bytes());
-                }
-                Err(err) => {
-                    tracing::warn!(%err, "omitting unencodable workspace_layout.toml");
-                }
-            }
+        if let Some(layout_toml) = &self.workspace_layout {
+            archive.insert(
+                container::entry::WORKSPACE_LAYOUT,
+                layout_toml.as_bytes().to_vec(),
+            );
         }
 
         Ok(archive)
@@ -545,11 +538,7 @@ impl ProjectFile {
         let workspace_layout = archive
             .get(container::entry::WORKSPACE_LAYOUT)
             .and_then(|bytes| match std::str::from_utf8(bytes) {
-                Ok(text) => LayoutDocument::from_toml(text)
-                    .inspect_err(|err| {
-                        tracing::warn!(%err, "ignoring unreadable workspace_layout.toml");
-                    })
-                    .ok(),
+                Ok(text) => Some(text.to_owned()),
                 Err(err) => {
                     tracing::warn!(%err, "ignoring non-UTF-8 workspace_layout.toml");
                     None
@@ -838,6 +827,7 @@ pub fn read_created_at(path: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
+    use crate::ui_prefs::ViewerResolution;
     use ravel_core::animation::channel::AnimationChannel;
     use ravel_core::animation::curve::KeyframeCurve;
     use ravel_core::animation::interpolation::Interpolation;
@@ -854,8 +844,16 @@ mod tests {
     };
     use ravel_core::network as net;
     use ravel_core::runtime::playback::LoopRange;
-    use ravel_ui::panels::viewer::ViewerResolution;
     use std::collections::BTreeMap;
+
+    fn update_composition(
+        doc: &Document,
+        comp_id: CompId,
+        f: impl FnOnce(Composition) -> Composition,
+    ) -> Option<Document> {
+        let comp = doc.get_composition(comp_id)?.as_ref().clone();
+        Some(doc.clone().with_composition(f(comp)))
+    }
 
     use crate::manifest::CURRENT_FORMAT_VERSION;
     use crate::settings::{ColorLayer, ProxyMode};
@@ -1057,7 +1055,7 @@ mod tests {
         let mut project = demo_project();
         let root = project.document.root_comp.expect("root comp");
         let placed = vec![Guide::vertical(960.0), Guide::horizontal(120.5)];
-        project.document = ravel_ui::document::update_composition(&project.document, root, {
+        project.document = update_composition(&project.document, root, {
             let placed = placed.clone();
             |mut comp| {
                 comp.guides = placed;
@@ -1133,11 +1131,10 @@ mod tests {
 
         let mut project = demo_project();
         let root = project.document.root_comp.expect("root comp");
-        project.document =
-            ravel_ui::document::update_composition(&project.document, root, |comp| {
-                comp.add_layer(Layer::new(LayerId::new(21), "Driven", network))
-            })
-            .expect("the root composition");
+        project.document = update_composition(&project.document, root, |comp| {
+            comp.add_layer(Layer::new(LayerId::new(21), "Driven", network))
+        })
+        .expect("the root composition");
 
         let back = ProjectFile::from_archive(&project.to_archive().unwrap()).unwrap();
         assert_eq!(
@@ -1196,11 +1193,10 @@ mod tests {
 
         let mut project = demo_project();
         let root = project.document.root_comp.expect("root comp");
-        project.document =
-            ravel_ui::document::update_composition(&project.document, root, |comp| {
-                comp.add_layer(Layer::new(LayerId::new(9), "Referrer", network))
-            })
-            .expect("the root composition");
+        project.document = update_composition(&project.document, root, |comp| {
+            comp.add_layer(Layer::new(LayerId::new(9), "Referrer", network))
+        })
+        .expect("the root composition");
         project.manifest.format_version = 12;
 
         let back = ProjectFile::from_archive(&project.to_archive().unwrap()).unwrap();
@@ -1251,12 +1247,11 @@ mod tests {
 
         let mut project = demo_project();
         let root = project.document.root_comp.expect("root comp");
-        project.document =
-            ravel_ui::document::update_composition(&project.document, root, |comp| {
-                comp.add_layer(Layer::new(LayerId::new(7), "Target", Graph::new()))
-                    .add_layer(Layer::new(LayerId::new(8), "Referrer", network))
-            })
-            .expect("the root composition");
+        project.document = update_composition(&project.document, root, |comp| {
+            comp.add_layer(Layer::new(LayerId::new(7), "Target", Graph::new()))
+                .add_layer(Layer::new(LayerId::new(8), "Referrer", network))
+        })
+        .expect("the root composition");
         project.manifest.format_version = 12;
 
         let back = ProjectFile::from_archive(&project.to_archive().unwrap()).unwrap();
@@ -1387,12 +1382,11 @@ mod tests {
 
         let mut project = demo_project();
         let root = project.document.root_comp.expect("root comp");
-        project.document =
-            ravel_ui::document::update_composition(&project.document, root, |comp| {
-                comp.add_layer(Layer::new(LayerId::new(21), "Target", target.clone()))
-                    .add_layer(Layer::new(LayerId::new(22), "Referrer", referrer.clone()))
-            })
-            .expect("the root composition");
+        project.document = update_composition(&project.document, root, |comp| {
+            comp.add_layer(Layer::new(LayerId::new(21), "Target", target.clone()))
+                .add_layer(Layer::new(LayerId::new(22), "Referrer", referrer.clone()))
+        })
+        .expect("the root composition");
         project.manifest.format_version = 12;
 
         let back = ProjectFile::from_archive(&project.to_archive().unwrap()).unwrap();
@@ -1642,16 +1636,9 @@ mod tests {
 
     // -- workspace_layout.toml (opt-in, DOCK-9) ------------------------------
 
-    fn demo_layout() -> LayoutDocument {
-        LayoutDocument::new(
-            ravel_ui::layout::WorkspaceLayout::new(ravel_ui::layout::LayoutNode::area(vec![
-                ravel_ui::layout::PanelInstance::new(
-                    ravel_ui::layout::PanelInstanceId(0),
-                    ravel_ui::panel::PanelKind::NodeGraph,
-                ),
-            ]))
-            .unwrap(),
-        )
+    fn demo_layout_toml() -> String {
+        "layout_version = 1\n[layout]\n[[layout.windows]]\nid = 0\n[layout.windows.root]\ntype = \"area\"\nactive = 0\n[[layout.windows.root.tabs]]\nid = 0\nkind = \"node_graph\"\n"
+            .to_owned()
     }
 
     /// An ordinary save writes no layout entry at all, so opting out costs
@@ -1670,38 +1657,27 @@ mod tests {
     #[test]
     fn an_embedded_layout_roundtrips_without_bumping_the_format_version() {
         let mut project = demo_project();
-        project.workspace_layout = Some(demo_layout());
+        project.workspace_layout = Some(demo_layout_toml());
 
         let archive = project.to_archive().unwrap();
         assert!(archive.get(container::entry::WORKSPACE_LAYOUT).is_some());
         let back = ProjectFile::from_archive(&archive).unwrap();
-        assert_eq!(back.workspace_layout, Some(demo_layout()));
+        assert_eq!(back.workspace_layout, Some(demo_layout_toml()));
         assert_eq!(back.manifest.format_version, CURRENT_FORMAT_VERSION);
         assert_eq!(back.document, project.document);
     }
 
-    /// A corrupt or future-versioned layout entry must not cost the user their
-    /// project: it loads as "no embedded layout".
+    /// Non-UTF-8 bytes in `workspace_layout.toml` must not cost the user their
+    /// project: the entry degrades to `None`.
     #[test]
-    fn an_unreadable_embedded_layout_degrades_to_none() {
-        let future = format!(
-            "layout_version = {}\n[layout]\n",
-            ravel_ui::layout_doc::LAYOUT_VERSION + 1
-        );
-        for bytes in [
-            b"{ not toml".to_vec(),
-            b"layout_version = 1\n[layout]\nwindows".to_vec(),
-            vec![0xff, 0xfe, 0xfd],
-            future.into_bytes(),
-        ] {
-            let project = demo_project();
-            let mut archive = project.to_archive().unwrap();
-            archive.insert(container::entry::WORKSPACE_LAYOUT, bytes);
+    fn a_non_utf8_embedded_layout_degrades_to_none() {
+        let project = demo_project();
+        let mut archive = project.to_archive().unwrap();
+        archive.insert(container::entry::WORKSPACE_LAYOUT, vec![0xff, 0xfe, 0xfd]);
 
-            let back = ProjectFile::from_archive(&archive).expect("the project still loads");
-            assert_eq!(back.workspace_layout, None);
-            assert_eq!(back.document, project.document);
-        }
+        let back = ProjectFile::from_archive(&archive).expect("the project still loads");
+        assert_eq!(back.workspace_layout, None);
+        assert_eq!(back.document, project.document);
     }
 
     /// A project saved with the opt-in on, then saved again with it off, stops
@@ -1709,7 +1685,7 @@ mod tests {
     #[test]
     fn clearing_the_opt_in_removes_the_entry_from_the_next_save() {
         let mut project = demo_project();
-        project.workspace_layout = Some(demo_layout());
+        project.workspace_layout = Some(demo_layout_toml());
         let with = project.to_archive().unwrap();
         project.workspace_layout = None;
         let without = project.to_archive().unwrap();

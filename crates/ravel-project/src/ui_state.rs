@@ -22,11 +22,10 @@
 //! node editor viewport, …); add fields with `#[serde(default)]` so old
 //! archives keep loading.
 
+use crate::ui_prefs::{BpmGrid, ViewerResolution};
 use ravel_core::composition::Document;
 use ravel_core::id::CompId;
 use ravel_core::runtime::playback::LoopRange;
-use ravel_ui::panels::timeline::BpmGrid;
-use ravel_ui::panels::viewer::ViewerResolution;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -386,7 +385,7 @@ mod tests {
         assert!(state.bpm_grid().enabled);
 
         let state = UiState::from_json(r#"{"bpm_grid": {"enabled": true, "bpm": 0}}"#).unwrap();
-        assert_eq!(state.bpm_grid().bpm, ravel_ui::panels::timeline::MIN_BPM);
+        assert_eq!(state.bpm_grid().bpm, crate::ui_prefs::MIN_BPM);
     }
 
     /// Composition 0: nothing to fall back to, and that is a valid state.

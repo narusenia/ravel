@@ -1188,7 +1188,7 @@ mod tests {
         let mut next = document.clone();
         let id = *next.compositions.keys().next().unwrap();
         let mut comp = (**next.compositions.get(&id).unwrap()).clone();
-        comp.layers[0].network = network;
+        comp.layers.update_at(0, |l| l.network = network);
         next.compositions.insert(id, Arc::new(comp));
         next
     }

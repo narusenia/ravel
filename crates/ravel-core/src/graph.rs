@@ -1029,6 +1029,10 @@ pub struct Edge {
 pub struct Graph {
     nodes: imbl::HashMap<NodeId, Arc<Node>>,
     edges: imbl::HashMap<EdgeId, Edge>,
+    /// Persistent outgoing adjacency index: `source -> [edge_id]`.
+    outgoing: imbl::HashMap<NodeId, imbl::Vector<EdgeId>>,
+    /// Persistent incoming adjacency index: `target -> [edge_id]`.
+    incoming: imbl::HashMap<NodeId, imbl::Vector<EdgeId>>,
 }
 
 impl Graph {
@@ -1037,6 +1041,46 @@ impl Graph {
         Self {
             nodes: imbl::HashMap::new(),
             edges: imbl::HashMap::new(),
+            outgoing: imbl::HashMap::new(),
+            incoming: imbl::HashMap::new(),
+        }
+    }
+
+    fn insert_edge_indexed(&mut self, edge: Edge) {
+        if let Some(old) = self.edges.insert(edge.id, edge.clone()) {
+            Self::remove_from_adj(&mut self.outgoing, old.source, old.id);
+            Self::remove_from_adj(&mut self.incoming, old.target, old.id);
+        }
+        self.outgoing
+            .entry(edge.source)
+            .or_default()
+            .push_back(edge.id);
+        self.incoming
+            .entry(edge.target)
+            .or_default()
+            .push_back(edge.id);
+    }
+
+    fn remove_edge_indexed(&mut self, id: EdgeId) -> Option<Edge> {
+        let edge = self.edges.remove(&id)?;
+        Self::remove_from_adj(&mut self.outgoing, edge.source, id);
+        Self::remove_from_adj(&mut self.incoming, edge.target, id);
+        Some(edge)
+    }
+
+    fn remove_from_adj(
+        map: &mut imbl::HashMap<NodeId, imbl::Vector<EdgeId>>,
+        node: NodeId,
+        edge_id: EdgeId,
+    ) {
+        let remove_entry = if let Some(list) = map.get_mut(&node) {
+            list.retain(|&id| id != edge_id);
+            list.is_empty()
+        } else {
+            false
+        };
+        if remove_entry {
+            map.remove(&node);
         }
     }
 
@@ -1076,6 +1120,8 @@ impl Graph {
                 .map(|node| (node.id, Arc::new((*node).clone())))
                 .collect(),
             edges: imbl::HashMap::new(),
+            outgoing: imbl::HashMap::new(),
+            incoming: imbl::HashMap::new(),
         };
         let (copies, id_map) = scratch.duplicate_with_fresh_ids();
         let ordered = originals
@@ -1116,21 +1162,23 @@ impl Graph {
                 (duplicate.id, Arc::new(duplicate))
             })
             .collect();
-        let edges = self
-            .edges
-            .values()
-            .map(|edge| {
-                let duplicate = Edge {
-                    id: EdgeId::next(),
-                    source: id_map[&edge.source],
-                    source_port: edge.source_port,
-                    target: id_map[&edge.target],
-                    target_port: edge.target_port,
-                };
-                (duplicate.id, duplicate)
-            })
-            .collect();
-        Graph { nodes, edges }
+        let mut graph = Graph {
+            nodes,
+            edges: imbl::HashMap::new(),
+            outgoing: imbl::HashMap::new(),
+            incoming: imbl::HashMap::new(),
+        };
+        for edge in self.edges.values() {
+            let duplicate = Edge {
+                id: EdgeId::next(),
+                source: id_map[&edge.source],
+                source_port: edge.source_port,
+                target: id_map[&edge.target],
+                target_port: edge.target_port,
+            };
+            graph.insert_edge_indexed(duplicate);
+        }
+        graph
     }
 
     // ----- queries ---------------------------------------------------------
@@ -1215,22 +1263,26 @@ impl Graph {
     }
 
     /// Return the ids of nodes that feed **into** `node_id` (upstream
-    /// neighbours).
+    /// neighbours). O(in-degree).
     pub fn inputs_of(&self, node_id: NodeId) -> Vec<NodeId> {
-        self.edges
-            .values()
-            .filter(|e| e.target == node_id)
-            .map(|e| e.source)
+        let Some(edge_ids) = self.incoming.get(&node_id) else {
+            return Vec::new();
+        };
+        edge_ids
+            .iter()
+            .filter_map(|id| self.edges.get(id).map(|e| e.source))
             .collect()
     }
 
     /// Return the ids of nodes that `node_id` feeds **into** (downstream
-    /// neighbours).
+    /// neighbours). O(out-degree).
     pub fn outputs_of(&self, node_id: NodeId) -> Vec<NodeId> {
-        self.edges
-            .values()
-            .filter(|e| e.source == node_id)
-            .map(|e| e.target)
+        let Some(edge_ids) = self.outgoing.get(&node_id) else {
+            return Vec::new();
+        };
+        edge_ids
+            .iter()
+            .filter_map(|id| self.edges.get(id).map(|e| e.target))
             .collect()
     }
 
@@ -1337,8 +1389,16 @@ impl Graph {
             return Err(GraphError::NodeNotFound(id));
         }
         self.nodes.remove(&id);
-        // Remove edges touching this node.
-        self.edges.retain(|_, e| e.source != id && e.target != id);
+        let mut incident: Vec<EdgeId> = Vec::new();
+        if let Some(in_edges) = self.incoming.get(&id) {
+            incident.extend(in_edges.iter().copied());
+        }
+        if let Some(out_edges) = self.outgoing.get(&id) {
+            incident.extend(out_edges.iter().copied());
+        }
+        for edge_id in incident {
+            self.remove_edge_indexed(edge_id);
+        }
         Ok(self)
     }
 
@@ -1360,19 +1420,21 @@ impl Graph {
             return Err(GraphError::NodeNotFound(target));
         }
 
-        // Check for duplicate.
-        for e in self.edges.values() {
-            if e.source == source
-                && e.source_port == source_port
-                && e.target == target
-                && e.target_port == target_port
-            {
-                return Err(GraphError::DuplicateEdge {
-                    from: source,
-                    from_port: source_port,
-                    to: target,
-                    to_port: target_port,
-                });
+        // Check for duplicate in O(out-degree) using the outgoing index.
+        if let Some(out_edges) = self.outgoing.get(&source) {
+            for edge_id in out_edges {
+                if let Some(e) = self.edges.get(edge_id)
+                    && e.source_port == source_port
+                    && e.target == target
+                    && e.target_port == target_port
+                {
+                    return Err(GraphError::DuplicateEdge {
+                        from: source,
+                        from_port: source_port,
+                        to: target,
+                        to_port: target_port,
+                    });
+                }
             }
         }
 
@@ -1385,22 +1447,19 @@ impl Graph {
             });
         }
 
-        self.edges.insert(
+        self.insert_edge_indexed(Edge {
             id,
-            Edge {
-                id,
-                source,
-                source_port,
-                target,
-                target_port,
-            },
-        );
+            source,
+            source_port,
+            target,
+            target_port,
+        });
         Ok(self)
     }
 
     /// Remove an edge by id.
     pub fn remove_edge(mut self, id: EdgeId) -> Result<Self, GraphError> {
-        if self.edges.remove(&id).is_none() {
+        if self.remove_edge_indexed(id).is_none() {
             return Err(GraphError::EdgeNotFound(id));
         }
         Ok(self)
@@ -2201,7 +2260,7 @@ impl Graph {
             }
         }
         for id in removals {
-            self.edges.remove(&id);
+            self.remove_edge_indexed(id);
         }
         for edge in shifts {
             self.edges.insert(edge.id, edge);
@@ -2256,7 +2315,7 @@ impl Graph {
             }
         }
         for id in removals {
-            self.edges.remove(&id);
+            self.remove_edge_indexed(id);
         }
         for edge in shifts {
             self.edges.insert(edge.id, edge);
@@ -2292,28 +2351,22 @@ impl Graph {
 
     // ----- algorithms ------------------------------------------------------
 
-    /// Build a forward adjacency list: source → [targets].
-    fn adjacency_list(&self) -> std::collections::HashMap<NodeId, Vec<NodeId>> {
-        let mut adj: std::collections::HashMap<NodeId, Vec<NodeId>> =
-            std::collections::HashMap::new();
-        for e in self.edges.values() {
-            adj.entry(e.source).or_default().push(e.target);
-        }
-        adj
-    }
-
-    /// Test whether `from` can reach `to` via directed edges (BFS). O(V+E).
+    /// Test whether `from` can reach `to` via directed edges (BFS) using the
+    /// persistent outgoing adjacency index. O(reachable subgraph).
     fn can_reach(&self, from: NodeId, to: NodeId) -> bool {
         if from == to {
             return true;
         }
-        let adj = self.adjacency_list();
         let mut visited = std::collections::HashSet::new();
         let mut queue = std::collections::VecDeque::new();
         queue.push_back(from);
         while let Some(current) = queue.pop_front() {
-            if let Some(neighbors) = adj.get(&current) {
-                for &next in neighbors {
+            if let Some(out_edges) = self.outgoing.get(&current) {
+                for edge_id in out_edges {
+                    let Some(edge) = self.edges.get(edge_id) else {
+                        continue;
+                    };
+                    let next = edge.target;
                     if next == to {
                         return true;
                     }
@@ -2332,13 +2385,11 @@ impl Graph {
     /// Returns `Err` if the graph contains a cycle (should be impossible if
     /// edges are only added through [`add_edge`], which rejects cycles).
     pub fn topological_sort(&self) -> Result<Vec<NodeId>, GraphError> {
-        let adj = self.adjacency_list();
-
-        let mut in_degree: std::collections::HashMap<NodeId, usize> =
-            self.nodes.keys().map(|&id| (id, 0)).collect();
-        for e in self.edges.values() {
-            *in_degree.entry(e.target).or_default() += 1;
-        }
+        let mut in_degree: std::collections::HashMap<NodeId, usize> = self
+            .nodes
+            .keys()
+            .map(|&id| (id, self.incoming.get(&id).map_or(0, imbl::Vector::len)))
+            .collect();
 
         let mut queue: std::collections::BinaryHeap<std::cmp::Reverse<NodeId>> = in_degree
             .iter()
@@ -2350,12 +2401,15 @@ impl Graph {
 
         while let Some(std::cmp::Reverse(current)) = queue.pop() {
             order.push(current);
-            if let Some(neighbors) = adj.get(&current) {
-                for &next in neighbors {
-                    if let Some(deg) = in_degree.get_mut(&next) {
+            if let Some(out_edges) = self.outgoing.get(&current) {
+                for edge_id in out_edges {
+                    let Some(edge) = self.edges.get(edge_id) else {
+                        continue;
+                    };
+                    if let Some(deg) = in_degree.get_mut(&edge.target) {
                         *deg -= 1;
                         if *deg == 0 {
-                            queue.push(std::cmp::Reverse(next));
+                            queue.push(std::cmp::Reverse(edge.target));
                         }
                     }
                 }
@@ -2659,16 +2713,13 @@ impl Graph {
         target: NodeId,
         target_port: InputPortIndex,
     ) -> Self {
-        self.edges.insert(
+        self.insert_edge_indexed(Edge {
             id,
-            Edge {
-                id,
-                source,
-                source_port,
-                target,
-                target_port,
-            },
-        );
+            source,
+            source_port,
+            target,
+            target_port,
+        });
         self
     }
 }
@@ -5149,5 +5200,64 @@ mod tests {
         assert_ne!(stripped, text, "test precondition: field was present");
         let restored: Graph = ron::from_str(&stripped).unwrap();
         assert!(!restored.node(NodeId::new(1)).unwrap().metadata.bypassed);
+    }
+
+    #[test]
+    fn graph_adjacency_index_stays_consistent_across_all_mutations() {
+        let n1 = NodeId::new(1);
+        let n2 = NodeId::new(2);
+        let n3 = NodeId::new(3);
+        let e12 = EdgeId::new(10);
+        let e23 = EdgeId::new(11);
+        let e13 = EdgeId::new(12);
+
+        let g = Graph::new()
+            .add_node(make_node(1))
+            .unwrap()
+            .add_node(make_node(2))
+            .unwrap()
+            .add_node(make_node(3))
+            .unwrap()
+            .add_edge(e12, n1, OutputPortIndex(0), n2, InputPortIndex(0))
+            .unwrap()
+            .add_edge(e23, n2, OutputPortIndex(0), n3, InputPortIndex(0))
+            .unwrap()
+            .add_edge(e13, n1, OutputPortIndex(0), n3, InputPortIndex(0))
+            .unwrap();
+
+        let mut out1 = g.outputs_of(n1);
+        out1.sort();
+        assert_eq!(out1, vec![n2, n3]);
+        let mut in3 = g.inputs_of(n3);
+        in3.sort();
+        assert_eq!(in3, vec![n1, n2]);
+
+        // Removing an edge updates both indices while leaving the original
+        // persistent snapshot untouched.
+        let g_no_13 = g.clone().remove_edge(e13).unwrap();
+        assert_eq!(g_no_13.outputs_of(n1), vec![n2]);
+        assert_eq!(g_no_13.inputs_of(n3), vec![n2]);
+        assert_eq!(g.outputs_of(n1).len(), 2, "original snapshot unchanged");
+
+        // Removing a node removes all incident edges from neighbour indices.
+        let g_no_2 = g.clone().remove_node(n2).unwrap();
+        assert_eq!(g_no_2.outputs_of(n1), vec![n3]);
+        assert_eq!(g_no_2.inputs_of(n3), vec![n1]);
+        assert!(g_no_2.inputs_of(n2).is_empty());
+        assert!(g_no_2.outputs_of(n2).is_empty());
+
+        // Duplication with fresh ids populates the adjacency index on the copy.
+        let (dup, id_map) = g.duplicate_with_fresh_ids();
+        let mut dup_out1 = dup.outputs_of(id_map[&n1]);
+        dup_out1.sort();
+        let mut expected = vec![id_map[&n2], id_map[&n3]];
+        expected.sort();
+        assert_eq!(dup_out1, expected);
+
+        // RON round-trip rebuilds the adjacency index via `from_parts`.
+        let restored: Graph = ron::from_str(&ron::to_string(&g).unwrap()).unwrap();
+        let mut r_in3 = restored.inputs_of(n3);
+        r_in3.sort();
+        assert_eq!(r_in3, vec![n1, n2]);
     }
 }

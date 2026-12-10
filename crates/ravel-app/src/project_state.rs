@@ -1487,8 +1487,16 @@ impl ProjectState {
             file.settings = settings;
             file.ui_state = ui_state;
             // `None` while the opt-in is off, which leaves the archive without
-            // the entry at all.
-            file.workspace_layout = workspace_layout;
+            // the entry at all. An encode failure omits the entry rather than
+            // losing the document save.
+            file.workspace_layout = workspace_layout.and_then(|layout| {
+                layout
+                    .to_toml()
+                    .inspect_err(|err| {
+                        tracing::warn!(%err, "omitting unencodable workspace_layout.toml");
+                    })
+                    .ok()
+            });
             file.save(&write_path)
         });
         cx.spawn(async move |this, cx| {
@@ -1658,7 +1666,13 @@ impl ProjectState {
                 let _ = this.update(cx, |this, cx| {
                     if this.load_request == request && this.revision == revision {
                         let file = loaded.project;
-                        let workspace_layout = file.workspace_layout;
+                        let workspace_layout = file.workspace_layout.as_deref().and_then(|text| {
+                            LayoutDocument::from_toml(text)
+                                .inspect_err(|err| {
+                                    tracing::warn!(%err, "ignoring unreadable workspace_layout.toml");
+                                })
+                                .ok()
+                        });
                         this.replace_document(
                             file.document,
                             Some(path),

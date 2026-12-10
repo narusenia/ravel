@@ -512,7 +512,9 @@ fn matte_follows_an_edit_of_the_source_at_the_same_frame() {
     assert!(px(&before, 1, 4)[3] > 0.99);
 
     let mut edited = comp.clone();
-    edited.layers[1].opacity = AnimationChannel::constant(0.5);
+    edited
+        .layers
+        .update_at(1, |l| l.opacity = AnimationChannel::constant(0.5));
     evaluator.set_document(Arc::new(Document::default().with_composition(edited)));
     let after = frame(&evaluator.evaluate(&graph, output, &ctx).unwrap());
     let alpha = px(&after, 1, 4)[3];

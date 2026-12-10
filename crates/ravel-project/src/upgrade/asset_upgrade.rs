@@ -142,9 +142,9 @@ pub(super) fn upgrade(mut document: Document, legacy: &LegacyAssetKeys) -> Docum
             continue;
         };
         let mut updated = (**comp).clone();
-        for layer in updated.layers.iter_mut() {
+        updated.layers.update_all(|layer| {
             layer.network = upgrade_graph(&layer.network, &by_name);
-        }
+        });
         compositions.insert(comp_id, Arc::new(updated));
     }
     document.compositions = compositions;

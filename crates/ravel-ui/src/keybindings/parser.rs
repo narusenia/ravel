@@ -152,6 +152,23 @@ fn bad_value(section: &str, action: &str) -> KeybindError {
     }
 }
 
+fn is_valid_context_name(ctx: &str) -> bool {
+    let mut chars = ctx.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+}
+
+fn parse_context_value(section: &str, action: &str, raw: &str) -> Result<String, KeybindError> {
+    let trimmed = raw.trim();
+    if !is_valid_context_name(trimmed) {
+        return Err(bad_value(section, action));
+    }
+    Ok(trimmed.to_owned())
+}
+
 fn parse_toml_single_spec<'a>(
     section: &str,
     action: &str,
@@ -172,11 +189,7 @@ fn parse_toml_single_spec<'a>(
             let Some(ctx) = ctx_val.as_str() else {
                 return Err(bad_value(section, action));
             };
-            let trimmed = ctx.trim();
-            if trimmed.is_empty() {
-                return Err(bad_value(section, action));
-            }
-            Some(trimmed.to_owned())
+            Some(parse_context_value(section, action, ctx)?)
         }
     };
     Ok((context, chord))
@@ -220,11 +233,7 @@ fn parse_json_single_spec<'a>(
             let Some(ctx) = ctx_val.as_str() else {
                 return Err(bad_value(section, action));
             };
-            let trimmed = ctx.trim();
-            if trimmed.is_empty() {
-                return Err(bad_value(section, action));
-            }
-            Some(trimmed.to_owned())
+            Some(parse_context_value(section, action, ctx)?)
         }
     };
     Ok((context, chord))
@@ -560,6 +569,25 @@ mod tests {
         "#;
         let err = parse_toml(doc).unwrap_err();
         assert!(matches!(err, KeybindError::Chord { .. }));
+    }
+
+    #[test]
+    fn malformed_context_is_rejected_and_skipped_in_user_overlay() {
+        let doc = r#"
+            [tool]
+            pen = { chord = "B", context = "(" }
+        "#;
+        assert!(parse_toml(doc).is_err());
+
+        let base = default_bindings();
+        let outcome =
+            overlay_user_toml(&base, doc, &HashSet::new()).expect("overlay skips malformed entry");
+        assert_eq!(outcome.skipped.len(), 1);
+        assert_eq!(
+            outcome.bindings.resolve_in("Viewer", &"P".parse().unwrap()),
+            Some(CommandId::ToolPen),
+            "default binding survives malformed user context"
+        );
     }
 
     #[test]

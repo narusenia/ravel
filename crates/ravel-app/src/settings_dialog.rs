@@ -1100,16 +1100,16 @@ fn keybinding_field(command: CommandId) -> SettingField<SharedString> {
     })
 }
 
-/// The chords to show, each once: the global one if there is one, otherwise the
-/// panel-scoped ones.
+/// The chords to show, each once: the global one (if any) followed by any
+/// distinct panel-scoped ones.
 ///
 /// `Delete` bound in two panels is one chip, not two — the chip answers "which
 /// key", and [`origin_label`] answers "where does it work".
 fn chord_chips(row: &KeybindingRow) -> Vec<SharedString> {
-    if let Some(chord) = row.chord {
-        return vec![SharedString::from(chord.display_label())];
-    }
     let mut chips: Vec<SharedString> = Vec::new();
+    if let Some(chord) = row.chord {
+        chips.push(SharedString::from(chord.display_label()));
+    }
     for panel_chord in &row.panel_chords {
         let text = SharedString::from(panel_chord.chord.display_label());
         if !chips.contains(&text) {
@@ -1119,15 +1119,15 @@ fn chord_chips(row: &KeybindingRow) -> Vec<SharedString> {
     chips
 }
 
-/// The origin text, and for a panel-scoped binding the panels it is confined to
-/// — the answer to "why does this key only do something over there".
+/// The origin text, and for a row carrying panel-scoped bindings the panels
+/// they apply to — the answer to "why does this key only do something over there".
 ///
 /// The panel names are joined with punctuation rather than a translated
 /// connective because `t!` takes no arguments; the words themselves all come
 /// from locale keys.
 fn origin_label(row: &KeybindingRow) -> SharedString {
     let label = t!(row.origin.label_key());
-    if row.panel_chords.is_empty() || row.chord.is_some() {
+    if row.panel_chords.is_empty() {
         return SharedString::from(label);
     }
     let names: Vec<String> = confined_panels(row)

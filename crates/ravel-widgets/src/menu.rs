@@ -250,21 +250,81 @@ impl Menu {
         id_prefix: impl Into<SharedString>,
         theme: &RavelTheme,
     ) -> AnyElement {
-        render_menu_surface(self, &id_prefix.into(), theme, None, None)
+        render_menu_surface(self, &id_prefix.into(), theme, None)
     }
+}
+
+struct InteractiveMenuSurface<'a> {
+    popover: Entity<PopoverState>,
+    focus_handle: &'a gpui::FocusHandle,
+    window: &'a mut Window,
+    cx: &'a mut App,
+}
+
+fn focus_relative_item(
+    handles: &[gpui::FocusHandle],
+    delta: isize,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if handles.is_empty() {
+        return;
+    }
+    let current = handles.iter().position(|handle| handle.is_focused(window));
+    let next = match current {
+        Some(ix) => {
+            let len = handles.len() as isize;
+            ((ix as isize + delta).rem_euclid(len)) as usize
+        }
+        None if delta < 0 => handles.len() - 1,
+        None => 0,
+    };
+    handles[next].focus(window, cx);
 }
 
 fn render_menu_surface(
     menu: Menu,
     id_prefix: &str,
     theme: &RavelTheme,
-    popover: Option<Entity<PopoverState>>,
-    focus_handle: Option<&gpui::FocusHandle>,
+    mut interactive: Option<InteractiveMenuSurface<'_>>,
 ) -> AnyElement {
     let surface = menu_surface(&theme.colors);
     let metrics = menu.density.metrics(theme);
     let has_checkmarks = menu.has_checkmarks();
     let (enter, _leave) = feedback_motion(&theme.motion);
+
+    // Pre-allocate keyed focus handles for every enabled item when rendered
+    // interactively so `SelectDown` / `SelectUp` wrap within the menu instead
+    // of escaping to controls outside it.
+    let mut item_handles: Vec<(usize, gpui::FocusHandle)> = Vec::new();
+    let mut max_height: Option<gpui::Pixels> = None;
+    if let Some(state) = interactive.as_mut() {
+        let viewport_h = state.window.viewport_size().height;
+        let bound = (viewport_h - theme.spacing.lg * 2.0).max(MENU_MIN_WIDTH);
+        max_height = Some(bound);
+        for (ix, entry) in menu.entries.iter().enumerate() {
+            if matches!(entry, MenuEntry::Item(item) if !item.disabled) {
+                let key =
+                    ElementId::Name(SharedString::from(format!("{id_prefix}:item:{ix}:focus")));
+                let handle = state
+                    .window
+                    .use_keyed_state(key, state.cx, |_, cx| cx.focus_handle())
+                    .read(state.cx)
+                    .clone();
+                item_handles.push((ix, handle));
+            }
+        }
+    }
+
+    let ordered_handles: Rc<[gpui::FocusHandle]> = item_handles
+        .iter()
+        .map(|(_, handle)| handle.clone())
+        .collect::<Vec<_>>()
+        .into();
+    let down_handles = ordered_handles.clone();
+    let up_handles = ordered_handles;
+    let popover = interactive.as_ref().map(|s| s.popover.clone());
+    let focus_handle = interactive.as_ref().map(|s| s.focus_handle);
 
     let mut container = div()
         .id(ElementId::Name(SharedString::from(format!(
@@ -273,13 +333,16 @@ fn render_menu_surface(
         .role(Role::Menu)
         .when_some(focus_handle, |this, handle| this.track_focus(handle))
         .key_context(MENU_CONTEXT)
-        .on_action(|_: &SelectDown, window, cx| {
-            window.focus_next(cx);
+        .on_action(move |_: &SelectDown, window, cx| {
+            focus_relative_item(&down_handles, 1, window, cx);
         })
-        .on_action(|_: &SelectUp, window, cx| {
-            window.focus_prev(cx);
+        .on_action(move |_: &SelectUp, window, cx| {
+            focus_relative_item(&up_handles, -1, window, cx);
         })
         .min_w(MENU_MIN_WIDTH)
+        .when_some(max_height, |this, max_h| {
+            this.max_h(max_h).overflow_y_scroll()
+        })
         .p(theme.spacing.xs)
         .rounded(theme.radius.radius)
         .border_1()
@@ -304,10 +367,14 @@ fn render_menu_surface(
                 let item_id = ElementId::Name(SharedString::from(format!("{id_prefix}:item:{ix}")));
                 let on_click = item.on_click;
                 let popover = popover.clone();
+                let item_focus = item_handles
+                    .iter()
+                    .find_map(|(item_ix, handle)| (*item_ix == ix).then_some(handle));
 
                 let mut row = BaseButton::new(item_id)
                     .role(Role::MenuItem)
                     .accessibility_label(item.label.clone())
+                    .when_some(item_focus, |this, handle| this.track_focus(handle))
                     .w_full()
                     .justify_start()
                     .h(metrics.height)
@@ -508,8 +575,12 @@ impl RenderOnce for DropdownMenu {
                     menu,
                     &id,
                     &theme,
-                    Some(popover_entity),
-                    Some(&menu_focus),
+                    Some(InteractiveMenuSurface {
+                        popover: popover_entity,
+                        focus_handle: &menu_focus,
+                        window,
+                        cx,
+                    }),
                 ))
             })
     }
@@ -592,42 +663,41 @@ mod tests {
             let disabled_activated = self.disabled_activated.clone();
             let open_events = self.open_events.clone();
 
-            div().size_full().child(
-                Button::new("harness-menu-trigger")
-                    .label("Actions")
-                    .debug_selector(|| "harness-menu-trigger".to_string())
-                    .dropdown_menu(move |menu, _window, _cx| {
-                        let activated_first = activated_first.clone();
-                        let activated_second = activated_second.clone();
-                        let disabled_activated = disabled_activated.clone();
-                        menu.item(
-                            MenuItem::new("First")
-                                .checked(true)
-                                .on_click(move |_, _, _| {
+            div()
+                .size_full()
+                .child(
+                    Button::new("harness-menu-trigger")
+                        .label("Actions")
+                        .debug_selector(|| "harness-menu-trigger".to_string())
+                        .dropdown_menu(move |menu, _window, _cx| {
+                            let activated_first = activated_first.clone();
+                            let activated_second = activated_second.clone();
+                            let disabled_activated = disabled_activated.clone();
+                            menu.item(MenuItem::new("First").checked(true).on_click(
+                                move |_, _, _| {
                                     activated_first.set(activated_first.get() + 1);
-                                }),
-                        )
-                        .separator()
-                        .item(
-                            MenuItem::new("Blocked")
-                                .disabled(true)
-                                .on_click(move |_, _, _| {
+                                },
+                            ))
+                            .separator()
+                            .item(MenuItem::new("Blocked").disabled(true).on_click(
+                                move |_, _, _| {
                                     disabled_activated.set(disabled_activated.get() + 1);
-                                }),
-                        )
-                        .item(
-                            MenuItem::new("Second")
-                                .checked(false)
-                                .on_click(move |_, _, _| {
-                                    activated_second.set(activated_second.get() + 1);
-                                }),
-                        )
-                    })
-                    .default_open(self.default_open)
-                    .on_open_change(move |open, _, _| {
-                        open_events.borrow_mut().push(*open);
-                    }),
-            )
+                                },
+                            ))
+                            .item(
+                                MenuItem::new("Second")
+                                    .checked(false)
+                                    .on_click(move |_, _, _| {
+                                        activated_second.set(activated_second.get() + 1);
+                                    }),
+                            )
+                        })
+                        .default_open(self.default_open)
+                        .on_open_change(move |open, _, _| {
+                            open_events.borrow_mut().push(*open);
+                        }),
+                )
+                .child(Button::new("outside-focus-target").label("Outside"))
         }
     }
 
@@ -743,5 +813,55 @@ mod tests {
             Some(false),
             "Escape must dismiss the open menu"
         );
+    }
+
+    #[gpui::test]
+    fn arrow_navigation_wraps_within_enabled_items_and_never_escapes(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_base::init(cx);
+            init(cx);
+        });
+
+        let activated_first = Rc::new(Cell::new(0));
+        let activated_second = Rc::new(Cell::new(0));
+        let open_events = Rc::new(std::cell::RefCell::new(Vec::new()));
+
+        let (_view, cx) = cx.add_window_view({
+            let activated_first = activated_first.clone();
+            let activated_second = activated_second.clone();
+            let open_events = open_events.clone();
+            move |_, _| MenuHarness {
+                default_open: false,
+                activated_first,
+                activated_second,
+                disabled_activated: Rc::new(Cell::new(0)),
+                open_events,
+            }
+        });
+
+        cx.run_until_parked();
+        let trigger_bounds = cx
+            .debug_bounds("harness-menu-trigger")
+            .expect("trigger bounds");
+        cx.simulate_click(trigger_bounds.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+
+        // Down 3 times on a 2-enabled-item menu wraps back to "First" instead
+        // of moving focus to "outside-focus-target".
+        press_key(cx, "down");
+        cx.run_until_parked();
+        press_key(cx, "down");
+        cx.run_until_parked();
+        press_key(cx, "down");
+        cx.run_until_parked();
+        press_key(cx, "enter");
+        cx.run_until_parked();
+
+        assert_eq!(
+            activated_first.get(),
+            1,
+            "Down past the last enabled item must wrap to the first item"
+        );
+        assert_eq!(activated_second.get(), 0);
     }
 }

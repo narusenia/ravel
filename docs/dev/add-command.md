@@ -54,7 +54,7 @@
 | 種類 | 置き場所 |
 |---|---|
 | グローバル（File / Edit / View / Playback …） | `assets/keybindings/default.toml` に `"Cmd+S"` のような文字列で記述。セクション名 + アクション名が `CommandId` と一致必須 |
-| パネル固有（ツール切替、Fit View、Delete …） | 同じく `assets/keybindings/default.toml` に `{ chord = "P", context = "Viewer" }` または配列で記述。新コンテキストを増やす場合は `workspace::panel_for_key_context` にも 1 行足す |
+| パネル固有（ツール切替、Fit View、Delete …） | 同じく `assets/keybindings/default.toml` に `{ chord = "P", context = "Viewer" }` または配列で記述。新コンテキストを増やす場合はパネルのルート要素に `.key_context(...)` を設定し（[`add-panel.md`](add-panel.md)）、`workspace::panel_for_key_context` にも 1 行足す |
 | ユーザーによる上書き | `<config>/ravel/keybindings.toml`。既定と同じ形式（グローバル・`context` 付きの両方）で、起動時に上へ重ねる（`ravel_app::keybindings`） |
 
 グローバル・パネル固有ともに `assets/keybindings/default.toml` が唯一の既定表で、

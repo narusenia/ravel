@@ -1503,4 +1503,45 @@ mod tests {
             );
         }
     }
+
+    #[gpui::test]
+    fn root_installs_single_shared_tooltip_overlay(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        use ravel_ui::window::WindowId;
+
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            ravel_widgets::init(cx);
+        });
+        let root_layout = LayoutNode::area(vec![instance(0, PanelKind::Viewer)]);
+        let (_root, cx) = cx.add_window_view(move |window, cx| {
+            let session = cx.new(|cx| {
+                crate::workspace::RavelWorkspace::new(
+                    ravel_ui::shell::AppShell::default(),
+                    window,
+                    cx,
+                )
+            });
+            let spec = super::HostSpec {
+                id: WindowId(0),
+                root: root_layout,
+                always_on_top: false,
+                role: super::WindowRole::Main,
+                session: Some(session),
+            };
+            let host = cx.new(|cx| super::WindowHost::new(spec, window, cx));
+            super::root_with_app_font(host, window, cx)
+        });
+        cx.update(|window, cx| {
+            let root_overlay = gpui_component::Root::tooltip_overlay(window, cx)
+                .expect("Root must expose its tooltip overlay");
+            let widget_overlay = ravel_widgets::tooltip_overlay(window, cx)
+                .expect("ravel_widgets must record the window tooltip overlay");
+            assert_eq!(
+                root_overlay.entity_id(),
+                widget_overlay.entity_id(),
+                "Root and ravel-widgets must share one TooltipOverlay per window"
+            );
+        });
+    }
 }

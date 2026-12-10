@@ -743,6 +743,17 @@ fn theme_named(name: &str, mode: ThemeMode, cx: &App) -> Rc<ThemeConfig> {
         ThemeMode::Light => ravel_project::settings::DEFAULT_LIGHT_THEME,
         ThemeMode::Dark => ravel_project::settings::DEFAULT_DARK_THEME,
     };
+    if let Some(config) = cx
+        .try_global::<crate::theme_tokens::RavelThemes>()
+        .and_then(|themes| themes.config(bundled, crate::theme_tokens::ravel_mode(mode)))
+    {
+        tracing::warn!(
+            requested = name,
+            using = bundled,
+            "no usable theme by that name; using the bundled one for this mode"
+        );
+        return Rc::new(config.clone());
+    }
     if let Some(config) = registry.themes().get(bundled).filter(|c| c.mode == mode) {
         tracing::warn!(
             requested = name,

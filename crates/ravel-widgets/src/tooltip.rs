@@ -25,12 +25,14 @@
 //! at every stop. The shared overlay is the same construction gpui-component
 //! uses, and its grace period is the whole point — see [`GRACE_PERIOD`].
 //!
-//! # Why Ravel installs its own overlay
+//! # One overlay per window
 //!
-//! `gpui_component::Root` has one, but `Root::tooltip_overlay` is `pub(crate)`
-//! and not every Ravel window has a `Root` at all (`examples/gallery` is a bare
-//! GPUI window). A window-keyed table of Ravel's own overlays covers both hosts
-//! without touching the fork.
+//! `ravel-app` installs the entity [`install_tooltip_overlay`] returns into
+//! `gpui_component::Root::set_tooltip_overlay`, so each application window
+//! owns and renders a single [`gpui_base::TooltipOverlay`] rather than two.
+//! Standalone windows without a `Root` (`examples/gallery`) render the returned
+//! entity directly. The window-keyed table here lets any trigger reach that
+//! window's overlay without naming `gpui-component`.
 //!
 //! # Escape
 //!

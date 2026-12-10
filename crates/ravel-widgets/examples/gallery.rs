@@ -55,10 +55,11 @@ use ravel_widgets::curve_view::{
 use ravel_widgets::tokens::{Density, RavelTheme, ThemeMode, ThemeSpec};
 use ravel_widgets::{
     Button, ButtonVariant, CHECKBOX_MARK_SIZE, CHECKBOX_SIZE, Checkbox, CheckboxState, ColorPicker,
-    ColorPickerState, EditorState, ExpressionEditor, Icon, Input, InputState, NumberInput,
-    ParamCurveEditor, ParamCurveEditorState, ParamRampEditor, ParamRampEditorState, SHOW_DELAY,
-    TooltipExt as _, TooltipOverlay, UiIcon, button_layers, checkbox_layers,
-    expression_editor_state, hex_color_string, hsla_from_hsv, input_layers, swatch, with_alpha,
+    ColorPickerState, EditorState, ExpressionEditor, Icon, Input, InputState, Menu,
+    MenuButton as _, MenuItem, NumberInput, ParamCurveEditor, ParamCurveEditorState,
+    ParamRampEditor, ParamRampEditorState, SHOW_DELAY, TooltipExt as _, TooltipOverlay, UiIcon,
+    button_layers, checkbox_layers, expression_editor_state, hex_color_string, hsla_from_hsv,
+    input_layers, menu_surface, swatch, with_alpha,
 };
 
 /// One labelled block of the gallery.
@@ -189,6 +190,7 @@ const SECTIONS: &[(&str, SectionFn)] = &[
     ("Tokens", tokens_section),
     ("icon · UiIcon at both densities", icon_section),
     ("button · every variant against every state", button_section),
+    ("menu · dropdown trigger and floating surface", menu_section),
     ("checkbox · three states and four looks", checkbox_section),
     (
         "input · the frame, its states, and a ring you can click",
@@ -1054,6 +1056,60 @@ fn color_picker_section(theme: &RavelTheme, inputs: &GalleryInputs) -> AnyElemen
         .into_any_element()
 }
 
+fn menu_section(theme: &RavelTheme, _inputs: &GalleryInputs) -> AnyElement {
+    let surface = menu_surface(&theme.colors);
+    let sample_surface = Menu::new()
+        .item(MenuItem::new("25%").checked(false))
+        .item(MenuItem::new("100%").checked(true))
+        .item(MenuItem::new("200%").checked(false))
+        .separator()
+        .item(MenuItem::new("Split Right").disabled(true))
+        .item(MenuItem::new("Close"))
+        .into_surface_element("gallery-static-menu", theme);
+
+    let trigger = Button::new("gallery-dropdown-menu")
+        .solid()
+        .label("Open Menu")
+        .icon(Icon::new(UiIcon::ChevronDown))
+        .dropdown_menu(|menu, _window, _cx| {
+            menu.item(MenuItem::new("Full (1:1)").checked(true))
+                .item(MenuItem::new("Half (1:2)").checked(false))
+                .item(MenuItem::new("Quarter (1:4)").checked(false))
+                .separator()
+                .item(MenuItem::new("Locked action").disabled(true))
+        });
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme.spacing.sm)
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .gap(theme.spacing.lg)
+                .child(labelled(
+                    theme,
+                    "static surface · checkmarks + disabled",
+                    sample_surface,
+                ))
+                .child(labelled(
+                    theme,
+                    "interactive trigger · click or Enter, ↑↓ + Enter/Space, Esc",
+                    trigger,
+                )),
+        )
+        .child(caption(
+            theme,
+            format!(
+                "surface {} · border {} · gpui-base Popover + Button (no gpui-component)",
+                hex_color_string(surface.background),
+                hex_color_string(surface.border),
+            ),
+        ))
+        .into_any_element()
+}
+
 fn tooltip_section(theme: &RavelTheme, _inputs: &GalleryInputs) -> AnyElement {
     div()
         .flex()
@@ -1366,6 +1422,7 @@ fn main() {
         .with_assets(gpui_kit_assets::Assets)
         .run(|cx: &mut App| {
             gpui_base::init(cx);
+            ravel_widgets::init(cx);
             // The two parameter editors label their own toolbars through `t!`.
             // Without a locale loaded those labels would come out as their
             // keys, which is exactly the sort of thing the gallery exists to

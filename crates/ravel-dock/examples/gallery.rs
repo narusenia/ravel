@@ -309,6 +309,7 @@ fn main() {
         .with_assets(gpui_kit_assets::Assets)
         .run(|cx: &mut App| {
             gpui_component::init(cx);
+            ravel_widgets::init(cx);
             gpui_component::Theme::sync_system_appearance(None, cx);
             // The tab bar's own buttons and icons are Ravel's, and they read
             // Ravel's tokens rather than gpui-component's theme. Nothing here

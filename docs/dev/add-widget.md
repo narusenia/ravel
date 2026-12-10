@@ -193,3 +193,19 @@ disabled で消すものと残すものは分かれる（計画書の「disabled
 - 手順が足りなかったら**このページと
   [`../gpui-ui-guide.md`](../gpui-ui-guide.md#部品を追加する) を直す**。
   手順書は使わないと腐る
+
+## 9. `gpui-base` の上に組んで `gpui-component` 借用より何が良くなったか（`KIT-3` 実測）
+
+`Button` / `Checkbox` / `Input` / `ColorPicker` / `DropdownMenu`（`crates/ravel-widgets/src/menu.rs`）を `gpui-base` の無スタイル primitive の上に載せ替えて確認できた利点と注意点を残す。
+
+**良くなったこと**
+
+1. **クレート境界と orphan rule の歪みが消えた** — `gpui-component` の `DropdownMenu` トレイトを `ravel-widgets::Button` へ生やすためだけに `crates/ravel-dock/src/menu.rs` へ `MenuTrigger` を間借りしていたが、`gpui-base::Popover` + `gpui-base::Button` で `ravel-widgets::menu` を自前化したことで間借りが消え、`ravel-widgets` は引き続き `gpui-component` 依存ゼロを保てた。
+2. **テーマ二重変換を通らず `RavelTheme` を直接読める** — `Colors::raised_surface()`・`hover_surface()`・`disabled_foreground()`・`Density::metrics()` を純関数（`menu_item_layers` / `menu_surface`）からそのまま当てられるため、ライト / ダーク分岐や `ThemeConfig` への翻訳が不要になった。
+3. **キーボード活性とテストが単一経路になった** — `gpui-base::Button` と `gpui-base::actions::{Confirm, SelectUp, SelectDown}` を借りることで、`actions!()` を増やさず（`lint-patterns.sh` の `actions-outside-table` に抵触せず）、`on_key_down` も書かずに矢印移動・Enter / Space 活性・Escape 閉じ・フォーカス復元をヘッドレスの `#[gpui::test]` で固定できた。
+4. **アプリを起動せず `examples/gallery` で全状態を見られる** — `gpui-component::Root` なしで静的プレビューと実動トリガを両パレットに並べられる。
+
+**注意点（ハマりどころ）**
+
+- `gpui-base::Popover` は外側の `Popup` ラッパに `key_context("Popover")` と `Confirm`（Enter / Space → 開閉トグル）を張る。ポップアップ内の項目が Enter / Space で発火するには、各項目の `gpui_base::Button` 側でも `Confirm` を受けて同じ活性クロージャを呼び、`Popup` へバブルさせないこと（`crates/ravel-widgets/src/menu.rs` の `render_menu_surface` 参照）。
+- ホスト側のショートカット抑止には `"Popover"` ではなく**開いている面だけに付く専用コンテキスト**（`MENU_CONTEXT = "RavelMenu"`）を使うこと。`"Popover"` は閉じたトリガ側にも付くため、除外すると閉じたボタンにフォーカスがある間ずっとワークスペースショートカットが死ぬ。

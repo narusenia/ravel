@@ -327,8 +327,8 @@ impl Button {
 
     /// The button's element id.
     ///
-    /// Exposed for a wrapper that has to name the same element — the menu
-    /// trigger in `ravel-dock` is the one caller.
+    /// Exposed for wrappers that key popup state to the trigger button —
+    /// [`crate::DropdownMenu`] is the main caller.
     pub fn id(&self) -> &ElementId {
         &self.id
     }

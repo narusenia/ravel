@@ -4,14 +4,12 @@
 //! Canvas painting, toolbars, and overlay rendering for [`super::ViewerPanel`].
 
 use gpui::*;
-use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use ravel_core::color::DisplayChannel;
-use ravel_dock::MenuButton as _;
 use ravel_gpu::GpuFrameBuffer;
 use ravel_i18n::t;
 use ravel_ui::panels::viewer::{PixelReadoutFormat, ViewerResolution, display_channel_label_key};
 use ravel_widgets::ActiveTokens as _;
-use ravel_widgets::{Button, Icon};
+use ravel_widgets::{Button, Icon, MenuButton as _, MenuItem};
 
 use super::interaction::comp_to_screen;
 use super::overlay::{self, LabelPlacement, OverlayLabel, OverlayPainter, OverlayRegistry};
@@ -134,12 +132,11 @@ impl ViewerPanel {
                     .compact()
                     .ghost()
                     .label(zoom_label)
-                    .with_menu()
                     .dropdown_menu(move |mut menu, _window, _cx| {
                         for percent in [25.0f32, 50.0, 100.0, 200.0, 400.0] {
                             let entity = entity.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(SharedString::from(format!("{percent:.0}%")))
+                                MenuItem::new(SharedString::from(format!("{percent:.0}%")))
                                     .on_click(move |_, _window, cx| {
                                         entity
                                             .update(cx, |this, cx| {
@@ -190,12 +187,11 @@ impl ViewerPanel {
                         effective_resolution,
                     )))
                     .tooltip(t!("viewer.resolution"))
-                    .with_menu()
                     .dropdown_menu(move |mut menu, _window, _cx| {
                         for factor in ViewerResolution::ALL {
                             let entity = resolution_entity.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(SharedString::from(t!(factor.label_key())))
+                                MenuItem::new(SharedString::from(t!(factor.label_key())))
                                     // The tick follows the *selection*: it is
                                     // what the menu sets, and an adaptive
                                     // downgrade is not the user's choice.
@@ -219,12 +215,11 @@ impl ViewerPanel {
                     .ghost()
                     .label(SharedString::from(t!(background_mode.label_key())))
                     .tooltip(t!("viewer.background_mode"))
-                    .with_menu()
                     .dropdown_menu(move |mut menu, _window, _cx| {
                         for mode in ViewerBackgroundMode::ALL {
                             let entity = background_entity.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(SharedString::from(t!(mode.label_key())))
+                                MenuItem::new(SharedString::from(t!(mode.label_key())))
                                     .checked(mode == background_mode)
                                     .on_click(move |_, _window, cx| {
                                         entity
@@ -254,14 +249,13 @@ impl ViewerPanel {
                         display_channel
                     ))))
                     .tooltip(t!("viewer.channel"))
-                    .with_menu()
                     .dropdown_menu(move |mut menu, _window, _cx| {
                         for channel in DisplayChannel::ALL {
                             let entity = channel_entity.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(SharedString::from(t!(
-                                    display_channel_label_key(channel)
-                                )))
+                                MenuItem::new(SharedString::from(t!(display_channel_label_key(
+                                    channel
+                                ))))
                                 .checked(channel == display_channel)
                                 .on_click(
                                     move |_, _window, cx| {
@@ -293,12 +287,11 @@ impl ViewerPanel {
                             .is_some_and(|project| project.read(cx).pixel_readout(cx));
                         this.set_pixel_readout(!on, cx);
                     }))
-                    .with_menu()
                     .dropdown_menu(move |mut menu, _window, _cx| {
                         for format in PixelReadoutFormat::ALL {
                             let entity = readout_entity.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(SharedString::from(t!(format.label_key())))
+                                MenuItem::new(SharedString::from(t!(format.label_key())))
                                     .checked(format == readout_format)
                                     .on_click(move |_, _window, cx| {
                                         cx.set_global(ViewerReadoutFormat(format));
@@ -343,7 +336,6 @@ impl ViewerPanel {
                     .selected(self.show_rulers)
                     .icon(Icon::new(RavelIcon::Rulers))
                     .tooltip(t!("viewer.rulers"))
-                    .with_menu()
                     .dropdown_menu(move |menu, _window, _cx| {
                         let mut menu = menu;
                         for (key, checked, apply) in [
@@ -362,7 +354,7 @@ impl ViewerPanel {
                         ] {
                             let entity = guide_entity.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(SharedString::from(t!(key)))
+                                MenuItem::new(SharedString::from(t!(key)))
                                     .checked(checked)
                                     .on_click(move |_, _window, cx| {
                                         entity
@@ -376,7 +368,7 @@ impl ViewerPanel {
                         }
                         let entity = guide_entity.clone();
                         menu.separator().item(
-                            PopupMenuItem::new(SharedString::from(t!("viewer.guides_clear")))
+                            MenuItem::new(SharedString::from(t!("viewer.guides_clear")))
                                 // Clearing is a deletion, so the lock greys it
                                 // out; `clear_guides` refuses it anyway.
                                 .disabled(guides_locked)
@@ -438,7 +430,6 @@ impl ViewerPanel {
                     )
                     .icon(Icon::new(RavelIcon::GeometryAttributes))
                     .tooltip(t!("viewer.geometry_attrs"))
-                    .with_menu()
                     .dropdown_menu(move |mut menu, _window, _cx| {
                         let selected = |name: Option<&str>| match (&arrow_attr, name) {
                             (Some(current), Some(name)) => current.as_ref() == name,
@@ -452,7 +443,7 @@ impl ViewerPanel {
                             let value: Option<SharedString> =
                                 name.map(|name| SharedString::from(name.to_string()));
                             menu = menu.item(
-                                PopupMenuItem::new(SharedString::from(match name {
+                                MenuItem::new(SharedString::from(match name {
                                     Some(name) => {
                                         format!("{}: {name}", t!("viewer.geometry_arrows"))
                                     }
@@ -477,7 +468,7 @@ impl ViewerPanel {
                         menu = menu.separator();
                         let entity = attr_entity.clone();
                         menu = menu.item(
-                            PopupMenuItem::new(SharedString::from(t!("viewer.geometry_indices")))
+                            MenuItem::new(SharedString::from(t!("viewer.geometry_indices")))
                                 .checked(show_indices)
                                 .on_click(move |_, _window, cx| {
                                     entity
@@ -491,7 +482,7 @@ impl ViewerPanel {
                         );
                         let entity = attr_entity.clone();
                         menu.item(
-                            PopupMenuItem::new(SharedString::from(t!("viewer.geometry_groups")))
+                            MenuItem::new(SharedString::from(t!("viewer.geometry_groups")))
                                 .checked(show_groups)
                                 .on_click(move |_, _window, cx| {
                                     entity
@@ -514,12 +505,11 @@ impl ViewerPanel {
                     .selected(field_display != field::FieldDisplay::Off)
                     .icon(Icon::new(RavelIcon::FieldOverlay))
                     .tooltip(t!("viewer.field"))
-                    .with_menu()
                     .dropdown_menu(move |mut menu, _window, _cx| {
                         for mode in field::FieldDisplay::ALL {
                             let entity = field_entity.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(SharedString::from(t!(mode.label_key())))
+                                MenuItem::new(SharedString::from(t!(mode.label_key())))
                                     .checked(mode == field_display)
                                     .on_click(move |_, _window, cx| {
                                         entity
@@ -537,7 +527,7 @@ impl ViewerPanel {
                         for map in field::FieldColorMap::ALL {
                             let entity = field_entity.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(SharedString::from(t!(map.label_key())))
+                                MenuItem::new(SharedString::from(t!(map.label_key())))
                                     .checked(map == field_map)
                                     .on_click(move |_, _window, cx| {
                                         entity
@@ -555,7 +545,7 @@ impl ViewerPanel {
                         for step in field::FIELD_OPACITY_STEPS {
                             let entity = field_entity.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(SharedString::from(format!(
+                                MenuItem::new(SharedString::from(format!(
                                     "{}: {:.0}%",
                                     t!("viewer.field_opacity"),
                                     step * 100.0

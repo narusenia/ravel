@@ -113,6 +113,7 @@ Mixing and offline mixdown; CPAL output sits behind the default-on `playback` fe
 | `engine` `device` | `AudioEngine` `AudioCommand`, `OutputConfig` |
 | `mixdown` | document to mixer-track mapping |
 | `offline` | offline range mixdown used by a render |
+| `export` | shared offline soundtrack staging and atomic WAV export (`prepare_soundtrack`, `PendingAudio`, `PreparedAudio`) |
 | `resampler` `effects` `sync` `waveform` | resampling, effects, `SyncClock`, `WaveformData` |
 
 ## ravel-i18n
@@ -147,7 +148,6 @@ Docking UI for the v2 layout model; `examples/gallery` runs it without the app.
 | `dock` | `DockRoot` `DockEvent` `AreaAction` |
 | `content` | `PaneContent` |
 | `layout_math` `path` | `DropZone`, split / tab geometry and paths |
-| `menu` | `MenuButton` `MenuTrigger` |
 
 ## ravel-widgets
 
@@ -156,7 +156,7 @@ Ravel's own widgets and the design tokens. Checklist: `docs/dev/add-widget.md`.
 | Module | Entry points |
 |---|---|
 | `tokens` `theme` | design tokens, `ActiveTokens` |
-| `button` `checkbox` `input` `number_input` `scrub_input` `tooltip` `icon` | basic parts (`Button` `Checkbox` `Input` `NumberInput` `ScrubInput` `Icon`) |
+| `button` `checkbox` `input` `menu` `number_input` `scrub_input` `tooltip` `icon` | basic parts (`Button` `Checkbox` `DropdownMenu` `Menu` `MenuButton` `MenuItem` `Input` `NumberInput` `ScrubInput` `Icon`) and `init` |
 | `color_picker` | `ColorPicker` |
 | `curve_editor` `curve_view` `param_curve_editor` `param_ramp_editor` | curve / ramp editor geometry and parts |
 | `expression_editor` `expression_completion` | expression editor and completion |

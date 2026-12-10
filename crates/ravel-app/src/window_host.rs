@@ -371,6 +371,9 @@ fn root_with_app_font(
 ) -> Root {
     let mut root = Root::new(host, window, cx);
     root.text_style().font_fallbacks = Some(crate::fonts::japanese_fallbacks());
+    // Install Ravel's token-styled tooltip overlay into `Root`'s single overlay
+    // slot so each window renders exactly one `TooltipOverlay` (`MED-APP-48`).
+    root.set_tooltip_overlay(ravel_widgets::install_tooltip_overlay(window, cx));
     root
 }
 
@@ -843,13 +846,6 @@ pub struct WindowHost {
     /// bounds, so the next save writes where the window actually is.
     #[allow(dead_code)]
     bounds_sub: Subscription,
-    /// The one overlay every tooltip in this window is shown through.
-    ///
-    /// It is the host's rather than `Root`'s because `Root::tooltip_overlay`
-    /// is `pub(crate)`, and because the delay and the grace period are then
-    /// the same numbers `ravel-widgets` states for its own gallery. Rendered
-    /// as a child of the frame: the popup is drawn inside it.
-    tooltip_overlay: Entity<ravel_widgets::TooltipOverlay>,
 }
 
 impl WindowHost {
@@ -953,7 +949,6 @@ impl WindowHost {
             session_sub,
             focus_sub,
             bounds_sub,
-            tooltip_overlay: ravel_widgets::install_tooltip_overlay(window, cx),
         };
         // The dock already renders this tree, so only the visible set needs
         // seeding — running the whole of `show_tree` here would rewrite the OS
@@ -1203,8 +1198,7 @@ impl Render for WindowHost {
                     .child(self.dock.clone()),
             )
             .children(dialog_layer)
-            .children(notification_layer)
-            .child(self.tooltip_overlay.clone());
+            .children(notification_layer);
         crate::workspace::with_command_handlers(root, cx)
     }
 }

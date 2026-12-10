@@ -2,25 +2,6 @@
 
 ---
 
-## MED-APP-09 | bug | 音声トラック構築がライブ編集ごとに UI スレッドで無制限の作業を行う
-
-**該当**: `crates/ravel-app/src/audio/mixdown.rs:213-219`, `:255-272`,
-`crates/ravel-app/src/audio/mod.rs:188-295`
-
-`AudioService::sync` はドキュメント observer から UI スレッド上で、
-ライブジェスチャーを含む全編集で走る。
-トリムハンドルのドラッグはマウス移動ごとにビルドキーを変えるため、
-移動1回あたり最大約 128MiB のサンプル memcpy と、サンプル単位のゲインカーブ評価
-（48kHz の数分 = 数百万回のチャンネル評価）が発生する。
-リポジトリ自身の「UI スレッド外で行う」ルール違反。
-
-**修正方針**: `build_track` を generation ガード付きでバックグラウンドエグゼキュータへ移す。
-またはコミット時のみ再構築し、ジェスチャー中はデバウンスする。
-
-**関連**: [HIGH-15](../closed/HIGH-15-settrack-resamples-on-prep-thread.md)（エンジン側の同種問題）
-
----
-
 ## MED-APP-10 | debt | 解決済み設定のうち autosave / proxy / OCIO に消費側が無い
 
 **該当**: `crates/ravel-project/src/settings.rs`,

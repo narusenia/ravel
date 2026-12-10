@@ -30,19 +30,3 @@ unsupported」が原因と推測。原因メッセージは表示されないの
 
 **修正方針**: 表示側でエラー連鎖を辿る（`anyhow` の `{:#}` 相当、または
 `std::error::Error::source` を順に連結）。ノード ID は型名とレイヤー名に解決して出す。
-
-## MED-CORE-19 | perf | `FontLibrary::shared()` が初回評価時にシステム全フォントを同期走査・パースし 1〜2 秒停止する
-
-**該当**: `crates/ravel-core/src/text/font.rs:248-270, 328-339, 370-373`
-
-`FontLibrary::shared()` の `LazyLock` が初回呼び出し時にシステム/ユーザーフォントディレクトリを `MAX_SCAN_DEPTH = 8` で再帰走査し、すべてのフォントファイルを `ttf-parser` で同期パースする（数百フォント環境で 1〜2 秒、コード内コメントにも明記）。初回テキストフレームの評価ワーカーをそのまま止める。また `best_match` がミス時 `O(F)` 線形走査で、`resolve` / `face_data` のプロセス全体 `Mutex<HashMap>` に上限/退避が無い。
-
-**修正方針**: ディスクキャッシュ（mtime ベースのフォントインデックス）またはバックグラウンド遅延スキャン・ファミリー名ハッシュ索引を導入し、`face_data` キャッシュに上限を設ける。
-
-## MED-CORE-20 | perf | `Evaluator::invalidate_changed_bindings` が毎フレーム全インターンパスと全キャッシュを走査する
-
-**該当**: `crates/ravel-core/src/eval.rs:2967-2981`
-
-調整レイヤーやサブネットなどネストされたスコープへ変更バインディング付きで再入場するたび（アニメーション再生中は毎フレーム）、`invalidate_changed_bindings` が全インターンパス（`self.paths.iter()`）を舐めて 2 つの `HashSet<PathId>` を新規確保し、さらに `self.store.retain(...)` で評価キャッシュ全体を走査する（`O(P + C)` / スコープ入場 / フレーム）。
-
-**修正方針**: バインディング単位（またはスコープ単位）の逆引きキャッシュ索引を持ち、該当スコープのエントリだけをピンポイントで無効化する。

@@ -7,9 +7,9 @@
 | 深刻度 | 未解決 | 場所 |
 | --- | --- | --- |
 | critical | 0 | — |
-| high | 5 | [high/](high/) — 1件1ファイル |
-| medium | 17 | [medium/](medium/) — 領域別6ファイル |
-| low | 40 | [low/backlog.md](low/backlog.md) — 1ファイル |
+| high | 4 | [high/](high/) — 1件1ファイル |
+| medium | 11 | [medium/](medium/) — 領域別6ファイル |
+| low | 32 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の
 `**解決済み**` 行に結果を記録する。一覧は [closed/README.md](closed/README.md)。
@@ -43,13 +43,11 @@
 
 ### ランタイムパフォーマンス（GPU / 書き出し / UI）
 
-- **[HIGH-44](high/HIGH-44-render-export-strictly-serialized-single-thread.md)**
-  書き出しパイプラインが単一スレッド直列実行で、GPU 評価・色変換・エンコード・ディスク I/O が一切重ならない
 - **[HIGH-45](high/HIGH-45-node-editor-and-viewer-quad-explosion-and-ui-thread-field-eval.md)**
   NodeEditor グリッド（最大 8.3 万クワッド）・Viewer チェッカーボード（最大 1.4 万クワッド）・FieldOverlay（UI スレッド同期 4,096 点評価）の描画ボトルネック
 - **[HIGH-46](high/HIGH-46-properties-panel-deep-clones-every-render.md)**
   `PropertiesGpuiPanel::render` が毎レンダーで全セクションと 12 種以上のウィジェット配列をディープクローン
-- 関連 medium: [medium/core-evaluator.md](medium/core-evaluator.md)（`MED-CORE-19`〜`20`）、[medium/media-audio.md](medium/media-audio.md)（`MED-MED-12`, `MED-AUD-04`）、[medium/ui-rendering.md](medium/ui-rendering.md)（`MED-UI-08`〜`09`）
+- 関連 medium: [medium/ui-rendering.md](medium/ui-rendering.md)（`MED-UI-08`〜`09`）
 
 ### UI 視認性・デザイン
 

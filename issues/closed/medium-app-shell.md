@@ -1745,3 +1745,26 @@ authoritative なレジストリは `ProjectState` が所有している（Viewe
 - コマンド 1 件（現在 106 種）の追加に 6〜8 ファイル、パネル 1 件（現在 17 種）の追加に 7〜9 ファイルの手動同期が必要。しかも `PanelKind` 17 種のうち **9 種**（`Dopesheet`, `CurveEditor`, `Waveform`, `Vectorscope`, `Histogram`, `Parade`, `TextEditor`, `ShaderEditor`, `LuaConsole`）は未実装の `PlaceholderPanel` のままメニュー・コマンド・プリセット表を膨らませている。
 
 **修正方針**: `keybindings.toml` スキーマにオプションの `context` フィールドを足して `PANEL_BINDINGS` をデータ駆動へ統合する。未実装プレースホルダパネルは機能フラグまたはメニュー非表示にして表の肥大を抑える。
+
+---
+
+## MED-APP-09 | bug | 音声トラック構築がライブ編集ごとに UI スレッドで無制限の作業を行う
+
+**該当**: `crates/ravel-app/src/audio/mixdown.rs:213-219`, `:255-272`,
+`crates/ravel-app/src/audio/mod.rs:188-295`
+
+> **解決済み**: `OVERHAUL-4-02` / `SWEEP-2-13`（#683）。トリムはゼロコピーのスライスになったのでサンプル memcpy は UI スレッドから消え、アニメーションゲインの `build_track`（出力レートの全区間をサンプリングする唯一の重い経路）は `background_executor` へ移した。受入地点は `(generation, (build_id, TrackSpec))` を照合し、追い越された構築結果は捨てる（`docs/specifications/architecture.md` の表に 1 行追加）。
+
+`AudioService::sync` はドキュメント observer から UI スレッド上で、
+ライブジェスチャーを含む全編集で走る。
+トリムハンドルのドラッグはマウス移動ごとにビルドキーを変えるため、
+移動1回あたり最大約 128MiB のサンプル memcpy と、サンプル単位のゲインカーブ評価
+（48kHz の数分 = 数百万回のチャンネル評価）が発生する。
+リポジトリ自身の「UI スレッド外で行う」ルール違反。
+
+**修正方針**: `build_track` を generation ガード付きでバックグラウンドエグゼキュータへ移す。
+またはコミット時のみ再構築し、ジェスチャー中はデバウンスする。
+
+**関連**: [HIGH-15](../closed/HIGH-15-settrack-resamples-on-prep-thread.md)（エンジン側の同種問題）
+
+---

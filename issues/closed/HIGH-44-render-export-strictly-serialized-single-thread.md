@@ -1,5 +1,7 @@
 # [HIGH-44] 書き出しパイプラインが単一スレッド直列実行で、GPU 評価・色変換・エンコード・ディスク I/O が一切重ならない
 
+> **解決済み**: `OVERHAUL-4-02` / `SWEEP-2-11`（#683）。`render_frames` を有界チャネル（深さ 3）と `std::thread::scope` で評価とエンコード/I/O の 2 スレッドに分け、エンコーダ側の失敗・キャンセルが評価側へ即座に伝播するようにした（`encoder_failure_stops_evaluator_early_in_pipelined_render`）。色変換は `to_output_space` を rayon 並列化し、`to_output_space_into` でフレーム間のバッファを再利用する。
+
 | 項目 | 内容 |
 | --- | --- |
 | 深刻度 | high |

@@ -387,3 +387,52 @@ runner の FFmpeg を固定して入れる方が安定する。
 `PendingAudio`、一時ファイルへの書き出しとアトミック公開（`temporary_path`）、`WavWriter` の駆動、スキップされたソースのレイヤー/アセット名解決、上書きチェックが `ravel-app/src/export.rs` と `crates/ravel-cli/src/audio.rs` にほぼ行単位でコピーされている（`PendingAudio` の doc コメントまで同一）。
 
 **修正方針**: 共通の音声書き出しオーケストレーションを `ravel-audio`（または `ravel-core` のレンダーランタイム側）へ抽出し、`ravel-app` と `ravel-cli` の両方から呼ぶ。
+
+---
+
+## MED-AUD-04 | perf | `Mixer::mix` と `Resampler` がホットループ（21 ms 周期 / 1024 サンプルごと）で毎回 `Vec` を確保している
+
+**該当**: `crates/ravel-audio/src/mixer.rs:245, 279`, `crates/ravel-audio/src/resampler.rs:93-125, 217-235`
+
+> **解決済み**: `OVERHAUL-4-02` / `SWEEP-2-14`（#683）。`Mixer::mix_into` がゲイン・フェードイン/アウト・チャンネル対応を 1 パスに融合し、トラックごとの `to_vec` を廃止した。`Track::with_source_range` によりトリムは `Arc<[f32]>` を共有したまま切り出す（`mix_into_reuses_output_buffer_and_respects_zero_copy_source_range`）。リサンプラ側は既存の `process_into_buffer` 経路で事前確保バッファを再利用する。
+
+- リアルタイム音声準備スレッドから約 21 ms ごとに呼ばれる `Mixer::mix` が、毎回新しい `output` `Vec` に加えて、**アクティブなトラックごとに** `track.samples[sample_start..sample_end].to_vec()`（`:279`）を確保している（ゲイン・フェード適用後に出力へ加算するだけ）。
+- `Resampler::process` / `resample_buffer_cancellable` も 1024 フレームのチャンクごとに `Vec<Vec<f32>>` のプレーナ入力バッファと rubato の出力バッファを毎回新規確保している。
+
+**修正方針**: `Mixer::mix_into` にゲイン・フェード・チャンネルマッピングを融合させてトラックごとの複製を廃止する。`Resampler` は事前確保した入出力バッファを `process_into_buffer` で再利用する。
+
+---
+
+---
+
+## MED-MED-02 | perf | `read_image_frame` が静止画1枚ごとにハードウェアデバイスコンテキスト込みのデコーダを構築する
+
+**該当**: `crates/ravel-media/src/image_seq.rs:74-86`, `crates/ravel-media/src/decoder.rs:361-366`
+
+> **解決済み**: `OVERHAUL-4-02` / `SWEEP-2-12`（#683）。`FfmpegDecoder::open_software` を足し、静止画・イメージシーケンスは `HwDeviceContext` を作らずに開く。通常の `open` も HW デバイス生成を最初の映像デコードまで遅延させた（`open_software_never_initializes_hw_device_context`）。
+
+画像シーケンスの各フレームが `FfmpegDecoder::open` を通り、avformat のプローブと
+`HwDeviceContext::try_create`（VideoToolbox / CUDA デバイス作成）を実行する
+— HW アクセラレーションを使えない PNG / EXR 静止画に対して。
+**複数フレームキャッシュの側は `CACHE-8` が解決した**（2026-08-10）。シーケンスの
+各フレームは `ravel-media` の共有デコードキャッシュに入り、予算が許すかぎり
+常駐する（`crates/ravel-media/src/frame_cache.rs`。回帰テストは
+`a_sequence_keeps_the_recent_frames`）。**残っているのは HW デバイス作成の回避
+だけ**で、それはキャッシュがミスしたフレームの代価として今も払われている。
+
+**修正方針**: 単一画像入力では HW デバイス作成をスキップする
+（`open` ではなく最初の映像デコード呼び出し時に遅延生成する）。
+
+---
+
+## MED-MED-12 | perf | `FfmpegEncoder` と `ImageSequenceEncoder` が書き出しフレームごとに巨大な一時確保・単一スレッド量子化・全量 RAM バッファリングを行う
+
+**該当**: `crates/ravel-media/src/encoder.rs:154-182`, `crates/ravel-media/src/encode/sequence.rs:520-566`
+
+> **解決済み**: `OVERHAUL-4-02` / `SWEEP-2-09`（#683）。PNG / EXR を一時ファイルの `BufWriter<File>` へ直接ストリーミングし、EXR の画素は `bytemuck::cast_slice` のゼロコピーで渡す。PNG 8/16bit の量子化と FFmpeg の RGBA 量子化を rayon で並列化し、`FfmpegEncoder` は RGBA / YUV のステージングフレームを寸法が変わるまで再利用する。
+
+- `FfmpegEncoder::write_video_frame`（`encoder.rs:154-182`）は毎フレーム新規に `frame::Video::new(PixelFmt::RGBA, w, h)`（4K で 33 MB）と `yuv_frame` を確保し、`f32 -> u8` 量子化をシングルスレッドの 2 重ループで実行している（`decoder.rs` は `rayon` 並列化済み）。
+- `ImageSequenceEncoder::encode_exr`（`sequence.rs:556-560`）は `pixels.len() * 4` バイト（4K で **132 MB**）の `Vec<u8>` を確保して `to_ne_bytes()` をスカラループでコピーしており、`bytemuck::cast_slice` によるゼロコピーを使っていない。
+- `encode_png` / `encode_exr` ともにファイル全体をメモリ上の `Vec<u8>` にエンコードしてから `file.write_all` しており、`BufWriter<File>` へのストリーミング書き出しになっていない。
+
+**修正方針**: `FfmpegEncoder` で作業フレームを再利用し量子化を `rayon` 並列化する。EXR は `bytemuck::cast_slice` に置き換え、PNG/EXR とも `BufWriter<File>` へ直接書き出す。

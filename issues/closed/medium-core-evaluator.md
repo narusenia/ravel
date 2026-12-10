@@ -630,3 +630,27 @@ low でないのは、`docs/dev/add-node.md` 自身が警告している穴が
 `ravel-project` が `ravel-ui`（35 ファイル、26,013 LOC）へ依存している理由は、`LayoutDocument` / `LayoutDocError`、`BpmGrid` / `ViewerResolution`、`EdgeStyle` / `FlowDirection` の小さな設定型数個だけ。`ravel-cli` が `ravel-project` へ依存するため、ヘッドレス CLI バイナリが `ravel-ui` 全体を推移コンパイル・リンクしている。
 
 **修正方針**: 永続化に必要な小さな設定/レイアウト DTO 型を `ravel-project`（または極小の共有型クレート）へ移し、`ravel-project -> ravel-ui` の依存辺を削除する。
+
+---
+
+## MED-CORE-19 | perf | `FontLibrary::shared()` が初回評価時にシステム全フォントを同期走査・パースし 1〜2 秒停止する
+
+**該当**: `crates/ravel-core/src/text/font.rs:248-270, 328-339, 370-373`
+
+> **解決済み**: `OVERHAUL-4-02` / `SWEEP-2-07`（#683）。フォント索引を family 名の `HashMap` にして `best_match` を O(1) にし、ディレクトリ mtime の指紋で検証する索引キャッシュ（`font-index.tsv`）をディスクへ書いて 2 回目以降の起動でパースを丸ごと省く。`files` / `resolved` の両キャッシュに LRU 上限（64 / 256）を付け、重複する走査ディレクトリは `canonicalize` で 1 回に落とした。
+
+`FontLibrary::shared()` の `LazyLock` が初回呼び出し時にシステム/ユーザーフォントディレクトリを `MAX_SCAN_DEPTH = 8` で再帰走査し、すべてのフォントファイルを `ttf-parser` で同期パースする（数百フォント環境で 1〜2 秒、コード内コメントにも明記）。初回テキストフレームの評価ワーカーをそのまま止める。また `best_match` がミス時 `O(F)` 線形走査で、`resolve` / `face_data` のプロセス全体 `Mutex<HashMap>` に上限/退避が無い。
+
+**修正方針**: ディスクキャッシュ（mtime ベースのフォントインデックス）またはバックグラウンド遅延スキャン・ファミリー名ハッシュ索引を導入し、`face_data` キャッシュに上限を設ける。
+
+---
+
+## MED-CORE-20 | perf | `Evaluator::invalidate_changed_bindings` が毎フレーム全インターンパスと全キャッシュを走査する
+
+**該当**: `crates/ravel-core/src/eval.rs:2967-2981`
+
+> **解決済み**: `OVERHAUL-4-02` / `SWEEP-2-06`（#683）。`PathInterner` に strict-prefix → 子孫 `PathId` の索引、`CacheStore` に `by_path` と `forget_path` を足し、`invalidate_changed_bindings` / `invalidate_scope` が全キャッシュ走査ではなく影響スコープのエントリだけを落とすようにした（`binding_invalidation_does_not_walk_unrelated_cache_entries` が兄弟スコープ数 5 と 60 で検査件数が変わらないことを固定）。
+
+調整レイヤーやサブネットなどネストされたスコープへ変更バインディング付きで再入場するたび（アニメーション再生中は毎フレーム）、`invalidate_changed_bindings` が全インターンパス（`self.paths.iter()`）を舐めて 2 つの `HashSet<PathId>` を新規確保し、さらに `self.store.retain(...)` で評価キャッシュ全体を走査する（`O(P + C)` / スコープ入場 / フレーム）。
+
+**修正方針**: バインディング単位（またはスコープ単位）の逆引きキャッシュ索引を持ち、該当スコープのエントリだけをピンポイントで無効化する。

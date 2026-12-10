@@ -34,14 +34,6 @@
 → 実装までは検証時にシェルチャンネルの `NodeOutput` / `Expression` を拒否する。
 または `resolve_source` 同様に評価器経由で解決する。最低限プレースホルダ到達時に警告ログ。
 
-**LOW-CORE-03 | perf | Bézier キーフレームサンプリングが常に 60 回の二分探索を回す**
-`crates/ravel-core/src/animation/interpolation.rs:62-76`
-`solve_t_for_x` はサンプルごとに固定 60 回二分する（約 240 flops の3次評価）。
-f32 出力では約 24 回で仮数を使い切り、文書化された要件 1e-4 なら約 14 回で足りる。
-シェルトランスフォームはレイヤーごと・フレームごとに最大7つの Bézier チャンネルをサンプルし、
-加えて全アニメーションノードパラメータも通る。
-→ `hi - lo < 1e-6` で早期終了（または Newton + 二分フォールバック）。60 は病的ケースの上限にする。
-
 **LOW-CORE-04 | bug | `a_load_time_pin_removal_is_logged` が稀に落ちる（機構未特定）**
 `crates/ravel-core/src/composition/mod.rs`（`warnings_from` と
 `a_load_time_pin_removal_is_logged`）
@@ -104,62 +96,6 @@ f32 出力では約 24 回で仮数を使い切り、文書化された要件 1e
 区別する）。どちらでも「0 を 1 と書かない」ことが要点。
 
 ## ravel-media / ravel-audio
-
-**LOW-MED-01 | bug | `hw_get_format` のフォールバックが先頭の提示フォーマットを返す（別の HW フォーマットの可能性）**
-`crates/ravel-media/src/decoder.rs:103-122`
-コメントは「HW フォーマットが提示されていない → 最初の SW フォーマットを返す」と書くが、
-コードは `*pix_fmts`（リスト先頭）を返す。混在リストでは通常ハードウェアフォーマット
-（ターゲットが見つからなかったので別種）になる。
-デコーダはソフトウェアに降格せず open に失敗する。特殊なコーデック / ドライバ組み合わせでのみ到達。
-→ `av_pix_fmt_desc_get` のフラグ等でハードウェアでない最初のエントリを探して返す。
-
-**LOW-AUD-02 | perf | 音声チャンクの収集バッファが要求長ぶんの容量を常に前借りする**
-`crates/ravel-media/src/decoder.rs:610-618`, `crates/ravel-app/src/audio/mixdown.rs:300-305`
-`AudioChunkCollector::new` は `sample_count × channels` の容量を確保する。
-`decode_full_audio` は上限（`MAX_DECODE_BYTES` 相当のフレーム数）を `sample_count` に渡すため、
-**3 秒のファイルでも 128MiB を確保する**。`AudioBuffer` の `Arc<[f32]>` 化で
-実サイズへコピーし直すので恒久的な浪費ではないが、ピークメモリと全長コピーは残る。
-→ 上限は打ち切り条件としてのみ使い、容量はストリーム長の見積り（`duration × rate`）で確保する。
-`HIGH-23` の準備経路の作り直しと同時に触るのが安い。
-
-**LOW-AUD-04 | debt | 合成の mute / solo 規則が `ravel-audio` に 3 つ目のコピーとして残っている**
-`crates/ravel-audio/src/mixdown.rs:249, 276`
-`desired_tracks` は `layer.muted || audio.audio_muted || (any_solo && !layer.solo)` を
-自前で組む。doc は「コンポジタの `active_layers` 規則に従う」と明言しているのに、
-**規則の実体を持っている**のがこの食い違いの本体。
-`TOOLX-3`（PR #489）で Viewer のヒットテストが同じ規則を要求したとき、
-`Composition::composites(&layer)` を公開して `compile.rs` の `active_layers` も
-それを引く形に寄せた（**判定の権威は 1 つ**）。音声だけが取り残されている。
-`!comp.composites(layer) || audio.audio_muted` は現在の式と厳密に等価
-（`!composites` = `muted || (any_solo && !solo)`）なので置き換えは 1 行だが、
-**別クレートの音声テスト群が動く**ので `TOOLX-3` の範囲外として見送った。
-→ 音声側を `composites` に寄せ、`any_solo` の自前計算を落とす。
-`desired_tracks` の doc から「規則に従う」を「規則を引く」に直す。
-
----
-
-**LOW-AUD-03 | debt | オフラインミックスダウンの「1 アセット 1 デコード」が失敗時に成立しない**
-`crates/ravel-audio/src/offline.rs:113-115`（doc）・`:139-157`
-`mix_range` の `decoded` マップは**成功したデコードだけ**を覚える。
-同じ asset + stream を 2 レイヤーが使い、その素材が上限超過なら
-`prepare` が**レイヤーごとに全長デコードを試みる**（オフライン・不読なら
-デコードはしないが `prepare` は 2 回走る）。doc コメントは
-「どれだけのレイヤーが使っても 1 回」と書いており、事実と違う。
-書き出し 1 回ぶんなので実害は小さいが、上限超過素材では 2 倍の
-デコードコストになる。
-→ 失敗も `HashMap<CacheKey, Result<…>>` として覚えるか、doc を実装に合わせる。
-
-**LOW-MED-02 | debt | 意図的に !Send な FFmpeg ラッパーに対する包括的 `unsafe impl Send`**
-`crates/ravel-media/src/encoder.rs:50`, `crates/ravel-media/src/hwaccel/device.rs:30`
-`unsafe impl Send for FfmpegEncoder` は構造体の現在および将来の全フィールドを覆い、
-ffmpeg-the-third が意図的に付けた !Send マーカーを上書きする。
-安全性の論拠（「単一所有者の逐次ライター」）は型レベルの保証ではなく使用上の慣習。
-現状は健全だが、本当にスレッド親和性のあるフィールドを追加しても（あるいは `Arc` で共有しても）
-コンパイルが通ってしまう。
-→ impl は残しつつ範囲を狭める。生の FFI ハンドルを専用 newtype に包み、
-そこに unsafe impl と不変条件コメントを置いて、外側の構造体は構造的に Send を導出する。
-
----
 
 ## UI レンダリング（軽微）
 
@@ -522,16 +458,6 @@ Detail / Primitive / Point / Instance のどれかに書く値）の分だけ矩
 ---
 
 ## 2026-12 監査の追加項目
-
-**LOW-CORE-09 | perf | `Evaluator::eval_node` が全訪問ノードで小 `Vec` 確保と `ResolvedParams` 線形走査を行う**
-`crates/ravel-core/src/eval.rs:860-878, 3200, 3324-3326, 4178-4200`
-キャッシュヒット時を含むすべての訪問ノードで `input_values: Vec<Option<Arc<dyn NodeData>>>` と `overlays: Vec<(String, ResolvedValue)>` を確保し、`ResolvedParams::get`/`set` が `Vec<(String, ResolvedValue)>` を毎回線形走査する。
-→ `SmallVec` 化またはスクラッチバッファ再利用にし、パラメータ検索を小配列/インデックス化する。
-
-**LOW-CORE-10 | perf | `to_output_space` が 4K 書き出しごとに 132 MB 確保と単一スレッド色変換を行う**
-`crates/ravel-core/src/media/encode.rs:213-231`
-非 EXR 書き出し（PNG / MP4 / MOV）の毎フレームで `width * height * 4 * 4` バイト（4K で 132 MB）を確保し、シングルスレッドのスカラループで CPU 色変換している（GPU 側には既に `crates/ravel-nodes/src/display.rs` の変換パイプラインがある）。
-→ GPU リードバック前にディスプレイ変換を通すか、最低限 `rayon` 並列化 + バッファ再利用にする（`HIGH-44` と連動）。
 
 **LOW-UI-06 | perf | `OutlinerGpuiPanel::render` が全行クローン＆非仮想化で要素ツリーを構築する**
 `crates/ravel-app/src/panels/outliner.rs:1301-1304`

@@ -603,3 +603,30 @@ low でないのは、`docs/dev/add-node.md` 自身が警告している穴が
 - レガシー `.ravprj` のアップグレード処理が合計 **4,049 LOC**（`ravel-core` に 3,358 LOC、`ravel-project` に 691 LOC）へ分断されている。しかも `AssetId::deserialize` が `Deserialize` 中に `asset_legacy` の `thread_local!` テーブルを暗黙に書き換える構造になっており、呼び出し側が `asset_legacy::scoped(...)` で囲み忘れると壊れる。
 
 **修正方針**: マイグレーション専用モジュール（またはクレート）へ 3,358 LOC のアップグレード処理を移し、`thread_local!` ではなく `DeserializeSeed` / 明示コンテキストで旧 ID を解決する。`ParameterValue` の整数チャネル表現も整理する。
+
+---
+
+## MED-CORE-16 | debt | `Composition.layers` の値保持・線形走査・手動チャネル列挙と、`Graph` の隣接索引欠如
+
+> **解決済み**: `OVERHAUL-1-04` / `SWEEP-3-06`（#678）。`Composition.layers` を `Arc<Layer>`・O(1) `LayerId` 索引・`solo_count` キャッシュを持つ `LayerStack` へ置き換え（RON 形式互換）、`get_layer` / `timeline_row_of` / `composites` を非線形走査（0 回走査の計数テスト付き）にした。`Layer` シェルチャネルは網羅デストラクチャ付きの単一マクロ `for_each_shell_channel!` と `ShellProperty::ALL` に統一。`Graph` にも永続 `outgoing` / `incoming` 隣接索引を導入し、`inputs_of` / `outputs_of` / `can_reach` / `remove_node` / `topological_sort` を索引駆動化した。
+
+**該当**: `crates/ravel-core/src/composition/mod.rs:356-388, 693, 749, 756-758, 777-779`, `crates/ravel-core/src/graph.rs:966-969`
+
+- `Composition.layers: im::Vector<Layer>` は `Graph`・7 本の `AnimationChannel`・`opacity`・`audio`・`time_remap` を抱える重い `Layer` を値で保持している（`Arc<Layer>` ではない）。
+- `Composition::get_layer` は `O(N)` 線形走査、`Composition::composites` は呼び出しごとに `self.layers.iter().any(|l| l.solo)` を走らせるためレイヤーごとに呼ぶと `O(N²)`、`remove_layer` はレイヤーをクローンする。
+- `Layer::shell_channels` / `shell_channels_mut`（`:356-388`）は 7 個以上のシェルフィールドを 2 つの `Vec` 確保メソッドで手動列挙しており同期漏れしやすい。
+- `Graph` 自体に隣接索引が無く、`inputs_of` / `outputs_of` が毎回全エッジマップを走査する（評価器側だけ別キャッシュで補っている）。
+
+**修正方針**: `Composition.layers` を `Arc<Layer>` 化しつつ `LayerId` 索引または `solo` フラグのキャッシュを持たせる。シェルチャネル列挙は単一定義（マクロまたはイテレータ）に集約する。
+
+---
+
+## MED-CORE-18 | arch | `ravel-project` が UI 型 4 個のためだけに `ravel-ui`（2.6 万行）へ依存し、ヘッドレス `ravel-cli` に UI 層を引き込んでいる
+
+> **解決済み**: `OVERHAUL-1-04` / `SWEEP-3-07`（#678）。永続化用の純粋 UI 設定型（`EdgeStyle` / `FlowDirection` / `BpmGrid` / `ViewerResolution`）を `ravel_project::ui_prefs` へ移して `ravel-ui` から再公開し、`ProjectFile.workspace_layout` は生 UTF-8 TOML 文字列として保持して `ravel-app` 境界で `LayoutDocument` 変換する構成に反転した。`ravel-project` から `ravel-ui` 依存を削除し、`cargo tree -p ravel-cli | grep -c ravel-ui` が `0` になった。
+
+**該当**: `crates/ravel-project/Cargo.toml:11`, `crates/ravel-project/src/{lib.rs:80,113, ui_state.rs:28-29, settings.rs:22}`, `crates/ravel-cli/Cargo.toml:29`
+
+`ravel-project` が `ravel-ui`（35 ファイル、26,013 LOC）へ依存している理由は、`LayoutDocument` / `LayoutDocError`、`BpmGrid` / `ViewerResolution`、`EdgeStyle` / `FlowDirection` の小さな設定型数個だけ。`ravel-cli` が `ravel-project` へ依存するため、ヘッドレス CLI バイナリが `ravel-ui` 全体を推移コンパイル・リンクしている。
+
+**修正方針**: 永続化に必要な小さな設定/レイアウト DTO 型を `ravel-project`（または極小の共有型クレート）へ移し、`ravel-project -> ravel-ui` の依存辺を削除する。

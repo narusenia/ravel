@@ -14,7 +14,7 @@
 |---|---|---|
 | critical | 4 | 1件1ファイル |
 | high | 41 | 1件1ファイル |
-| medium | 96 | 領域別7ファイル（`medium-*.md`） |
+| medium | 98 | 領域別7ファイル（`medium-*.md`） |
 | low | 21 | [low.md](low.md) 1ファイル |
 
 ## critical（4件 — 起票分すべて解決）
@@ -72,10 +72,10 @@
 | [HIGH-37](HIGH-37-ravel-core-monolith-and-split-node-registry.md) | `ravel-core` の 10.4 万行モノリス化と、ノード定義・実装のクレート分断 | `OVERHAUL-1-01`（#668）, `OVERHAUL-1-03`（#676） |
 | [HIGH-41](HIGH-41-unmaintained-and-fragmented-dependencies.md) | 保守終了の `im 15`・旧世代依存・個人フォークのズレによる 100 クレート重複ビルド | `SWEEP-1-01`（#665）, `1-06`（#667）, `OVERHAUL-0-04`（#668, #677） |
 
-## medium（96件）
+## medium（98件）
 
 - [medium-app-shell.md](medium-app-shell.md) — `MED-APP-01` `02` `03` `04` `05` `06` `07` `08` `11` `12` `14` `15` `16` `17` `18` `19` `20` `21` `22` `23` `24` `25` `26` `27` `28` `29` `30` `31` `32` `33` `34` `35` `36` `37` `38` `39` `44` `45` `46` `47` `50`（`MED-APP-44` は起票時 `MED-APP-30` で、`30` と衝突していたので振り直した）
-- [medium-core-evaluator.md](medium-core-evaluator.md) — `MED-CORE-01` `02` `03` `04` `05` `06` `07` `08` `09`（2 件） `10` `11` `12` `13` `15` `17`
+- [medium-core-evaluator.md](medium-core-evaluator.md) — `MED-CORE-01` `02` `03` `04` `05` `06` `07` `08` `09`（2 件） `10` `11` `12` `13` `15` `16` `17` `18`
   （`MED-CORE-04` は 2026-08-03 に一度未解決へ戻し、2026-10-06 に評価ワーカーの
   スタック固定で閉じた）
 - [medium-gpu-nodes.md](medium-gpu-nodes.md) — `MED-GPU-01` `02` `03` `04` `05` `06` `07` `08` `09` `10` `11` `12`（起票分すべて解決）

@@ -31,7 +31,7 @@
 | OVERHAUL-1-01 | 宣言的ノード定義基盤とテンプレートの `ravel-nodes` 移設（PLUG-1, SWEEP-3-02） | REQ-CORE-001, REQ-PLUGIN-002 | OVERHAUL-0-04 | ✅ | #668 |
 | OVERHAUL-1-02 | `IntChannel` 精度修正とパラメータ型の対称化（SWEEP-3-05） | REQ-CORE-003 | OVERHAUL-1-01 | ✅ | #669 |
 | OVERHAUL-1-03 | `ravel-core` の分割（ジオメトリ演算・テキスト・レガシー移行分離、SWEEP-3-01/3-03/3-04） | REQ-CORE-001 | OVERHAUL-1-02 | ✅ | #676 |
-| OVERHAUL-1-04 | `Composition`/`Graph` 索引化と `ravel-project → ravel-ui` 逆依存解消（SWEEP-3-06/3-07） | REQ-CORE-001 | OVERHAUL-1-03 | 🟡 | — |
+| OVERHAUL-1-04 | `Composition`/`Graph` 索引化と `ravel-project → ravel-ui` 逆依存解消（SWEEP-3-06/3-07） | REQ-CORE-001 | OVERHAUL-1-03 | ✅ | #678 |
 
 ### Phase 2: 全組み込みノードの全面再設計
 
@@ -47,7 +47,7 @@
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
-| OVERHAUL-3-01 | `SelectionState` 統合とシングルトンハンドル廃止（SWEEP-3-08〜3-10） | REQ-UI-001 | OVERHAUL-1-04 | ⬜ | — |
+| OVERHAUL-3-01 | `SelectionState` 統合とシングルトンハンドル廃止（SWEEP-3-08〜3-10） | REQ-UI-001 | OVERHAUL-1-04 | 🟡 | — |
 | OVERHAUL-3-02 | `ProjectState` の責務別 Entity 分割と共通ヘルパー抽出（SWEEP-3-11〜3-13） | REQ-UI-001 | OVERHAUL-3-01 | ⬜ | — |
 | OVERHAUL-3-03 | 巨大 4 パネル（Viewer / Timeline / Properties / NodeEditor）のモジュール分割（SWEEP-3-14〜3-17） | REQ-UI-001 | OVERHAUL-3-02 | ⬜ | — |
 | OVERHAUL-3-04 | キーバインド・二重テーマ・メニュー/ツールチップ・音声書き出し重複の解消（SWEEP-3-18〜3-22） | REQ-UI-001 | OVERHAUL-3-03 | ⬜ | — |
@@ -57,7 +57,7 @@
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
 | OVERHAUL-4-01 | GPU パイプライン性能改善（Uniform リング・3D バッファプール・プール帳簿、SWEEP-2-02〜2-04） | REQ-GPU-001 | OVERHAUL-2-05 | ✅ | #675 |
-| OVERHAUL-4-02 | 評価器・フォント・書き出し・音声ホットパス改善（SWEEP-2-06〜2-15） | REQ-CORE-006, REQ-RENDER-001 | OVERHAUL-1-04 | ⬜ | — |
+| OVERHAUL-4-02 | 評価器・フォント・書き出し・音声ホットパス改善（SWEEP-2-06〜2-15） | REQ-CORE-006, REQ-RENDER-001 | OVERHAUL-1-04 | 🟡 | — |
 | OVERHAUL-4-03 | UI 描画ボトルネック解消（NodeEditor LOD・Viewer・FieldOverlay・Properties/Timeline/Outliner、SWEEP-2-16〜2-22） | REQ-UI-001 | OVERHAUL-3-03 | ⬜ | — |
 | OVERHAUL-4-04 | ロケールスナップショット・NodeEditor 言語切替・detach 窓位置（SWEEP-4-08〜4-10；UI 視認性・サーフェス・Properties 再設計の SWEEP-4-01〜4-07 / HIGH-47 は M12 へ発展統合） | REQ-UI-001 | OVERHAUL-4-03 | ⬜ | — |
 | OVERHAUL-4-05 | GPU 喪失・自動保存・エラー診断・操作正しさ・rustdoc 警告の回収（SWEEP-5-01〜5-17, 5-21〜5-24） | REQ-PROJ-002, REQ-GPU-001 | OVERHAUL-4-04 | ⬜ | — |

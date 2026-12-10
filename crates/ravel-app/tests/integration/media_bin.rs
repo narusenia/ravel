@@ -74,9 +74,8 @@ fn open_panel(cx: &mut TestAppContext) -> Harness {
     ravel_app::project_state::disable_background_eval_for_tests();
     let project = cx.update(|cx| {
         gpui_component::init(cx);
-        cx.set_global(panels::FocusedPanelGlobal(None));
-        cx.set_global(panels::SelectedPropertiesTarget::default());
-        cx.set_global(panels::MediaSelection::default());
+        cx.set_global(panels::FocusedPanelGlobal::default());
+        cx.set_global(panels::SelectionState::default());
         cx.set_global(panels::PlaybackPosition::default());
         let project = cx.new(ProjectState::new);
         cx.set_global(ProjectStateHandle(project.downgrade()));
@@ -140,12 +139,7 @@ fn import_clip(harness: &Harness, cx: &mut TestAppContext) -> AssetId {
 }
 
 fn properties_target(cx: &TestAppContext) -> PropertiesTarget {
-    cx.read(|cx| {
-        cx.try_global::<panels::SelectedPropertiesTarget>()
-            .cloned()
-            .unwrap_or_default()
-            .0
-    })
+    cx.read(panels::properties_target)
 }
 
 fn has_dialog(harness: &Harness, cx: &mut TestAppContext) -> bool {
@@ -379,10 +373,7 @@ fn pruning_the_media_selection_leaves_a_foreign_properties_target(cx: &mut TestA
     cx.update(|cx| {
         panels::set_media_selection(vec![clip], cx);
         panels::set_layer_selection(vec![layer_id], cx);
-        cx.set_global(panels::SelectedPropertiesTarget(PropertiesTarget::Layer {
-            comp_id,
-            layer_id,
-        }));
+        panels::set_properties_target(PropertiesTarget::Layer { comp_id, layer_id }, cx);
     });
 
     // The asset leaves the document (a delete elsewhere, an undo of the

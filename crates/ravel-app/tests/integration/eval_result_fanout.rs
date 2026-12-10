@@ -89,10 +89,8 @@ fn open_node_editor(cx: &mut TestAppContext) -> Harness {
 
     let project = cx.update(|cx| {
         gpui_component::init(cx);
-        cx.set_global(panels::FocusedPanelGlobal(None));
-        cx.set_global(panels::SelectedPropertiesTarget::default());
-        cx.set_global(panels::CanvasSelection::default());
-        cx.set_global(panels::LayerSelection::default());
+        cx.set_global(panels::FocusedPanelGlobal::default());
+        cx.set_global(panels::SelectionState::default());
         cx.set_global(panels::PlaybackPosition::default());
         let project = cx.new(ProjectState::new);
         cx.set_global(ProjectStateHandle(project.downgrade()));

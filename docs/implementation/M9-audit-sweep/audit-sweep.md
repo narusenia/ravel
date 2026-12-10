@@ -893,7 +893,7 @@ tsukumoe の ADR-0014 に揃える。Ravel 向けの調整点は末尾の表。
 - **対象票**: HIGH-39
 - **作業**: 5 つの選択 Global を 1 つの `SelectionState` にする設計、
   `TimelinePanelHandle` / `NodeEditorHandle` の廃止後のルーティング、
-  サービスロケータ Global の絞り方を、`docs/implementation/M9-audit-sweep/selection-state.md`
+  サービスロケータ Global の絞り方を、[`docs/implementation/M9-audit-sweep/selection-state.md`](selection-state.md)
   に書く（テンプレートは `gpui-command-focus-refactor` の計画）
 - **主に触るファイル**: 上記の新規文書と `M9-audit-sweep/README.md` の表
 - **依存**: 波 2（並列可）

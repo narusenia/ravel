@@ -632,18 +632,16 @@ pub struct TimelineGpuiPanel {
     focus_handle: FocusHandle,
     #[allow(dead_code)]
     focus_subscriptions: [Subscription; 2],
-    /// Keeps [`super::TimelinePanelHandle`] pointing at this instance while it
-    /// holds the focus.
+    /// Follows [`super::PlaybackPosition`] so every open Timeline stays in
+    /// sync with the transport without a singleton handle global.
     #[allow(dead_code)]
-    handle_sub: Subscription,
+    playback_sub: Subscription,
     #[allow(dead_code)]
     project_sub: Option<Subscription>,
     #[allow(dead_code)]
     audio_sub: Option<Subscription>,
     /// Gate for the observer above (see [`super::MirrorEpoch`]).
     mirror_epoch: super::MirrorEpoch,
-    #[allow(dead_code)]
-    active_comp_sub: Subscription,
     /// Pays off the syncs skipped while the panel was behind another tab
     /// (see [`super::on_became_visible`]).
     #[allow(dead_code)]
@@ -714,40 +712,39 @@ impl TimelineGpuiPanel {
             state.set_composition(comp);
             state.sync_offline_layers(project.read(cx).document());
         }
+        state.set_playhead(super::playback_frame(cx));
 
-        // A composition switch replaces everything this panel shows; the
-        // selection global is written by the Outliner as well as by this
-        // panel, so the row highlighting has to repaint from it.
-        let active_comp_sub = cx.observe_global::<super::ActiveComposition>(move |this, cx| {
-            // Hidden: return before the comparison below adopts the new
-            // composition, so the switch is still outstanding when the tab
-            // comes back. Recording it here and skipping the sync is what
-            // would leave the panel showing a composition the user left.
-            if !super::is_instance_visible(instance, cx) {
+        // Single observer on the unified `SelectionState`: sync on an active
+        // composition switch (when visible) and repaint on layer selection
+        // changes.
+        let mut last_revs = super::selection_revisions(cx);
+        let selection_sub = cx.observe_global::<super::SelectionState>(move |this, cx| {
+            let revs = super::selection_revisions(cx);
+            let comp_changed = revs.comp != last_revs.comp;
+            let layers_changed = revs.layers != last_revs.layers;
+            last_revs = revs;
+
+            if comp_changed
+                && super::is_instance_visible(instance, cx)
+                && super::active_composition(cx) != this.state.comp_id()
+            {
+                this.sync_from_project(cx);
+                if let Some(project) = this.project.clone() {
+                    let epoch = project.read(cx).mirror_epoch();
+                    this.mirror_epoch.advanced(epoch);
+                }
                 return;
             }
-            // The global wakes its observers on every write, identical values
-            // included, and one switch arrives here *and* as a `ProjectState`
-            // notify — `MED-UI-06`. Comparing the mirror's own composition is
-            // what makes the pair collapse to one sync whichever of the two
-            // observers runs first: this one syncs and records the epoch so the
-            // notify is absorbed, or the notify got there first and this one
-            // finds the mirror already on the new composition.
-            //
-            // Deliberately not gated on the epoch: a write to the global that
-            // did not bump it would then be skipped, and the panel would keep
-            // showing the previous composition.
-            if super::active_composition(cx) == this.state.comp_id() {
-                return;
-            }
-            this.sync_from_project(cx);
-            if let Some(project) = this.project.clone() {
-                let epoch = project.read(cx).mirror_epoch();
-                this.mirror_epoch.advanced(epoch);
+            if layers_changed {
+                cx.notify();
             }
         });
-        let selection_sub = cx.observe_global::<super::LayerSelection>(|_this, cx| {
-            cx.notify();
+        let playback_sub = cx.observe_global::<super::PlaybackPosition>(|this, cx| {
+            let frame = super::playback_frame(cx);
+            if this.state.playhead() != frame {
+                this.set_playhead(frame, cx);
+                cx.notify();
+            }
         });
         let bpm_grid_sub = cx.observe_global::<super::BpmGridState>(|_this, cx| {
             cx.notify();
@@ -805,11 +802,6 @@ impl TimelineGpuiPanel {
                 }
             },
         );
-        // The playback controller drives one Timeline: the instance that was
-        // built last, and from then on the one the user focuses.
-        cx.set_global(super::TimelinePanelHandle(cx.entity().downgrade()));
-        let handle_sub =
-            super::track_focused_handle(&focus_handle, window, cx, super::TimelinePanelHandle);
         Self {
             state,
             project,
@@ -836,11 +828,10 @@ impl TimelineGpuiPanel {
             zoom_slider_sub,
             focus_handle,
             focus_subscriptions,
-            handle_sub,
+            playback_sub,
             project_sub,
             audio_sub,
             mirror_epoch: super::MirrorEpoch::default(),
-            active_comp_sub,
             visibility_sub,
             selection_sub,
             bpm_grid_sub,
@@ -956,8 +947,7 @@ impl TimelineGpuiPanel {
         let order: Vec<LayerId> = self.state.layers().map(|layer| layer.id).collect();
         let selection = super::layer_selection(cx);
         let layers = layer_selection_after_click(selection.layers(), &order, lid, mode);
-        super::set_layer_selection(layers, cx);
-        self.publish_selected_layer_target(cx);
+        super::select_layers_and_publish(layers, cx);
         cx.notify();
     }
 
@@ -7335,7 +7325,7 @@ mod tests {
             ids: vec![NodeId::next()],
         };
         cx.update(|cx| {
-            cx.set_global(super::super::SelectedPropertiesTarget(node_target));
+            super::super::set_properties_target(node_target, cx);
         });
 
         // An unrelated document edit flows through the observer.
@@ -7348,9 +7338,9 @@ mod tests {
         });
 
         cx.update(|cx| {
-            let target = cx.global::<super::super::SelectedPropertiesTarget>();
+            let target = super::super::properties_target(cx);
             assert!(
-                matches!(target.0, super::super::PropertiesTarget::Nodes { .. }),
+                matches!(target, super::super::PropertiesTarget::Nodes { .. }),
                 "node target must survive a timeline document sync"
             );
         });
@@ -7378,9 +7368,9 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
         cx.update(|cx| {
-            let target = cx.global::<super::super::SelectedPropertiesTarget>();
+            let target = super::super::properties_target(cx);
             assert!(matches!(
-                target.0,
+                target,
                 super::super::PropertiesTarget::Layer { comp_id: c, layer_id }
                     if c == comp_id && layer_id == a
             ));
@@ -7439,9 +7429,7 @@ mod tests {
             .unwrap();
         cx.update(|cx| {
             assert!(
-                cx.global::<super::super::CanvasSelection>()
-                    .nodes
-                    .is_empty(),
+                super::super::canvas_selection(cx).nodes.is_empty(),
                 "node selection must not survive a composition switch"
             );
         });
@@ -7463,9 +7451,9 @@ mod tests {
                 Some(new_comp_id),
                 "LayerSelection.comp must track ActiveComposition"
             );
-            let target = cx.global::<super::super::SelectedPropertiesTarget>();
+            let target = super::super::properties_target(cx);
             assert!(
-                matches!(target.0, super::super::PropertiesTarget::Empty),
+                matches!(target, super::super::PropertiesTarget::Empty),
                 "the Properties target must clear instead of pointing at the old composition"
             );
         });
@@ -10306,8 +10294,8 @@ mod tests {
             })
             .unwrap();
         cx.update(|cx| {
-            let target = cx.global::<super::super::SelectedPropertiesTarget>();
-            assert!(matches!(target.0, super::super::PropertiesTarget::Empty));
+            let target = super::super::properties_target(cx);
+            assert!(matches!(target, super::super::PropertiesTarget::Empty));
         });
     }
 
@@ -10325,16 +10313,16 @@ mod tests {
             ids: vec![NodeId::next()],
         };
         cx.update(|cx| {
-            cx.set_global(super::super::SelectedPropertiesTarget(node_target));
+            super::super::set_properties_target(node_target, cx);
         });
 
         window
             .update(cx, |panel, _window, cx| panel.deselect_layer(cx))
             .unwrap();
         cx.update(|cx| {
-            let target = cx.global::<super::super::SelectedPropertiesTarget>();
+            let target = super::super::properties_target(cx);
             assert!(
-                matches!(target.0, super::super::PropertiesTarget::Nodes { .. }),
+                matches!(target, super::super::PropertiesTarget::Nodes { .. }),
                 "a node target must survive an empty-area deselect"
             );
         });
@@ -10534,10 +10522,11 @@ mod tests {
             .update(cx, |editor, _window, cx| {
                 assert_eq!(editor.context(), Some(&NetworkPath::layer(comp_id, a)));
                 // A node of that network is selected, as after a canvas click.
-                cx.set_global(super::super::CanvasSelection {
-                    path: Some(NetworkPath::layer(comp_id, a)),
-                    nodes: HashSet::from([node]),
-                });
+                super::super::set_canvas_selection(
+                    Some(NetworkPath::layer(comp_id, a)),
+                    HashSet::from([node]),
+                    cx,
+                );
             })
             .unwrap();
 
@@ -10558,14 +10547,14 @@ mod tests {
             })
             .unwrap();
         cx.update(|cx| {
-            let selection = cx.global::<super::super::CanvasSelection>();
+            let selection = super::super::canvas_selection(cx);
             assert!(
                 selection.nodes.is_empty() && selection.path.is_none(),
                 "no stale node selection may drive the Viewer bbox"
             );
             assert!(
                 matches!(
-                    &cx.global::<super::super::SelectedPropertiesTarget>().0,
+                    &super::super::properties_target(cx),
                     super::super::PropertiesTarget::Layers { comp_id: c, layer_ids }
                         if *c == comp_id && layer_ids == &vec![b, a]
                 ),
@@ -10585,7 +10574,7 @@ mod tests {
             .unwrap();
         cx.update(|cx| {
             assert!(matches!(
-                cx.global::<super::super::SelectedPropertiesTarget>().0,
+                super::super::properties_target(cx),
                 super::super::PropertiesTarget::Layer { layer_id, .. } if layer_id == b
             ));
         });
@@ -10803,7 +10792,7 @@ mod tests {
             .unwrap();
         cx.update(|cx| {
             assert!(matches!(
-                cx.global::<super::super::SelectedPropertiesTarget>().0,
+                super::super::properties_target(cx),
                 super::super::PropertiesTarget::Layer { comp_id: selected_comp, layer_id }
                     if selected_comp == comp_id && layer_id == b
             ));

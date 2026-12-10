@@ -31,9 +31,8 @@ fn init_globals(cx: &mut gpui::App) {
     // A live eval worker thread would wake the deterministic test
     // scheduler from outside and fail the run.
     ravel_app::project_state::disable_background_eval_for_tests();
-    cx.set_global(panels::FocusedPanelGlobal(None));
-    cx.set_global(panels::SelectedPropertiesTarget::default());
-    cx.set_global(panels::CanvasSelection::default());
+    cx.set_global(panels::FocusedPanelGlobal::default());
+    cx.set_global(panels::SelectionState::default());
     trace::init(cx);
 }
 
@@ -240,10 +239,12 @@ fn a_composition_lost_under_playback_clears_the_status(cx: &mut TestAppContext) 
 }
 
 /// A ruler scrub delegates the seek while the Timeline panel is still on the
-/// entity update stack; the controller must seek the clock without touching
-/// the timeline entity (reading it back panics with "already being updated").
+/// entity update stack; because `PlaybackController` publishes
+/// `PlaybackPosition` instead of mutating a singleton `TimelinePanelHandle`,
+/// the call never re-enters the timeline entity, and once the update unwinds
+/// every open Timeline panel syncs its playhead to the new frame.
 #[gpui::test]
-fn seek_from_timeline_updates_the_clock_only(cx: &mut TestAppContext) {
+fn seek_from_timeline_syncs_all_timelines_without_reentrancy(cx: &mut TestAppContext) {
     init_i18n();
     cx.update(|cx| {
         gpui_component::init(cx);
@@ -251,14 +252,17 @@ fn seek_from_timeline_updates_the_clock_only(cx: &mut TestAppContext) {
     });
 
     let _project = init_project_state(cx);
-    let timeline = cx.add_window(|window, cx| {
-        panels::timeline::TimelineGpuiPanel::new(ravel_ui::layout::PanelInstanceId(0), window, cx)
+    let timeline_a = cx.add_window(|window, cx| {
+        panels::timeline::TimelineGpuiPanel::new(ravel_ui::layout::PanelInstanceId(1), window, cx)
+    });
+    let timeline_b = cx.add_window(|window, cx| {
+        panels::timeline::TimelineGpuiPanel::new(ravel_ui::layout::PanelInstanceId(2), window, cx)
     });
     let controller = cx.update(|cx| cx.new(|_| PlaybackController::new()));
 
-    // Mirror the production nesting: the seek runs inside the timeline
-    // panel's own update, exactly like `scrub_playhead`.
-    timeline
+    // Mirror the production nesting: the seek runs inside timeline_a's own
+    // update, exactly like `scrub_playhead`.
+    timeline_a
         .update(cx, |timeline, _window, cx| {
             let (fps, duration) = timeline
                 .composition_params()
@@ -268,16 +272,20 @@ fn seek_from_timeline_updates_the_clock_only(cx: &mut TestAppContext) {
             });
         })
         .unwrap();
+    cx.run_until_parked();
 
     cx.update(|cx| {
         let transport = controller.read(cx).transport();
         assert_eq!(transport.current_frame(), 42);
     });
-    // The panel's own playhead is untouched by the seek path.
-    let playhead = timeline
+    let playhead_a = timeline_a
         .update(cx, |timeline, _window, _cx| timeline.playhead())
         .unwrap();
-    assert_eq!(playhead, 0);
+    let playhead_b = timeline_b
+        .update(cx, |timeline, _window, _cx| timeline.playhead())
+        .unwrap();
+    assert_eq!(playhead_a, 42);
+    assert_eq!(playhead_b, 42);
 }
 
 /// Scrubbing the playhead is an input gesture and must lower the preview

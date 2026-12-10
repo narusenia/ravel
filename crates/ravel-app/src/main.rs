@@ -113,9 +113,8 @@ async fn bootstrap(
                 if let Some(file) = global_settings.take() {
                     ravel_app::app_settings::install(file, cx);
                 }
-                cx.set_global(ravel_app::panels::FocusedPanelGlobal(None));
-                cx.set_global(ravel_app::panels::SelectedPropertiesTarget::default());
-                cx.set_global(ravel_app::panels::CanvasSelection::default());
+                cx.set_global(ravel_app::panels::FocusedPanelGlobal::default());
+                cx.set_global(ravel_app::panels::SelectionState::default());
                 cx.set_global(ravel_app::panels::ToolState::default());
                 cx.set_global(ravel_app::panels::PlaybackPosition::default());
                 cx.set_global(ravel_app::panels::ViewerFrame::default());

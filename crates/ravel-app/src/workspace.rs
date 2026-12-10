@@ -1593,7 +1593,7 @@ impl RavelWorkspace {
     ) -> CommandOutcome {
         let focused = cx
             .try_global::<panels::FocusedPanelGlobal>()
-            .and_then(|global| global.0);
+            .and_then(panels::FocusedPanelGlobal::focused);
         self.shell.set_focused_instance(focused);
         let outcome = self.shell.handle_command(cmd);
         crate::trace::record(
@@ -1821,16 +1821,8 @@ impl RavelWorkspace {
                         let layer = self
                             .project
                             .update(cx, |project, cx| project.add_layer_from_template(key, cx));
-                        if let Some(layer) = layer
-                            && let Some(timeline) = cx
-                                .try_global::<crate::panels::TimelinePanelHandle>()
-                                .and_then(|handle| handle.0.upgrade())
-                        {
-                            cx.defer(move |cx| {
-                                timeline.update(cx, |timeline, cx| {
-                                    timeline.select_layer(layer, cx);
-                                });
-                            });
+                        if let Some(layer) = layer {
+                            panels::select_layers_and_publish(vec![layer], cx);
                         }
                     }
                 }
@@ -1899,9 +1891,7 @@ impl RavelWorkspace {
                 // the same list, and because exposing a parameter is done from
                 // the parameter's own row in that panel.
                 CommandId::ProjectExposedParameters => {
-                    cx.set_global(panels::SelectedPropertiesTarget(
-                        panels::PropertiesTarget::Project,
-                    ));
+                    panels::set_properties_target(panels::PropertiesTarget::Project, cx);
                     if let CommandOutcome::OpenPanel { instance } =
                         self.shell.reveal_panel(PanelKind::Properties)
                     {

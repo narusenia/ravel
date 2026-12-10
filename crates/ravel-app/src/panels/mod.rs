@@ -6,7 +6,9 @@
 pub mod attribute_spreadsheet;
 pub mod media_bin;
 pub mod node_editor;
+pub(crate) mod node_ops;
 pub mod outliner;
+pub mod selection;
 pub mod timeline;
 mod timeline_colors;
 pub mod viewer;
@@ -15,11 +17,12 @@ pub mod properties;
 pub mod render_queue;
 pub mod sync_probe;
 
+pub use selection::*;
+
 use gpui::*;
 use image::{Frame as ImageFrame, ImageBuffer, Rgba};
-use ravel_core::composition::{Composition, Document};
 use ravel_core::graph::GraphError;
-use ravel_core::id::{AssetId, CompId, LayerId, NodeId};
+use ravel_core::id::CompId;
 use ravel_core::network::NetworkError;
 use ravel_core::runtime::playback::LoopRange;
 use ravel_core::types::FrameBuffer;
@@ -66,16 +69,40 @@ pub(crate) fn port_error_message(err: &NetworkError) -> SharedString {
 }
 
 /// Durable shared state: the panel *instance* that currently contains the
-/// focused element, or `None` when the focus is outside every panel.
+/// focused element (or `None` when the focus is outside every panel), plus the
+/// multi-instance focus-tracked registry of live node editors for view
+/// navigation (Outliner double-click / subnet dive).
 ///
-/// The same panel kind can be open several times, and a command acts on the
-/// one the user is working in, so the focus is tracked per
-/// [`PanelInstanceId`] — [`ravel_ui::shell::AppShell`] resolves it back to a
-/// window and a kind through the layout. Written only from real GPUI focus
-/// events (see [`track_panel_focus`]), never from click handlers.
-pub struct FocusedPanelGlobal(pub Option<PanelInstanceId>);
+/// Written only from real GPUI focus events (see [`track_panel_focus`]) and
+/// panel registration, never from click handlers.
+#[derive(Default)]
+pub struct FocusedPanelGlobal {
+    focused: Option<PanelInstanceId>,
+    last_focused_node_editor: Option<PanelInstanceId>,
+    node_editors: Vec<(PanelInstanceId, WeakEntity<node_editor::NodeEditorPanel>)>,
+}
 
 impl Global for FocusedPanelGlobal {}
+
+impl FocusedPanelGlobal {
+    /// Currently focused panel instance, if any.
+    pub fn focused(&self) -> Option<PanelInstanceId> {
+        self.focused
+    }
+}
+
+/// Set the focused panel instance in [`FocusedPanelGlobal`] while preserving
+/// the registered node editor list.
+pub fn set_focused_panel(focused: Option<PanelInstanceId>, cx: &mut App) {
+    cx.update_default_global::<FocusedPanelGlobal, _>(|state, _cx| {
+        state.focused = focused;
+        if let Some(instance) = focused
+            && state.node_editors.iter().any(|(id, _)| *id == instance)
+        {
+            state.last_focused_node_editor = Some(instance);
+        }
+    });
+}
 
 /// Panel instances whose tab is currently at the front of an area in any
 /// open window.
@@ -90,7 +117,9 @@ impl Global for VisiblePanels {}
 
 /// Whether `instance` is the panel instance holding the focus.
 pub(crate) fn is_instance_focused(instance: PanelInstanceId, cx: &App) -> bool {
-    cx.try_global::<FocusedPanelGlobal>().and_then(|g| g.0) == Some(instance)
+    cx.try_global::<FocusedPanelGlobal>()
+        .and_then(FocusedPanelGlobal::focused)
+        == Some(instance)
 }
 
 /// Keeps [`FocusedPanelGlobal`] pointing at `instance` while this panel holds
@@ -102,418 +131,68 @@ fn track_panel_focus<T: 'static>(
     cx: &mut Context<T>,
 ) -> [Subscription; 2] {
     let focus_in = cx.on_focus_in(focus_handle, window, move |_this, _window, cx| {
-        cx.set_global(FocusedPanelGlobal(Some(instance)));
+        cx.update_default_global::<FocusedPanelGlobal, _>(|state, _cx| {
+            state.focused = Some(instance);
+            if state.node_editors.iter().any(|(id, _)| *id == instance) {
+                state.last_focused_node_editor = Some(instance);
+            }
+        });
     });
     let focus_out = cx.on_focus_out(focus_handle, window, move |_this, _event, _window, cx| {
         if is_instance_focused(instance, cx) {
-            cx.set_global(FocusedPanelGlobal(None));
+            cx.update_default_global::<FocusedPanelGlobal, _>(|state, _cx| {
+                if state.focused == Some(instance) {
+                    state.focused = None;
+                }
+            });
         }
     });
     [focus_in, focus_out]
 }
 
-/// Repoints a "focused instance" global at this panel whenever it takes focus.
-///
-/// Globals like [`TimelinePanelHandle`] are single handles into a world that
-/// can hold several instances of the same panel; they name the instance the
-/// user is working in. Construction installs the newest instance (so a
-/// freshly opened session has one before anything is focused) and this moves
-/// the handle with the focus.
-fn track_focused_handle<T: 'static, G: Global>(
-    focus_handle: &FocusHandle,
-    window: &mut Window,
-    cx: &mut Context<T>,
-    make: impl Fn(WeakEntity<T>) -> G + 'static,
-) -> Subscription {
-    cx.on_focus_in(focus_handle, window, move |_this, _window, cx| {
-        let handle = cx.entity().downgrade();
-        cx.set_global(make(handle));
-    })
-}
-
-// ---------------------------------------------------------------------------
-// Properties panel globals
-// ---------------------------------------------------------------------------
-
-/// What the Properties panel should currently inspect. The target only
-/// IDENTIFIES the subject — the panel resolves live values from the
-/// `ProjectState` document on every build/refresh (and observes the
-/// document plus the shared `PlaybackPosition`), so edits, undo/redo, and
-/// playhead moves never leave stale snapshots behind.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum PropertiesTarget {
-    #[default]
-    Empty,
-    Nodes {
-        /// Network owning the selected nodes (the node editor's context).
-        network: ravel_ui::document::NetworkPath,
-        ids: Vec<NodeId>,
-    },
-    Layer {
-        /// Composition owning the layer, for resolving and routing edits
-        /// back into the document.
-        comp_id: ravel_core::id::CompId,
-        layer_id: ravel_core::id::LayerId,
-    },
-    /// Several layers of one composition (REQ-UI-013 multi-selection). Kept
-    /// distinct from `Layer` because a single layer is what an editable field
-    /// routes to: this target is read-only in v1 (count plus the fields the
-    /// layers agree on), so a bulk edit cannot leak out of a widget that has
-    /// no layer to apply to. `layer_ids` is in selection order.
-    Layers {
-        comp_id: ravel_core::id::CompId,
-        layer_ids: Vec<ravel_core::id::LayerId>,
-    },
-    /// A composition's own settings (name, resolution, frame rate, duration,
-    /// background). Written by the Outliner's composition rows and by the
-    /// composition commands (REQ-UI-013); like every other target it only
-    /// identifies the subject.
-    Composition { comp_id: ravel_core::id::CompId },
-    /// A media asset of the project (REQ-UI-008, media-import plan unit 4).
-    /// Written by the MediaBin selection; `id` is the `media_assets` key and
-    /// only identifies the subject — the full inspector (metadata, path
-    /// editing, relink) is unit 6.
-    MediaAsset { id: AssetId },
-    /// The project's exposed parameter declarations (REQ-PROJ-006), reached
-    /// through `CommandId::ProjectExposedParameters`.
-    ///
-    /// The other targets name something the user selected; this one names the
-    /// project itself, because the declarations are the project's external
-    /// contract and belong to no composition, layer or node. It carries no
-    /// identifier for the same reason — a document has exactly one set of
-    /// declarations.
-    Project,
-}
-
-/// Durable shared state identifying what the Properties panel should resolve
-/// from the live document. NodeEditorPanel updates it when selection changes.
-#[derive(Clone, Default)]
-pub struct SelectedPropertiesTarget(pub PropertiesTarget);
-
-impl Global for SelectedPropertiesTarget {}
-
-/// The evaluation target the selection itself declares: the geometry output of
-/// the first selected node.
-///
-/// This is the non-overlay end of the scoped-target mechanism. Overlays
-/// declare theirs from [`viewer::overlay::ViewerOverlay::eval_targets`], which
-/// only panels drawn *inside* the Viewer can implement; an inspection panel
-/// that wants the value a selected node evaluated to declares it here instead.
-/// Both lists are folded into the request by
-/// [`crate::project_state::scoped_eval_targets`], so a target declared here
-/// gets the same treatment as an overlay's: deduplication per node, the
-/// network's own graph and path, and layer-local time with the interval check
-/// that comes with it.
-///
-/// The selection is read from [`SelectedPropertiesTarget`] rather than from
-/// [`CanvasSelection`] because only the former has an order: its `ids` are a
-/// `Vec` published in id order, so "the first selected node" is the same node
-/// the Properties panel inspects, whichever panel published the selection.
-///
-/// `None` — no target requested, hence no result to read — in four cases a
-/// consumer renders as "nothing to inspect": nothing is selected, the target
-/// names something other than nodes (a layer, a composition, a media asset),
-/// the selection was made in a composition that is no longer the active one,
-/// or the selected node declares no geometry output at all (`rasterize`, say).
-/// Asking anyway would pay for an evaluation whose result no inspection panel
-/// can display.
-///
-/// The composition check is not redundant with the resolution
-/// `scoped_eval_targets` does. A node target *survives* a composition switch on
-/// purpose — [`drop_stale_layer_properties_target`] withdraws only the targets
-/// the layer selection owns, and the node editor republishes later through its
-/// global observer — so the request built the moment the active composition
-/// changes still names a network of the previous one. That network resolves
-/// perfectly well; it just belongs to a composition nobody is looking at.
-pub(crate) fn selected_node_eval_target(
-    document: &Document,
-    cx: &App,
-) -> Option<viewer::overlay::EvalTarget> {
-    let (network, node) = selected_node_for_inspection(cx)?;
-    Some(viewer::overlay::EvalTarget {
-        // The port the node itself declares, not a guessed index: a
-        // multi-output node's geometry is not necessarily port 0, and the
-        // consumer extracts by port from the record the evaluation returns.
-        output: viewer::geometry::geometry_output_port(document, &network, node)?,
-        network,
-        node,
-    })
-}
-
-/// The node the selection currently points an inspection panel at: the first
-/// node of a node target made in the composition on screen.
-///
-/// The first three of the four `None` cases of [`selected_node_eval_target`],
-/// factored out because a panel has to tell them apart from the fourth. "No
-/// node is selected" and "the selected node produces no geometry" are different
-/// sentences on screen, and both are silence at the request-building end — a
-/// consumer that read only the target could not distinguish them, and printing
-/// the wrong one is a statement about the user's graph that is not true.
-pub(crate) fn selected_node_for_inspection(
-    cx: &App,
-) -> Option<(ravel_ui::document::NetworkPath, NodeId)> {
-    let PropertiesTarget::Nodes { network, ids } = &cx.try_global::<SelectedPropertiesTarget>()?.0
-    else {
-        return None;
-    };
-    if active_composition(cx) != Some(network.comp) {
-        return None;
-    }
-    Some((network.clone(), *ids.first()?))
-}
-
-/// Durable shared state: the canvas-level node selection. The node editor
-/// reads and writes this instead of keeping a panel-local set; future
-/// consumers (Viewer tool system, bbox overlay) observe the same global.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CanvasSelection {
-    /// The network owning the selected nodes (`None` when no network is open).
-    pub path: Option<ravel_ui::document::NetworkPath>,
-    pub nodes: HashSet<NodeId>,
-}
-
-impl Global for CanvasSelection {}
-
-/// Publish a node selection as the Properties subject — the one rule both
-/// panels that own a node selection follow (the node editor's canvas and the
-/// Viewer's tools).
-///
-/// A non-empty selection is this selection's `Nodes` target, in ascending id
-/// order: the canvas selection is a [`HashSet`], so its iteration order is an
-/// artifact of the hasher, and the consumers that follow `ids.first()` —
-/// Properties for the keyframe target, the scoped evaluation target an
-/// inspection panel declares — would otherwise name a different node from run
-/// to run, and a different one again depending on which panel published.
-///
-/// An empty one withdraws **only a target the node selection owns**: a
-/// `Layer`, `Layers`, `Composition` or `MediaAsset` subject belongs to another
-/// panel, and clicking empty canvas is not a reason to empty the Properties
-/// panel behind the Timeline's back (invariant 1, `MED-APP-05`). The two
-/// panels had divergent copies of this — one guarded, one not — so it lives
-/// here, where a change reaches both.
-pub(crate) fn publish_node_properties_target(
-    network: Option<&ravel_ui::document::NetworkPath>,
-    nodes: &HashSet<NodeId>,
+/// Register a live `NodeEditorPanel` instance for multi-pane focus-aware
+/// navigation (e.g. Outliner double-click). Dead entries are pruned on insert.
+pub(crate) fn register_node_editor(
+    instance: PanelInstanceId,
+    handle: WeakEntity<node_editor::NodeEditorPanel>,
     cx: &mut App,
 ) {
-    let target = match network {
-        Some(network) if !nodes.is_empty() => {
-            let mut ids: Vec<_> = nodes.iter().copied().collect();
-            ids.sort_by_key(|id| id.raw());
-            PropertiesTarget::Nodes {
-                network: network.clone(),
-                ids,
-            }
-        }
-        _ => {
-            let owned = matches!(
-                cx.try_global::<SelectedPropertiesTarget>().map(|t| &t.0),
-                None | Some(PropertiesTarget::Nodes { .. })
-            );
-            if !owned {
-                return;
-            }
-            PropertiesTarget::Empty
-        }
+    cx.update_default_global::<FocusedPanelGlobal, _>(|state, _cx| {
+        state
+            .node_editors
+            .retain(|(id, weak)| *id != instance && weak.upgrade().is_some());
+        state.node_editors.push((instance, handle));
+    });
+}
+
+/// Resolve the target `NodeEditorPanel` for view navigation: prefers the
+/// currently focused editor, then the most recently focused live editor, then
+/// the most recently created live editor.
+pub(crate) fn active_node_editor(cx: &App) -> Option<Entity<node_editor::NodeEditorPanel>> {
+    let state = cx.try_global::<FocusedPanelGlobal>()?;
+    let by_id = |target: PanelInstanceId| {
+        state
+            .node_editors
+            .iter()
+            .rev()
+            .find(|(id, _)| *id == target)
+            .and_then(|(_, weak)| weak.upgrade())
     };
-    cx.set_global(SelectedPropertiesTarget(target));
-}
-
-// ---------------------------------------------------------------------------
-// Media asset selection (REQ-UI-008, media-import plan unit 4)
-// ---------------------------------------------------------------------------
-
-/// Durable shared state: the selected media assets of the MediaBin. The
-/// MediaBin panel reads and writes this instead of keeping a panel-local set
-/// — the same split as [`LayerSelection`] (the #151 / REQ-UI-013 decision).
-/// Asset ids are the keys of [`Document::media_assets`], kept in click order.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct MediaSelection {
-    assets: Vec<AssetId>,
-}
-
-impl Global for MediaSelection {}
-
-impl MediaSelection {
-    /// The selected asset ids, in click order.
-    pub fn assets(&self) -> &[AssetId] {
-        &self.assets
+    if let Some(focused) = state.focused
+        && let Some(entity) = by_id(focused)
+    {
+        return Some(entity);
     }
-
-    /// The single asset that one-asset views follow (Properties): the first
-    /// of the selection.
-    pub fn primary(&self) -> Option<AssetId> {
-        self.assets.first().copied()
+    if let Some(last) = state.last_focused_node_editor
+        && let Some(entity) = by_id(last)
+    {
+        return Some(entity);
     }
-
-    pub fn contains(&self, asset_id: AssetId) -> bool {
-        self.assets.contains(&asset_id)
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.assets.is_empty()
-    }
-}
-
-/// The current media asset selection.
-pub fn media_selection(cx: &App) -> MediaSelection {
-    cx.try_global::<MediaSelection>()
-        .cloned()
-        .unwrap_or_default()
-}
-
-/// Replace the media asset selection and publish it as the Properties
-/// subject: one asset is an identifiable [`PropertiesTarget::MediaAsset`],
-/// none or several leave the panel empty (a multi-asset inspector is unit 6
-/// territory). This is the selection's only writer, so the two globals can
-/// never disagree.
-pub fn set_media_selection(assets: Vec<AssetId>, cx: &mut App) {
-    cx.set_global(MediaSelection { assets });
-    publish_media_properties_target(cx);
-}
-
-/// Publish the current media selection as the Properties subject, the way
-/// [`publish_layer_properties_target`] does for layers. A click in the
-/// MediaBin means "inspect this", so this writes unconditionally; the callers
-/// that must not steal a foreign subject (the prune below) ask first.
-fn publish_media_properties_target(cx: &mut App) {
-    let target = match media_selection(cx).assets() {
-        [id] => PropertiesTarget::MediaAsset { id: *id },
-        _ => PropertiesTarget::Empty,
-    };
-    cx.set_global(SelectedPropertiesTarget(target));
-}
-
-/// Whether the Properties panel is currently showing a media asset — the
-/// media-side counterpart of [`properties_shows_layer_selection`].
-fn properties_shows_media_selection(cx: &App) -> bool {
-    matches!(
-        cx.try_global::<SelectedPropertiesTarget>().map(|t| &t.0),
-        Some(PropertiesTarget::MediaAsset { .. })
-    )
-}
-
-/// Drop selected assets `document` no longer holds (a delete, an undo, a
-/// redo), mirroring [`prune_layer_selection`]; a `MediaAsset` Properties
-/// target pointing at a gone asset is dropped with it.
-///
-/// [`crate::project_state::ProjectState`] calls this after every document
-/// change, so the selection cannot name an asset that is gone regardless of
-/// whether a MediaBin panel exists. Returns whether anything changed.
-pub(crate) fn prune_media_selection(document: &Document, cx: &mut App) -> bool {
-    let mut changed = false;
-    let selection = media_selection(cx);
-    let surviving: Vec<AssetId> = selection
-        .assets()
+    state
+        .node_editors
         .iter()
-        .filter(|id| document.media_assets.contains_key(*id))
-        .copied()
-        .collect();
-    if surviving.len() != selection.assets().len() {
-        // Not through `set_media_selection`: that publisher speaks for a
-        // MediaBin click and writes the Properties subject unconditionally,
-        // and a document change is not a reason to take a subject this
-        // selection does not own (invariant 1, `MED-APP-06`). Republish only
-        // what was already showing an asset, the way
-        // [`prune_layer_selection`] does for layers.
-        let showing_media = properties_shows_media_selection(cx);
-        cx.set_global(MediaSelection { assets: surviving });
-        if showing_media {
-            publish_media_properties_target(cx);
-        }
-        changed = true;
-    }
-    // The Properties target can name a gone asset without the selection
-    // covering it (a single click published both, but nothing else writes a
-    // MediaAsset target) — drop it independently of the selection.
-    let target_stale = matches!(
-        cx.try_global::<SelectedPropertiesTarget>().map(|t| &t.0),
-        Some(PropertiesTarget::MediaAsset { id }) if !document.media_assets.contains_key(id)
-    );
-    if target_stale {
-        cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Empty));
-        changed = true;
-    }
-    changed
-}
-
-// ---------------------------------------------------------------------------
-// Active composition and layer selection (REQ-UI-013)
-// ---------------------------------------------------------------------------
-
-/// Durable shared state: the composition the UI is currently editing.
-///
-/// This — not `Document::root_comp` — is what Timeline, Viewer evaluation,
-/// the playback clock, Properties, and the Outliner follow. `root_comp`
-/// stays the model-level root (the composition that becomes active when a
-/// document is opened) and is never rewritten by a UI switch, so switching
-/// compositions lands in neither the undo history nor the saved document.
-///
-/// `None` is a legitimate state (a document with no composition): every
-/// consumer draws its empty state instead of assuming a composition exists.
-///
-/// [`crate::project_state::ProjectState`] is the only writer — it owns the
-/// document the id has to resolve in, and dropping its compiled root cache
-/// is part of the switch. The field is private so no caller can install an
-/// active composition without [`set_active_composition`] resetting
-/// [`LayerSelection`] with it; read it through [`active_composition`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ActiveComposition(Option<CompId>);
-
-impl Global for ActiveComposition {}
-
-/// Durable shared state: the selected layers of the active composition
-/// (REQ-UI-013). Timeline and Outliner both read and write this; the node
-/// editor, Properties, and the Viewer bbox follow the selection.
-///
-/// `layers` keeps click order — range-selection anchors and display order
-/// depend on it.
-///
-/// **Invariant**: `comp == ActiveComposition`. It is upheld by construction:
-/// the only writers are the functions below, which always stamp the active
-/// composition (or switch it first, for a cross-composition selection).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct LayerSelection {
-    comp: Option<CompId>,
-    layers: Vec<LayerId>,
-}
-
-impl Global for LayerSelection {}
-
-impl LayerSelection {
-    /// Build a selection from ids that are already known, without touching
-    /// the global. Application code goes through [`set_layer_selection`].
-    #[cfg(test)]
-    pub(crate) fn of(comp: CompId, layers: Vec<LayerId>) -> Self {
-        Self {
-            comp: Some(comp),
-            layers,
-        }
-    }
-
-    /// The composition the selection belongs to (always the active one).
-    pub fn comp(&self) -> Option<CompId> {
-        self.comp
-    }
-
-    /// The selected layers, in click order.
-    pub fn layers(&self) -> &[LayerId] {
-        &self.layers
-    }
-
-    /// The single layer that panels with a one-layer view follow (node
-    /// editor network, Properties target): the first of the selection.
-    pub fn primary(&self) -> Option<LayerId> {
-        self.layers.first().copied()
-    }
-
-    pub fn contains(&self, layer: LayerId) -> bool {
-        self.layers.contains(&layer)
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.layers.is_empty()
-    }
+        .rev()
+        .find_map(|(_, weak)| weak.upgrade())
 }
 
 /// Durable shared state: the Timeline's musical beat grid (unit 8 of
@@ -871,197 +550,6 @@ pub(crate) fn clear_cache_band(cx: &mut App) {
     cx.set_global(CacheBandState::default());
 }
 
-/// The active composition id, `None` when the document has no composition
-/// (or before any project state published one).
-pub fn active_composition(cx: &App) -> Option<CompId> {
-    cx.try_global::<ActiveComposition>()
-        .and_then(|active| active.0)
-}
-
-/// The active composition resolved inside `doc`. `None` when nothing is
-/// active or the active id no longer exists in this document.
-pub fn active_composition_in<'a>(doc: &'a Document, cx: &App) -> Option<&'a Composition> {
-    let id = active_composition(cx)?;
-    doc.get_composition(id).map(|arc| arc.as_ref())
-}
-
-/// Switch the active composition and reset the layer selection (a selection
-/// never survives a composition switch — it belongs to the composition it
-/// was made in).
-///
-/// Call [`crate::project_state::ProjectState::set_active_composition`]
-/// instead of this from application code; it also drops the compiled root
-/// and re-requests the viewer evaluation.
-pub(crate) fn set_active_composition(comp: Option<CompId>, cx: &mut App) {
-    cx.set_global(ActiveComposition(comp));
-    cx.set_global(LayerSelection {
-        comp,
-        layers: Vec::new(),
-    });
-    drop_stale_layer_properties_target(cx);
-}
-
-/// [`set_active_composition`] reached from an integration test, so a test can
-/// drive the one path that writes the global *without* a `ProjectState` notify
-/// behind it. Application code has no reason to call it — use
-/// [`crate::project_state::ProjectState::set_active_composition`], which is what
-/// keeps the compiled root and the viewer in step.
-///
-/// Not behind `cfg(debug_assertions)`: `cargo bench` compiles the library's
-/// `#[cfg(test)]` harness without it, and that harness calls this helper.
-#[doc(hidden)]
-pub fn set_active_composition_for_tests(comp: Option<CompId>, cx: &mut App) {
-    set_active_composition(comp, cx);
-}
-
-/// The current layer selection.
-pub fn layer_selection(cx: &App) -> LayerSelection {
-    cx.try_global::<LayerSelection>()
-        .cloned()
-        .unwrap_or_default()
-}
-
-/// The layer a single-layer view follows (see [`LayerSelection::primary`]).
-pub fn selected_layer(cx: &App) -> Option<LayerId> {
-    cx.try_global::<LayerSelection>()
-        .and_then(LayerSelection::primary)
-}
-
-/// Replace the layer selection inside the active composition.
-pub fn set_layer_selection(layers: Vec<LayerId>, cx: &mut App) {
-    let comp = active_composition(cx);
-    cx.set_global(LayerSelection { comp, layers });
-    drop_stale_layer_properties_target(cx);
-}
-
-/// Drop a Properties target left pointing at layers the selection no longer
-/// holds. The target is derived from the selection, so the selection writers
-/// own its lifetime; a `Nodes` target belongs to the node editor and is never
-/// stolen here.
-fn drop_stale_layer_properties_target(cx: &mut App) {
-    let selection = layer_selection(cx);
-    let stale = match cx.try_global::<SelectedPropertiesTarget>().map(|t| &t.0) {
-        Some(PropertiesTarget::Layer { comp_id, layer_id }) => {
-            selection.comp != Some(*comp_id) || !selection.contains(*layer_id)
-        }
-        // A multi-layer target mirrors the whole selection, so any change to it
-        // makes the target stale; the writer republishes the new one.
-        Some(PropertiesTarget::Layers { comp_id, layer_ids }) => {
-            selection.comp != Some(*comp_id) || selection.layers != *layer_ids
-        }
-        _ => false,
-    };
-    if stale {
-        cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Empty));
-    }
-}
-
-/// Whether the Properties panel is currently showing the layer selection
-/// (one layer or several). Callers that republish a *changed* selection use this
-/// to leave a `Nodes` or `Composition` subject alone.
-pub(crate) fn properties_shows_layer_selection(cx: &App) -> bool {
-    matches!(
-        cx.try_global::<SelectedPropertiesTarget>().map(|t| &t.0),
-        Some(PropertiesTarget::Layer { .. } | PropertiesTarget::Layers { .. })
-    )
-}
-
-/// Publish the current layer selection as the Properties subject: one layer is
-/// an editable [`PropertiesTarget::Layer`], several are a read-only
-/// [`PropertiesTarget::Layers`], and an empty selection leaves the panel empty.
-///
-/// Both selection writers (Timeline, Outliner) publish through here so the
-/// Properties panel shows the same subject whichever panel the click landed in.
-/// A node row publishes its own `Nodes` target *after* selecting the layer, so
-/// this never overrides it.
-pub(crate) fn publish_layer_properties_target(cx: &mut App) {
-    let selection = layer_selection(cx);
-    let Some(comp_id) = selection.comp() else {
-        return;
-    };
-    let target = match selection.layers() {
-        [] => return,
-        [layer_id] => PropertiesTarget::Layer {
-            comp_id,
-            layer_id: *layer_id,
-        },
-        layer_ids => PropertiesTarget::Layers {
-            comp_id,
-            layer_ids: layer_ids.to_vec(),
-        },
-    };
-    cx.set_global(SelectedPropertiesTarget(target));
-}
-
-/// Select nothing, keeping the active composition.
-pub fn clear_layer_selection(cx: &mut App) {
-    set_layer_selection(Vec::new(), cx);
-}
-
-/// Drop selected layers `document` no longer holds (a delete, an undo, a redo),
-/// keeping the rest of the selection.
-///
-/// [`crate::project_state::ProjectState`] calls this after every document
-/// change, so the selection cannot name a layer that is gone regardless of which
-/// panels exist — the check used to live in the Timeline panel, which the
-/// `motion` and `node` workspaces do not contain. Returns whether the selection
-/// changed.
-pub(crate) fn prune_layer_selection(document: &Document, cx: &mut App) -> bool {
-    let selection = layer_selection(cx);
-    let Some(comp_id) = selection.comp() else {
-        return false;
-    };
-    if selection.is_empty() {
-        return false;
-    }
-    // The active composition itself can vanish (an undo past its creation).
-    // Which composition is active stays out of the undo history by design
-    // (unit 1), so the id is left alone — but nothing can be selected inside a
-    // composition the document does not have.
-    let Some(comp) = document.get_composition(comp_id) else {
-        let showing_layers = properties_shows_layer_selection(cx);
-        clear_layer_selection(cx);
-        if showing_layers {
-            cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Empty));
-        }
-        return true;
-    };
-    let surviving: Vec<LayerId> = selection
-        .layers()
-        .iter()
-        .copied()
-        .filter(|layer| comp.get_layer(*layer).is_some())
-        .collect();
-    if surviving.len() == selection.layers().len() {
-        return false;
-    }
-    // Republish only what was already showing the selection, so a `Nodes` or
-    // `Composition` subject is never stolen.
-    let showing_layers = properties_shows_layer_selection(cx);
-    set_layer_selection(surviving, cx);
-    if showing_layers {
-        publish_layer_properties_target(cx);
-    }
-    true
-}
-
-/// Drop a Properties target naming a composition that no longer exists.
-///
-/// Called by the deleter (`ProjectState::delete_composition`), mirroring how
-/// the layer-selection writers drop a stale `Layer` target: without it
-/// [`command_target_composition`] would keep pointing the composition commands
-/// at a composition the document has lost, so Settings and Duplicate would
-/// quietly do nothing instead of acting on the active composition.
-pub(crate) fn drop_composition_properties_target(comp: CompId, cx: &mut App) {
-    let stale = matches!(
-        cx.try_global::<SelectedPropertiesTarget>().map(|t| &t.0),
-        Some(PropertiesTarget::Composition { comp_id }) if *comp_id == comp
-    );
-    if stale {
-        cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Empty));
-    }
-}
-
 /// The composition the composition commands (Settings / Duplicate / Delete)
 /// act on: the one the Properties panel is inspecting when the user picked a
 /// composition row in the Outliner, otherwise the active composition.
@@ -1070,8 +558,8 @@ pub(crate) fn drop_composition_properties_target(comp: CompId, cx: &mut App) {
 /// dispatch *one* command and still act on what the user pointed at
 /// (REQ-UI-013): the row click publishes the target, the command reads it.
 pub fn command_target_composition(cx: &App) -> Option<CompId> {
-    match cx.try_global::<SelectedPropertiesTarget>().map(|t| &t.0) {
-        Some(PropertiesTarget::Composition { comp_id }) => Some(*comp_id),
+    match properties_target(cx) {
+        PropertiesTarget::Composition { comp_id } => Some(comp_id),
         _ => active_composition(cx),
     }
 }
@@ -1295,25 +783,10 @@ impl Default for ViewerFrame {
 
 impl Global for ViewerFrame {}
 
-/// Durable registry of the live Timeline panel, so the playback controller
-/// can drive its playhead. Panel (re)construction overwrites the handle; a
-/// stale weak entity simply fails to upgrade.
-pub struct TimelinePanelHandle(pub WeakEntity<timeline::TimelineGpuiPanel>);
-
-impl Global for TimelinePanelHandle {}
-
-/// Durable registry of the live NodeEditor panel. The playback controller uses
-/// it to post evaluation requests, and Properties uses it for deferred node
-/// parameter edits owned by the editor's current network.
-pub struct NodeEditorHandle(pub WeakEntity<node_editor::NodeEditorPanel>);
-
-impl Global for NodeEditorHandle {}
-
 /// Durable shared state: the current playback position. Written by the
-/// playback controller on every position change; read wherever an
-/// `EvalContext` needs the frame under the playhead (e.g. the NodeEditor's
-/// selection-driven evaluation), so a parameter edit while paused re-renders
-/// the paused frame instead of frame 0.
+/// playback controller on every position change; observed by every open
+/// Timeline and Properties panel so multiple timelines stay in sync without a
+/// singleton handle global.
 #[derive(Clone, Copy, Debug)]
 pub struct PlaybackPosition {
     pub frame: u64,
@@ -1330,6 +803,13 @@ impl Default for PlaybackPosition {
 }
 
 impl Global for PlaybackPosition {}
+
+/// Current playhead frame from [`PlaybackPosition`], defaulting to `0`.
+pub(crate) fn playback_frame(cx: &App) -> u64 {
+    cx.try_global::<PlaybackPosition>()
+        .map(|position| position.frame)
+        .unwrap_or(0)
+}
 
 // ---------------------------------------------------------------------------
 // Panel rebuild gate

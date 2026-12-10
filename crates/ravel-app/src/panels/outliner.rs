@@ -32,7 +32,6 @@ use ravel_widgets::ActiveTokens as _;
 use ravel_widgets::tokens::Colors;
 use ravel_widgets::{Icon, TooltipExt as _, UiIcon};
 use ravel_widgets::{Input, InputEvent, InputState};
-use std::collections::HashSet;
 
 use crate::assets::RavelIcon;
 use crate::project_state::ProjectState;
@@ -98,21 +97,15 @@ pub struct OutlinerGpuiPanel {
     project_sub: Option<Subscription>,
     /// Gate for the observer above (see [`super::MirrorEpoch`]).
     mirror_epoch: super::MirrorEpoch,
-    /// The composition this tree last opened for, so the `ActiveComposition`
+    /// The composition this tree last opened for, so the `SelectionState`
     /// observer can tell a real switch from a rewrite of the same value.
     active_comp: Option<ravel_core::id::CompId>,
-    #[allow(dead_code)]
-    active_comp_sub: Subscription,
     /// Pays off the syncs skipped while the panel was behind another tab
     /// (see [`super::on_became_visible`]).
     #[allow(dead_code)]
     visibility_sub: Subscription,
     #[allow(dead_code)]
     selection_sub: Subscription,
-    #[allow(dead_code)]
-    canvas_selection_sub: Subscription,
-    #[allow(dead_code)]
-    properties_target_sub: Subscription,
 }
 
 impl OutlinerGpuiPanel {
@@ -141,31 +134,29 @@ impl OutlinerGpuiPanel {
             })
         });
 
-        // A composition switch changes which rows are interactive, and the
-        // newly active composition opens so its layers are reachable.
-        let active_comp_sub = cx.observe_global::<super::ActiveComposition>(move |this, cx| {
-            // Hidden: return before `sync_tree` adopts the composition and
-            // records the epoch, so the switch is still outstanding when the
-            // tab comes back.
-            if !super::is_instance_visible(instance, cx) {
+        // Single observer on the unified `SelectionState`: sync the tree on an
+        // active composition switch (when visible) and repaint on layer, node,
+        // or Properties target changes.
+        let mut last_revs = super::selection_revisions(cx);
+        let selection_sub = cx.observe_global::<super::SelectionState>(move |this, cx| {
+            let revs = super::selection_revisions(cx);
+            let comp_changed = revs.comp != last_revs.comp;
+            let highlight_changed = revs.layers != last_revs.layers
+                || revs.canvas != last_revs.canvas
+                || revs.target != last_revs.target;
+            last_revs = revs;
+
+            if comp_changed
+                && super::is_instance_visible(instance, cx)
+                && super::active_composition(cx) != this.active_comp
+            {
+                this.sync_tree(cx);
                 return;
             }
-            // Unlike an epoch check, this still runs for a global write that
-            // carried no `ProjectState` notify.
-            if super::active_composition(cx) == this.active_comp {
-                return;
+            if highlight_changed {
+                cx.notify();
             }
-            this.sync_tree(cx);
         });
-        // Selection highlighting only: the rows themselves do not change.
-        let selection_sub = cx.observe_global::<super::LayerSelection>(|_this, cx| cx.notify());
-        let canvas_selection_sub =
-            cx.observe_global::<super::CanvasSelection>(|_this, cx| cx.notify());
-        // A composition row's highlight *is* the Properties composition
-        // target, so it repaints with it (a layer or node selection made
-        // anywhere replaces that target and un-highlights the row).
-        let properties_target_sub =
-            cx.observe_global::<super::SelectedPropertiesTarget>(|_this, cx| cx.notify());
 
         // Coming back into view pays off both observers above at once:
         // `sync_tree` adopts the active composition, rebuilds the rows and
@@ -190,11 +181,8 @@ impl OutlinerGpuiPanel {
             // The panel is built from whatever composition is already active, so
             // the first switch it sees is a real one.
             active_comp: super::active_composition(cx),
-            active_comp_sub,
             visibility_sub,
             selection_sub,
-            canvas_selection_sub,
-            properties_target_sub,
         };
         panel.rebuild_rows(cx);
         panel
@@ -304,9 +292,7 @@ impl OutlinerGpuiPanel {
     /// apply to the row the user picked. Selecting does *not* switch the active
     /// composition; that is the row's double-click.
     fn select_composition(&mut self, comp: CompId, cx: &mut Context<Self>) {
-        cx.set_global(super::SelectedPropertiesTarget(
-            super::PropertiesTarget::Composition { comp_id: comp },
-        ));
+        super::set_properties_target(super::PropertiesTarget::Composition { comp_id: comp }, cx);
         cx.notify();
     }
 
@@ -336,8 +322,7 @@ impl OutlinerGpuiPanel {
             .unwrap_or_default();
         let selection = super::layer_selection(cx);
         let layers = layer_selection_after_click(selection.layers(), &order, layer, mode);
-        super::set_layer_selection(layers, cx);
-        super::publish_layer_properties_target(cx);
+        super::select_layers_and_publish(layers, cx);
         cx.notify();
     }
 
@@ -361,17 +346,7 @@ impl OutlinerGpuiPanel {
     /// the node lives in, and Properties inspects the node.
     fn select_node(&mut self, comp: CompId, layer: LayerId, node: NodeId, cx: &mut Context<Self>) {
         let path = NetworkPath::layer(comp, layer);
-        super::set_layer_selection(vec![layer], cx);
-        cx.set_global(super::CanvasSelection {
-            path: Some(path.clone()),
-            nodes: HashSet::from([node]),
-        });
-        cx.set_global(super::SelectedPropertiesTarget(
-            super::PropertiesTarget::Nodes {
-                network: path.clone(),
-                ids: vec![node],
-            },
-        ));
+        super::select_layer_node_and_publish(path.clone(), node, cx);
         // The editor follows the *layer* through `LayerSelection`, which says
         // nothing about subnet depth: a dive into a subnet of this same layer
         // would keep a network open that does not hold the selected node. Ask
@@ -677,10 +652,7 @@ impl OutlinerGpuiPanel {
             &mut Context<super::node_editor::NodeEditorPanel>,
         ) + 'static,
     ) {
-        let Some(editor) = cx
-            .try_global::<super::NodeEditorHandle>()
-            .and_then(|handle| handle.0.upgrade())
-        else {
+        let Some(editor) = super::active_node_editor(cx) else {
             return;
         };
         cx.defer(move |cx| {
@@ -767,20 +739,23 @@ impl OutlinerGpuiPanel {
     /// Whether the row is the current selection (layer and node rows follow
     /// the shared globals; a composition row follows this panel's highlight).
     fn is_row_selected(&self, row: &OutlinerRow, cx: &App) -> bool {
+        let state = super::selection_state(cx);
         match row.kind {
             OutlinerRowKind::Comp { comp } => matches!(
-                cx.try_global::<super::SelectedPropertiesTarget>().map(|t| &t.0),
-                Some(super::PropertiesTarget::Composition { comp_id }) if *comp_id == comp
+                state.properties_target(),
+                super::PropertiesTarget::Composition { comp_id } if *comp_id == comp
             ),
             OutlinerRowKind::Layer { comp, layer } => {
-                let selection = super::layer_selection(cx);
+                let selection = state.layers();
                 selection.comp() == Some(comp) && selection.contains(layer)
             }
             OutlinerRowKind::Node {
                 comp, layer, node, ..
-            } => cx.try_global::<super::CanvasSelection>().is_some_and(|s| {
-                s.path.as_ref() == Some(&NetworkPath::layer(comp, layer)) && s.nodes.contains(&node)
-            }),
+            } => {
+                let canvas = state.canvas();
+                canvas.path.as_ref() == Some(&NetworkPath::layer(comp, layer))
+                    && canvas.nodes.contains(&node)
+            }
             OutlinerRowKind::UnusedGroup { .. } => false,
         }
     }
@@ -1386,7 +1361,7 @@ mod tests {
 
         // Point the global at the other composition without letting the panel
         // hear about it, so `sync_tree` has something to adopt.
-        cx.update(|cx| cx.set_global(super::super::ActiveComposition(Some(fixture.other))));
+        cx.update(|cx| super::super::set_active_composition_for_tests(Some(fixture.other), cx));
 
         fixture
             .window
@@ -1461,8 +1436,6 @@ mod tests {
             cx.set_global(crate::project_state::ProjectStateHandle(
                 project.downgrade(),
             ));
-            cx.set_global(super::super::SelectedPropertiesTarget::default());
-            cx.set_global(super::super::CanvasSelection::default());
         });
 
         let (root, root_layer, root_node, other, other_layer, other_node) =
@@ -1659,7 +1632,7 @@ mod tests {
         cx.update(|cx| {
             assert!(
                 matches!(
-                    cx.global::<super::super::SelectedPropertiesTarget>().0,
+                    super::super::properties_target(cx),
                     super::super::PropertiesTarget::Composition { comp_id } if comp_id == f.other
                 ),
                 "a composition row publishes itself as the Properties subject, \
@@ -1706,7 +1679,7 @@ mod tests {
             assert_eq!(selection.comp(), Some(f.root));
             assert_eq!(selection.layers(), [f.root_layer]);
             assert!(matches!(
-                cx.global::<super::super::SelectedPropertiesTarget>().0,
+                super::super::properties_target(cx),
                 super::super::PropertiesTarget::Layer { comp_id, layer_id }
                     if comp_id == f.root && layer_id == f.root_layer
             ));
@@ -1760,7 +1733,7 @@ mod tests {
             );
             assert!(
                 matches!(
-                    &cx.global::<super::super::SelectedPropertiesTarget>().0,
+                    &super::super::properties_target(cx),
                     super::super::PropertiesTarget::Layers { comp_id, layer_ids }
                         if *comp_id == f.root && layer_ids == &vec![f.root_layer, b, c]
                 ),
@@ -1811,7 +1784,7 @@ mod tests {
 
         let path = NetworkPath::layer(f.root, f.root_layer);
         cx.update(|cx| {
-            let canvas = cx.global::<super::super::CanvasSelection>();
+            let canvas = super::super::canvas_selection(cx);
             assert_eq!(canvas.path.as_ref(), Some(&path));
             assert!(canvas.nodes.contains(&f.root_node));
             assert_eq!(
@@ -1820,7 +1793,7 @@ mod tests {
                 "a node row implies its layer"
             );
             assert!(matches!(
-                &cx.global::<super::super::SelectedPropertiesTarget>().0,
+                &super::super::properties_target(cx),
                 super::super::PropertiesTarget::Nodes { network, ids }
                     if network == &path && ids == &[f.root_node]
             ));
@@ -1864,7 +1837,7 @@ mod tests {
         f.click_row(cx, is_node(f.other_node), 2);
         cx.update(|cx| {
             assert_eq!(super::super::active_composition(cx), Some(f.other));
-            let canvas = cx.global::<super::super::CanvasSelection>();
+            let canvas = super::super::canvas_selection(cx);
             assert_eq!(
                 canvas.path.as_ref(),
                 Some(&NetworkPath::layer(f.other, f.other_layer))
@@ -2367,6 +2340,122 @@ mod tests {
             "the wheel must scroll the tree: first row moved from {:?} to {:?}",
             row.origin,
             scrolled.origin,
+        );
+    }
+
+    /// With two `NodeEditorPanel` instances open, `active_node_editor` and
+    /// Outliner node navigation route to whichever editor was most recently
+    /// focused rather than a single global handle.
+    #[gpui::test]
+    fn multi_node_editor_routing_follows_focused_instance(cx: &mut TestAppContext) {
+        let _f = setup(cx);
+        let first_id = ravel_ui::layout::PanelInstanceId(11);
+        let second_id = ravel_ui::layout::PanelInstanceId(12);
+        let editor_a = cx.add_window(|window, cx| NodeEditorPanel::new(first_id, window, cx));
+        let editor_b = cx.add_window(|window, cx| NodeEditorPanel::new(second_id, window, cx));
+        cx.run_until_parked();
+
+        let editor_a_id = editor_a.entity(cx).unwrap().entity_id();
+        let editor_b_id = editor_b.entity(cx).unwrap().entity_id();
+
+        // Focus editor_a -> active_node_editor resolves to editor_a.
+        cx.update(|cx| super::super::set_focused_panel(Some(first_id), cx));
+        let resolved_a = cx.read(super::super::active_node_editor);
+        assert_eq!(
+            resolved_a.map(|e| e.entity_id()),
+            Some(editor_a_id),
+            "focusing editor A must route active_node_editor to editor A"
+        );
+
+        // Focus editor_b -> active_node_editor resolves to editor_b.
+        cx.update(|cx| super::super::set_focused_panel(Some(second_id), cx));
+        let resolved_b = cx.read(super::super::active_node_editor);
+        assert_eq!(
+            resolved_b.map(|e| e.entity_id()),
+            Some(editor_b_id),
+            "focusing editor B must route active_node_editor to editor B"
+        );
+
+        // Moving focus to the Outliner preserves last-focused editor B, so
+        // clicking a node row in the Outliner navigates editor B.
+        cx.update(|cx| {
+            super::super::set_focused_panel(Some(ravel_ui::layout::PanelInstanceId(99)), cx);
+        });
+        assert_eq!(
+            cx.read(|cx| super::super::active_node_editor(cx).map(|e| e.entity_id())),
+            Some(editor_b_id),
+            "focusing a non-editor panel must keep routing to the last-focused editor"
+        );
+    }
+
+    /// Editing a node parameter directly through `node_ops` commits to
+    /// `ProjectState` and records undo even when zero `NodeEditorPanel`s exist.
+    #[gpui::test]
+    fn node_ops_edits_work_without_any_node_editor(cx: &mut TestAppContext) {
+        crate::project_state::disable_background_eval_for_tests();
+        cx.update(gpui_component::init);
+
+        let project = cx.new(ProjectState::new);
+        cx.update(|cx| {
+            cx.set_global(crate::project_state::ProjectStateHandle(
+                project.downgrade(),
+            ));
+        });
+        assert!(
+            cx.read(|cx| super::super::active_node_editor(cx).is_none()),
+            "precondition: no NodeEditorPanel is open"
+        );
+
+        let (path, node_id) = project.update(cx, |project, cx| {
+            let comp_id = project.document().root_comp.expect("root comp");
+            let layer_id = LayerId::next();
+            let node = Node::new(NodeId::next(), "constant")
+                .with_param("value", ravel_core::graph::ParameterValue::Float(1.0));
+            let node_id = node.id;
+            let graph = Graph::new().add_node(node).unwrap();
+            let doc = ravel_ui::document::add_layer(
+                project.document(),
+                comp_id,
+                Layer::new(layer_id, "L", graph).with_time(0, 0, 100),
+            )
+            .unwrap();
+            project.commit_document(doc, InvalidationHint::Structural, cx);
+            (NetworkPath::layer(comp_id, layer_id), node_id)
+        });
+
+        let value = ravel_ui::properties::PropertyValue::Float(42.0);
+        cx.update(|cx| {
+            super::super::node_ops::apply_property_change_at(
+                &project,
+                &path,
+                &[node_id],
+                "value",
+                &value,
+                true,
+                None,
+                cx,
+            );
+        });
+        let read_value = |cx: &TestAppContext| {
+            project.read_with(cx, |project, _| {
+                let graph = ravel_ui::document::resolve_network(project.document(), &path).unwrap();
+                graph
+                    .node(node_id)
+                    .unwrap()
+                    .parameters
+                    .iter()
+                    .find(|p| p.key == "value")
+                    .map(|p| p.value.clone())
+            })
+        };
+        assert_eq!(
+            read_value(cx),
+            Some(ravel_core::graph::ParameterValue::Float(42.0))
+        );
+        project.update(cx, |project, cx| assert!(project.undo(cx)));
+        assert_eq!(
+            read_value(cx),
+            Some(ravel_core::graph::ParameterValue::Float(1.0))
         );
     }
 }

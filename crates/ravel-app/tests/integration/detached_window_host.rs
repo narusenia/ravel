@@ -37,9 +37,8 @@ fn open_workspace(cx: &mut TestAppContext) -> gpui::WindowHandle<Root> {
         // A live eval worker thread would wake the deterministic test
         // scheduler from outside and fail the run.
         ravel_app::project_state::disable_background_eval_for_tests();
-        cx.set_global(panels::FocusedPanelGlobal(None));
-        cx.set_global(panels::SelectedPropertiesTarget::default());
-        cx.set_global(panels::CanvasSelection::default());
+        cx.set_global(panels::FocusedPanelGlobal::default());
+        cx.set_global(panels::SelectionState::default());
         cx.set_global(panels::ToolState::default());
         cx.set_global(panels::PlaybackPosition::default());
         cx.set_global(panels::ViewerFrame::default());
@@ -129,7 +128,7 @@ fn instance_of(
 
 /// The instance real GPUI focus currently points at.
 fn focused_instance(cx: &mut TestAppContext) -> Option<ravel_ui::layout::PanelInstanceId> {
-    cx.update(|cx| cx.global::<panels::FocusedPanelGlobal>().0)
+    cx.update(|cx| cx.global::<panels::FocusedPanelGlobal>().focused())
 }
 
 /// Detaches the Viewer out of the main window and returns the detached
@@ -148,7 +147,7 @@ fn detach_viewer(
             .first_instance_of(PanelKind::Viewer)
             .expect("the Viewer is docked in the main window")
             .id;
-        cx.set_global(panels::FocusedPanelGlobal(Some(instance)));
+        panels::set_focused_panel(Some(instance), cx);
     });
     cx.dispatch_action(main.into(), workspace::PanelDetach);
     cx.run_until_parked();
@@ -452,7 +451,7 @@ fn detach_after_a_view_toggle_moves_the_opened_panel(cx: &mut TestAppContext) {
 
     // Another panel is the active one when the toggle happens.
     let viewer = instance_of(PanelKind::Viewer, cx).expect("the Edit preset lays out the Viewer");
-    cx.update(|cx| cx.set_global(panels::FocusedPanelGlobal(Some(viewer))));
+    cx.update(|cx| panels::set_focused_panel(Some(viewer), cx));
 
     cx.dispatch_action(main.into(), workspace::ViewToggleDopesheet);
     cx.run_until_parked();

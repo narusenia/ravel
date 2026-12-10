@@ -407,9 +407,8 @@ fn open_workspace(loaded: &LoadedKeybindings, cx: &mut TestAppContext) -> gpui::
     cx.update(|cx| {
         gpui_component::init(cx);
         ravel_app::project_state::disable_background_eval_for_tests();
-        cx.set_global(panels::FocusedPanelGlobal(None));
-        cx.set_global(panels::SelectedPropertiesTarget::default());
-        cx.set_global(panels::CanvasSelection::default());
+        cx.set_global(panels::FocusedPanelGlobal::default());
+        cx.set_global(panels::SelectionState::default());
         trace::init(cx);
         workspace::register_action_handlers(cx);
     });

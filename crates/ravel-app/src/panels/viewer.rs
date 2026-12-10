@@ -633,6 +633,9 @@ pub struct ViewerPanel {
     /// every `set_global`, including the re-publish a click on an already
     /// selected node performs, so the request is posted on a real change only.
     requested_selection: Option<(CanvasSelection, super::LayerSelection)>,
+    last_comp_rev: u64,
+    last_layers_rev: u64,
+    last_canvas_rev: u64,
     focus_handle: FocusHandle,
     #[allow(dead_code)]
     focus_subscriptions: [Subscription; 2],
@@ -647,8 +650,6 @@ pub struct ViewerPanel {
     readout_format_sub: Subscription,
     #[allow(dead_code)]
     selection_sub: Subscription,
-    #[allow(dead_code)]
-    layer_selection_sub: Subscription,
 }
 
 impl ViewerPanel {
@@ -706,110 +707,111 @@ impl ViewerPanel {
             this.pointer_hint = tool_pointer_hint(state.active);
             cx.notify();
         });
-        let selection_sub = cx.observe_global::<CanvasSelection>(|this, cx| {
-            // Node Editor delete/undo can invalidate a gesture target while
-            // the Viewer is not receiving pointer events. Release every
-            // stale gesture here so subsequent tools route normally.
-            if this
-                .pen_session
-                .as_ref()
-                .is_some_and(|session| this.session_points(session, cx).is_none())
-            {
-                this.pen_session = None;
+        let selection_sub = cx.observe_global::<super::SelectionState>(|this, cx| {
+            let revs = super::selection_revisions(cx);
+            let canvas_changed = revs.canvas != this.last_canvas_rev;
+            let layers_changed = revs.layers != this.last_layers_rev;
+            let comp_changed = revs.comp != this.last_comp_rev;
+            if !(canvas_changed || layers_changed || comp_changed) {
+                return;
             }
-            if this.handle_drag.as_ref().is_some_and(|drag| {
-                this.project(cx).is_none_or(|project| {
-                    !drag.press_edit.target_exists(project.read(cx).document())
-                })
-            }) {
-                this.handle_drag = None;
-            }
-            // A node parameter is manipulable only while its node is the
-            // selected one, so a selection that moved elsewhere has to revert
-            // the preview rather than leave it to be committed against a node
-            // nobody is looking at — the shell manipulator's rule, applied to
-            // the node side of `OverlayEdit`.
-            let selection = cx
-                .try_global::<CanvasSelection>()
-                .cloned()
-                .unwrap_or_default();
-            if this.handle_drag.as_ref().is_some_and(|drag| {
-                drag.press_edit
-                    .node_target()
-                    .is_some_and(|(network, node)| {
-                        selection.path.as_ref() != Some(&network)
-                            || !selection.nodes.contains(&node)
+            this.last_canvas_rev = revs.canvas;
+            this.last_layers_rev = revs.layers;
+            this.last_comp_rev = revs.comp;
+
+            if canvas_changed {
+                // Node Editor delete/undo can invalidate a gesture target while
+                // the Viewer is not receiving pointer events. Release every
+                // stale gesture here so subsequent tools route normally.
+                if this
+                    .pen_session
+                    .as_ref()
+                    .is_some_and(|session| this.session_points(session, cx).is_none())
+                {
+                    this.pen_session = None;
+                }
+                if this.handle_drag.as_ref().is_some_and(|drag| {
+                    this.project(cx).is_none_or(|project| {
+                        !drag.press_edit.target_exists(project.read(cx).document())
                     })
-            }) {
-                this.cancel_handle_drag(cx);
-            }
-            if this.move_drag.as_ref().is_some_and(|drag| {
-                drag.targets.iter().any(|target| {
-                    target.origins.iter().any(|origin| {
-                        !document_has_node(&target.network, origin.node, this.project(cx), cx)
+                }) {
+                    this.handle_drag = None;
+                }
+                // A node parameter is manipulable only while its node is the
+                // selected one, so a selection that moved elsewhere has to revert
+                // the preview rather than leave it to be committed against a node
+                // nobody is looking at — the shell manipulator's rule, applied to
+                // the node side of `OverlayEdit`.
+                let selection = super::canvas_selection(cx);
+                if this.handle_drag.as_ref().is_some_and(|drag| {
+                    drag.press_edit
+                        .node_target()
+                        .is_some_and(|(network, node)| {
+                            selection.path.as_ref() != Some(&network)
+                                || !selection.nodes.contains(&node)
+                        })
+                }) {
+                    this.cancel_handle_drag(cx);
+                }
+                if this.move_drag.as_ref().is_some_and(|drag| {
+                    drag.targets.iter().any(|target| {
+                        target.origins.iter().any(|origin| {
+                            !document_has_node(&target.network, origin.node, this.project(cx), cx)
+                        })
                     })
-                })
-            }) {
-                this.move_drag = None;
+                }) {
+                    this.move_drag = None;
+                }
             }
+
+            if layers_changed || comp_changed {
+                // The layer bboxes are drawn from the shared layer selection, and the
+                // multi-layer move gesture belongs to it: a selection that no longer
+                // holds a dragged layer ends the drag instead of moving what is no
+                // longer selected.
+                let selection = super::layer_selection(cx);
+                if this.move_drag.as_ref().is_some_and(|drag| {
+                    drag.targets.iter().any(|target| {
+                        selection.comp() != Some(target.network.comp)
+                            || !selection.contains(target.network.layer)
+                    })
+                }) {
+                    // Cancel rather than forget: the gesture has uncommitted
+                    // document updates, and no one else would revert them — unlike
+                    // the node path above, where the document already changed
+                    // (a deleted node) and reverting would undo that change.
+                    this.cancel_move(cx);
+                }
+                // A shell drag belongs to the selection the same way: the
+                // manipulator only exists while its layer is the one selected
+                // layer, so losing that selection has to revert the preview
+                // instead of committing it to a layer nobody is looking at.
+                if this.handle_drag.as_ref().is_some_and(|drag| {
+                    drag.press_edit.layer_target().is_some_and(|(comp, layer)| {
+                        selection.comp() != Some(comp) || !selection.contains(layer)
+                    })
+                }) {
+                    this.cancel_handle_drag(cx);
+                }
+                // A composition switch resets the layer selection
+                // (`set_active_composition`), so this observer is where a Viewer
+                // hears about it. A sweep whose candidates belong to a composition
+                // that is no longer on screen has to end: the release already
+                // refuses to publish into it, but the declaration would keep
+                // evaluating a network nobody is looking at.
+                if this
+                    .box_select
+                    .as_ref()
+                    .is_some_and(|drag| Some(drag.target.comp()) != this.active_comp(cx))
+                {
+                    this.cancel_box_select(cx);
+                }
+            }
+
             // The handle set belongs to the selection, so an id resolved
             // against the old one names nothing now. Left standing, its label
             // would print a value for a mark the pointer never rested on —
             // the pointer has not moved, so nothing else re-resolves it.
-            this.set_hovered_handle(None, cx);
-            this.request_overlay_eval(cx);
-            cx.notify();
-        });
-
-        // The layer bboxes are drawn from the shared layer selection, and the
-        // multi-layer move gesture belongs to it: a selection that no longer
-        // holds a dragged layer ends the drag instead of moving what is no
-        // longer selected.
-        let layer_selection_sub = cx.observe_global::<super::LayerSelection>(|this, cx| {
-            let selection = super::layer_selection(cx);
-            if this.move_drag.as_ref().is_some_and(|drag| {
-                drag.targets.iter().any(|target| {
-                    selection.comp() != Some(target.network.comp)
-                        || !selection.contains(target.network.layer)
-                })
-            }) {
-                // Cancel rather than forget: the gesture has uncommitted
-                // document updates, and no one else would revert them — unlike
-                // the node path above, where the document already changed
-                // (a deleted node) and reverting would undo that change.
-                this.cancel_move(cx);
-            }
-            // A shell drag belongs to the selection the same way: the
-            // manipulator only exists while its layer is the one selected
-            // layer, so losing that selection has to revert the preview
-            // instead of committing it to a layer nobody is looking at.
-            if this.handle_drag.as_ref().is_some_and(|drag| {
-                drag.press_edit.layer_target().is_some_and(|(comp, layer)| {
-                    selection.comp() != Some(comp) || !selection.contains(layer)
-                })
-            }) {
-                this.cancel_handle_drag(cx);
-            }
-            // A composition switch resets the layer selection
-            // (`set_active_composition`), so this observer is where a Viewer
-            // hears about it. A sweep whose candidates belong to a composition
-            // that is no longer on screen has to end: the release already
-            // refuses to publish into it, but the declaration would keep
-            // evaluating a network nobody is looking at.
-            //
-            // The node scope needs nothing further. A layer deleted under a
-            // live sweep leaves its network unresolvable, and the release then
-            // finds no bboxes and publishes the empty selection a click on
-            // nothing publishes — the same outcome, by the same rule.
-            if this
-                .box_select
-                .as_ref()
-                .is_some_and(|drag| Some(drag.target.comp()) != this.active_comp(cx))
-            {
-                this.cancel_box_select(cx);
-            }
-            // As above: another layer's grips are not the ones the pointer
-            // was resting on.
             this.set_hovered_handle(None, cx);
             this.request_overlay_eval(cx);
             cx.notify();
@@ -874,6 +876,7 @@ impl ViewerPanel {
 
         let initial = cx.try_global::<ViewerFrame>().cloned().unwrap_or_default();
         let content = viewer_content(initial);
+        let initial_revs = super::selection_revisions(cx);
 
         Self {
             image: content.image,
@@ -913,13 +916,15 @@ impl ViewerPanel {
             field_opacity: field::DEFAULT_FIELD_OPACITY,
             background_mode: ViewerBackgroundMode::default(),
             requested_selection: None,
+            last_comp_rev: initial_revs.comp,
+            last_layers_rev: initial_revs.layers,
+            last_canvas_rev: initial_revs.canvas,
             focus_handle,
             focus_subscriptions,
             viewer_sub,
             tool_sub,
             readout_format_sub,
             selection_sub,
-            layer_selection_sub,
         }
     }
 
@@ -1008,14 +1013,10 @@ impl ViewerPanel {
     }
 
     fn publish_selection(network: NetworkPath, nodes: HashSet<NodeId>, cx: &mut App) {
-        // The Properties subject goes through the shared publisher: a click on
-        // empty canvas empties the panel only when what it shows is this
-        // selection's own (invariant 1, `MED-APP-05`).
-        super::publish_node_properties_target(Some(&network), &nodes, cx);
-        cx.set_global(CanvasSelection {
-            path: Some(network),
-            nodes,
-        });
+        // The Properties subject goes through the shared atomic publisher: a
+        // click on empty canvas empties the panel only when what it shows is
+        // this selection's own (invariant 1, `MED-APP-05`).
+        super::set_canvas_selection_and_publish(Some(network), nodes, cx);
     }
 
     /// What the left button means, decided in one place from the active tool.
@@ -1189,7 +1190,10 @@ impl ViewerPanel {
             }
             return;
         }
-        let Some(selection) = cx.try_global::<CanvasSelection>().cloned() else {
+        let Some(selection) = cx
+            .try_global::<super::SelectionState>()
+            .map(|state| state.canvas().clone())
+        else {
             return;
         };
         let Some(network) = selection.path.clone() else {
@@ -1732,8 +1736,7 @@ impl ViewerPanel {
     /// including the "no network open" state that [`Self::publish_selection`]
     /// cannot express.
     fn restore_selection(selection: CanvasSelection, cx: &mut App) {
-        super::publish_node_properties_target(selection.path.as_ref(), &selection.nodes, cx);
-        cx.set_global(selection);
+        super::set_canvas_selection_and_publish(selection.path, selection.nodes, cx);
     }
 
     /// Shape-tool mouse-down: record the pending drag. Nothing is created yet
@@ -1745,10 +1748,7 @@ impl ViewerPanel {
         let Some(pointer) = self.comp_position(event.position) else {
             return;
         };
-        let previous_selection = cx
-            .try_global::<CanvasSelection>()
-            .cloned()
-            .unwrap_or_default();
+        let previous_selection = super::canvas_selection(cx);
         let Some(project) = self.project(cx) else {
             return;
         };
@@ -1889,9 +1889,7 @@ impl ViewerPanel {
             // uncommitted document update so the whole gesture stays a single
             // undo step.
             None => {
-                let active_path = cx
-                    .try_global::<CanvasSelection>()
-                    .and_then(|selection| selection.path.clone());
+                let active_path = super::canvas_selection(cx).path;
                 let mut created = None;
                 project.update(cx, |project, cx| {
                     let document = project.document().clone();
@@ -2132,7 +2130,9 @@ impl ViewerPanel {
             document: self
                 .project(cx)
                 .map(|project| project.read(cx).document().clone()),
-            selection: cx.try_global::<CanvasSelection>().cloned(),
+            selection: cx
+                .try_global::<super::SelectionState>()
+                .map(|state| state.canvas().clone()),
             layer_selection: super::layer_selection(cx),
             tool: cx.try_global::<ToolState>().map(|state| state.active),
             show_grid: self.show_grid,
@@ -2239,12 +2239,7 @@ impl ViewerPanel {
     /// Called from the selection observers, never from `render()`, and it
     /// rides the one existing request path rather than opening a second.
     fn request_overlay_eval(&mut self, cx: &mut Context<Self>) {
-        let selection = (
-            cx.try_global::<CanvasSelection>()
-                .cloned()
-                .unwrap_or_default(),
-            super::layer_selection(cx),
-        );
+        let selection = (super::canvas_selection(cx), super::layer_selection(cx));
         if self.requested_selection.as_ref() == Some(&selection) {
             return;
         }
@@ -2419,7 +2414,8 @@ impl ViewerPanel {
         };
         let (Some(position), Some(selection)) = (
             cx.try_global::<super::PlaybackPosition>().copied(),
-            cx.try_global::<CanvasSelection>().cloned(),
+            cx.try_global::<super::SelectionState>()
+                .map(|state| state.canvas().clone()),
         ) else {
             return false;
         };
@@ -2533,10 +2529,7 @@ impl ViewerPanel {
             self.pen_session = None;
         }
 
-        let previous_selection = cx
-            .try_global::<CanvasSelection>()
-            .cloned()
-            .unwrap_or_default();
+        let previous_selection = super::canvas_selection(cx);
         if !self.pen_drawing_allowed(&previous_selection, cx) {
             return;
         }
@@ -7777,8 +7770,6 @@ mod tests {
         let project = cx.new(ProjectState::new);
         cx.update(|cx| {
             cx.set_global(ProjectStateHandle(project.downgrade()));
-            cx.set_global(crate::panels::SelectedPropertiesTarget::default());
-            cx.set_global(CanvasSelection::default());
             cx.set_global(crate::panels::PlaybackPosition::default());
         });
 
@@ -8640,10 +8631,7 @@ mod tests {
         let (window, _project, comp_id, layer) = shell_setup(cx);
         let network = NetworkPath::layer(comp_id, layer);
         cx.update(|cx| {
-            cx.set_global(CanvasSelection {
-                path: Some(network),
-                nodes: HashSet::new(),
-            });
+            crate::panels::set_canvas_selection(Some(network), HashSet::new(), cx);
             cx.set_global(ToolState {
                 active: ravel_ui::ToolKind::Rect,
                 ..ToolState::default()
@@ -8757,10 +8745,7 @@ mod tests {
         let (window, _project, comp_id, layer) = shell_setup(cx);
         let network = NetworkPath::layer(comp_id, layer);
         cx.update(|cx| {
-            cx.set_global(CanvasSelection {
-                path: Some(network),
-                nodes: HashSet::new(),
-            });
+            crate::panels::set_canvas_selection(Some(network), HashSet::new(), cx);
             cx.set_global(ToolState {
                 active: ravel_ui::ToolKind::Rect,
                 ..ToolState::default()
@@ -8892,10 +8877,7 @@ mod tests {
         };
         let select = |nodes: HashSet<NodeId>, cx: &mut TestAppContext| {
             cx.update(|cx| {
-                cx.set_global(CanvasSelection {
-                    path: Some(network.clone()),
-                    nodes,
-                });
+                crate::panels::set_canvas_selection(Some(network.clone()), nodes, cx);
             });
             cx.run_until_parked();
         };
@@ -9019,8 +9001,6 @@ mod tests {
         let project = cx.new(ProjectState::new);
         cx.update(|cx| {
             cx.set_global(ProjectStateHandle(project.downgrade()));
-            cx.set_global(crate::panels::SelectedPropertiesTarget::default());
-            cx.set_global(CanvasSelection::default());
             // The playhead sits at comp frame 10.
             cx.set_global(crate::panels::PlaybackPosition {
                 frame: 10,
@@ -9165,8 +9145,6 @@ mod tests {
         let project = cx.new(ProjectState::new);
         cx.update(|cx| {
             cx.set_global(ProjectStateHandle(project.downgrade()));
-            cx.set_global(crate::panels::SelectedPropertiesTarget::default());
-            cx.set_global(CanvasSelection::default());
             cx.set_global(crate::panels::PlaybackPosition::default());
             // The manipulator only answers the pointer under Select.
             cx.set_global(ToolState::default());
@@ -9270,8 +9248,6 @@ mod tests {
         let project = cx.new(ProjectState::new);
         cx.update(|cx| {
             cx.set_global(ProjectStateHandle(project.downgrade()));
-            cx.set_global(crate::panels::SelectedPropertiesTarget::default());
-            cx.set_global(CanvasSelection::default());
             cx.set_global(crate::panels::PlaybackPosition::default());
             cx.set_global(ToolState::default());
         });
@@ -9291,10 +9267,7 @@ mod tests {
         let path = NetworkPath::layer(comp_id, layer);
         cx.update(|cx| {
             crate::panels::set_layer_selection(vec![layer], cx);
-            cx.set_global(CanvasSelection {
-                path: Some(path.clone()),
-                nodes: selected,
-            });
+            crate::panels::set_canvas_selection(Some(path.clone()), selected, cx);
         });
 
         let window = cx.add_window(|window, cx| {
@@ -9723,10 +9696,7 @@ mod tests {
             let (window, project, comp_id, layer) = shell_setup(cx);
             let network = NetworkPath::layer(comp_id, layer);
             cx.update(|cx| {
-                cx.set_global(CanvasSelection {
-                    path: Some(network.clone()),
-                    nodes: HashSet::new(),
-                });
+                crate::panels::set_canvas_selection(Some(network.clone()), HashSet::new(), cx);
                 cx.set_global(ToolState {
                     active: tool,
                     ..ToolState::default()
@@ -9795,10 +9765,7 @@ mod tests {
             let (window, project, comp_id, layer) = shell_setup(cx);
             let network = NetworkPath::layer(comp_id, layer);
             cx.update(|cx| {
-                cx.set_global(CanvasSelection {
-                    path: Some(network.clone()),
-                    nodes: HashSet::new(),
-                });
+                crate::panels::set_canvas_selection(Some(network.clone()), HashSet::new(), cx);
                 cx.set_global(ToolState {
                     active: tool,
                     ..ToolState::default()
@@ -9825,10 +9792,7 @@ mod tests {
                 );
             });
             cx.update(|cx| {
-                let selection = cx
-                    .try_global::<CanvasSelection>()
-                    .cloned()
-                    .unwrap_or_default();
+                let selection = crate::panels::canvas_selection(cx);
                 assert_eq!(
                     selection.path.as_ref(),
                     Some(&network),
@@ -9851,10 +9815,7 @@ mod tests {
             let (window, project, comp_id, layer) = shell_setup(cx);
             let network = NetworkPath::layer(comp_id, layer);
             cx.update(|cx| {
-                cx.set_global(CanvasSelection {
-                    path: Some(network.clone()),
-                    nodes: HashSet::new(),
-                });
+                crate::panels::set_canvas_selection(Some(network.clone()), HashSet::new(), cx);
                 cx.set_global(ToolState {
                     active: tool,
                     ..ToolState::default()
@@ -9916,10 +9877,7 @@ mod tests {
             let (window, project, comp_id, layer) = shell_setup(cx);
             let network = NetworkPath::layer(comp_id, layer);
             cx.update(|cx| {
-                cx.set_global(CanvasSelection {
-                    path: Some(network.clone()),
-                    nodes: HashSet::new(),
-                });
+                crate::panels::set_canvas_selection(Some(network.clone()), HashSet::new(), cx);
                 cx.set_global(ToolState {
                     active: tool,
                     ..ToolState::default()
@@ -10000,10 +9958,7 @@ mod tests {
             let (window, project, comp_id, layer) = shell_setup(cx);
             let network = NetworkPath::layer(comp_id, layer);
             cx.update(|cx| {
-                cx.set_global(CanvasSelection {
-                    path: Some(network.clone()),
-                    nodes: HashSet::new(),
-                });
+                crate::panels::set_canvas_selection(Some(network.clone()), HashSet::new(), cx);
                 cx.set_global(ToolState {
                     active: tool,
                     ..ToolState::default()
@@ -10062,10 +10017,7 @@ mod tests {
         let (window, _project, comp_id, layer) = shell_setup(cx);
         let network = NetworkPath::layer(comp_id, layer);
         cx.update(|cx| {
-            cx.set_global(CanvasSelection {
-                path: Some(network),
-                nodes: HashSet::new(),
-            });
+            crate::panels::set_canvas_selection(Some(network), HashSet::new(), cx);
             cx.set_global(ToolState {
                 active: ravel_ui::ToolKind::Rect,
                 ..ToolState::default()
@@ -10644,10 +10596,7 @@ mod tests {
                 .expect("the rect node")
         });
         cx.update(|cx| {
-            cx.set_global(CanvasSelection {
-                path: Some(network.clone()),
-                nodes: HashSet::from([node]),
-            })
+            crate::panels::set_canvas_selection(Some(network.clone()), HashSet::from([node]), cx)
         });
         (window, project, network, node)
     }
@@ -10751,12 +10700,7 @@ mod tests {
                 panel.hovered_handle = Some(overlay::OverlayHandleId::Param(0));
             })
             .unwrap();
-        cx.update(|cx| {
-            cx.set_global(CanvasSelection {
-                path: Some(network),
-                nodes: HashSet::new(),
-            })
-        });
+        cx.update(|cx| crate::panels::set_canvas_selection(Some(network), HashSet::new(), cx));
         cx.run_until_parked();
 
         window
@@ -10838,7 +10782,7 @@ mod tests {
         assert_ne!(node_center(&project, &network, node, cx), (100.0, 200.0));
 
         // Another panel selects something else while the button is still down.
-        cx.update(|cx| cx.set_global(CanvasSelection::default()));
+        cx.update(|cx| crate::panels::set_canvas_selection(None, HashSet::new(), cx));
         cx.run_until_parked();
 
         window
@@ -11627,12 +11571,7 @@ mod tests {
     }
 
     fn selected_nodes(cx: &mut TestAppContext) -> HashSet<NodeId> {
-        cx.update(|cx| {
-            cx.try_global::<CanvasSelection>()
-                .cloned()
-                .unwrap_or_default()
-                .nodes
-        })
+        cx.update(|cx| crate::panels::canvas_selection(cx).nodes)
     }
 
     /// With a network open, a drag from empty space sweeps its **nodes**: the
@@ -11646,10 +11585,7 @@ mod tests {
         let (window, project, comp_id, layer) = shell_setup(cx);
         let network = NetworkPath::layer(comp_id, layer);
         cx.update(|cx| {
-            cx.set_global(CanvasSelection {
-                path: Some(network.clone()),
-                nodes: HashSet::new(),
-            })
+            crate::panels::set_canvas_selection(Some(network.clone()), HashSet::new(), cx)
         });
         let node = project.read_with(cx, |project, _| {
             project
@@ -11735,10 +11671,11 @@ mod tests {
                     .id
             });
             cx.update(|cx| {
-                cx.set_global(CanvasSelection {
-                    path: Some(network.clone()),
-                    nodes: HashSet::from([node]),
-                })
+                crate::panels::set_canvas_selection(
+                    Some(network.clone()),
+                    HashSet::from([node]),
+                    cx,
+                )
             });
 
             window
@@ -11792,10 +11729,11 @@ mod tests {
                     .id
             });
             cx.update(|cx| {
-                cx.set_global(CanvasSelection {
-                    path: Some(NetworkPath::layer(comp_id, layer)),
-                    nodes: HashSet::from([node]),
-                })
+                crate::panels::set_canvas_selection(
+                    Some(NetworkPath::layer(comp_id, layer)),
+                    HashSet::from([node]),
+                    cx,
+                )
             });
             publish_geometry_results(&project, cx);
 
@@ -11826,10 +11764,11 @@ mod tests {
             // node gesture, so the layer selection that summons the manipulator
             // is cleared and the network stays open.
             crate::panels::clear_layer_selection(cx);
-            cx.set_global(CanvasSelection {
-                path: Some(NetworkPath::layer(comp_id, layer)),
-                nodes: HashSet::new(),
-            })
+            crate::panels::set_canvas_selection(
+                Some(NetworkPath::layer(comp_id, layer)),
+                HashSet::new(),
+                cx,
+            )
         });
         // Both selection writes above posted a request, and with no worker that
         // clears the snapshot the click test reads its bboxes from.
@@ -11862,7 +11801,7 @@ mod tests {
             let (window, project, _comp_id, layers) = multi_layer_setup(cx);
             cx.update(|cx| {
                 crate::panels::set_layer_selection(vec![layers[0]], cx);
-                cx.set_global(CanvasSelection::default());
+                crate::panels::set_canvas_selection(None, HashSet::new(), cx);
             });
 
             window
@@ -11933,10 +11872,11 @@ mod tests {
         let (first, _project, comp_id, layer) = shell_setup(cx);
         let second = extra_viewer(cx, 1);
         cx.update(|cx| {
-            cx.set_global(CanvasSelection {
-                path: Some(NetworkPath::layer(comp_id, layer)),
-                nodes: HashSet::new(),
-            })
+            crate::panels::set_canvas_selection(
+                Some(NetworkPath::layer(comp_id, layer)),
+                HashSet::new(),
+                cx,
+            )
         });
 
         first
@@ -11995,10 +11935,11 @@ mod tests {
     fn a_tool_switch_ends_the_sweep_but_the_hand_hold_keeps_it(cx: &mut TestAppContext) {
         let (window, _project, comp_id, layer) = shell_setup(cx);
         cx.update(|cx| {
-            cx.set_global(CanvasSelection {
-                path: Some(NetworkPath::layer(comp_id, layer)),
-                nodes: HashSet::new(),
-            })
+            crate::panels::set_canvas_selection(
+                Some(NetworkPath::layer(comp_id, layer)),
+                HashSet::new(),
+                cx,
+            )
         });
         window
             .update(cx, |panel, _window, cx| {
@@ -12047,10 +11988,11 @@ mod tests {
     fn a_composition_switch_ends_the_sweep(cx: &mut TestAppContext) {
         let (window, project, comp_id, layer) = shell_setup(cx);
         cx.update(|cx| {
-            cx.set_global(CanvasSelection {
-                path: Some(NetworkPath::layer(comp_id, layer)),
-                nodes: HashSet::new(),
-            })
+            crate::panels::set_canvas_selection(
+                Some(NetworkPath::layer(comp_id, layer)),
+                HashSet::new(),
+                cx,
+            )
         });
         window
             .update(cx, |panel, _window, cx| {
@@ -12237,10 +12179,7 @@ mod tests {
             // The manipulator's grips answer the pointer before any tool does,
             // and one of them sits exactly on the shared column below.
             crate::panels::clear_layer_selection(cx);
-            cx.set_global(CanvasSelection {
-                path: Some(network.clone()),
-                nodes: HashSet::new(),
-            });
+            crate::panels::set_canvas_selection(Some(network.clone()), HashSet::new(), cx);
         });
         publish_geometry_results(&project, cx);
 
@@ -12340,9 +12279,7 @@ mod tests {
             "and the layer selection followed it, so the next press picks inside it"
         );
         assert_eq!(
-            cx.update(|cx| cx
-                .try_global::<CanvasSelection>()
-                .and_then(|selection| selection.path.clone())),
+            cx.update(|cx| crate::panels::canvas_selection(cx).path),
             Some(NetworkPath::layer(comp_id, layers[1])),
             "the found layer's network is the one that opened"
         );
@@ -12528,10 +12465,7 @@ mod tests {
         });
         cx.update(|cx| {
             cx.set_global(tool_state(ravel_ui::ToolKind::Pen));
-            cx.set_global(CanvasSelection {
-                path: Some(network.clone()),
-                nodes: HashSet::from([id]),
-            });
+            crate::panels::set_canvas_selection(Some(network.clone()), HashSet::from([id]), cx);
         });
         (window, project, network, id)
     }
@@ -12705,7 +12639,7 @@ mod tests {
         let click = |cx: &mut TestAppContext| {
             cx.update(|cx| {
                 crate::panels::clear_layer_selection(cx);
-                cx.set_global(CanvasSelection::default());
+                crate::panels::set_canvas_selection(None, HashSet::new(), cx);
             });
             window
                 .update(cx, |panel, _window, cx| {
@@ -12854,7 +12788,7 @@ mod tests {
         cx.update(|cx| {
             assert!(
                 matches!(
-                    &cx.global::<crate::panels::SelectedPropertiesTarget>().0,
+                    &crate::panels::properties_target(cx),
                     crate::panels::PropertiesTarget::Layer { layer_id, .. } if *layer_id == layer
                 ),
                 "the fixture starts with the layer as the Properties subject"
@@ -12865,12 +12799,12 @@ mod tests {
         cx.update(|cx| ViewerPanel::publish_selection(network.clone(), HashSet::new(), cx));
         cx.update(|cx| {
             assert!(
-                cx.global::<CanvasSelection>().nodes.is_empty(),
+                crate::panels::canvas_selection(cx).nodes.is_empty(),
                 "the canvas selection — which this panel does own — is empty"
             );
             assert!(
                 matches!(
-                    &cx.global::<crate::panels::SelectedPropertiesTarget>().0,
+                    &crate::panels::properties_target(cx),
                     crate::panels::PropertiesTarget::Layer { layer_id, .. } if *layer_id == layer
                 ),
                 "the layer target belongs to the layer selection and stands"
@@ -12895,7 +12829,7 @@ mod tests {
             ViewerPanel::publish_selection(network.clone(), HashSet::from([node]), cx);
             assert!(
                 matches!(
-                    &cx.global::<crate::panels::SelectedPropertiesTarget>().0,
+                    &crate::panels::properties_target(cx),
                     crate::panels::PropertiesTarget::Nodes { ids, .. } if ids == &[node]
                 ),
                 "a node click publishes this panel's own subject"
@@ -12903,7 +12837,7 @@ mod tests {
             ViewerPanel::publish_selection(network.clone(), HashSet::new(), cx);
             assert!(
                 matches!(
-                    &cx.global::<crate::panels::SelectedPropertiesTarget>().0,
+                    &crate::panels::properties_target(cx),
                     crate::panels::PropertiesTarget::Empty
                 ),
                 "and emptying the selection withdraws it"

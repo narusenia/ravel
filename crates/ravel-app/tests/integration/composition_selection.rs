@@ -15,7 +15,7 @@
 //! plain `#[test]`, with sccache and incremental compilation both disabled).
 
 use gpui::{AppContext as _, TestAppContext};
-use ravel_app::panels::{self, PropertiesTarget, SelectedPropertiesTarget};
+use ravel_app::panels::{self, PropertiesTarget};
 use ravel_app::playback::PlaybackController;
 use ravel_app::project_state::{ProjectState, ProjectStateHandle};
 use ravel_core::composition::{Composition, Layer};
@@ -32,7 +32,6 @@ fn project(cx: &mut TestAppContext) -> gpui::Entity<ProjectState> {
     cx.update(|cx| {
         let project = cx.new(ProjectState::new);
         cx.set_global(ProjectStateHandle(project.downgrade()));
-        cx.set_global(SelectedPropertiesTarget::default());
         project
     })
 }
@@ -90,10 +89,13 @@ fn switching_the_active_composition_leaves_the_document_alone(cx: &mut TestAppCo
     // A selection in the root composition, with the Properties panel on it.
     cx.update(|cx| {
         panels::set_layer_selection(vec![layer], cx);
-        cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Layer {
-            comp_id: root,
-            layer_id: layer,
-        }));
+        panels::set_properties_target(
+            PropertiesTarget::Layer {
+                comp_id: root,
+                layer_id: layer,
+            },
+            cx,
+        );
     });
 
     let before = project.read_with(cx, |project, _| project.document().clone());
@@ -133,7 +135,7 @@ fn switching_the_active_composition_leaves_the_document_alone(cx: &mut TestAppCo
             "a selection belongs to the composition it was made in"
         );
         assert!(matches!(
-            cx.global::<SelectedPropertiesTarget>().0,
+            panels::properties_target(cx),
             PropertiesTarget::Empty
         ));
     });
@@ -340,10 +342,13 @@ fn a_deleted_layer_leaves_the_selection_without_any_panel(cx: &mut TestAppContex
 
     cx.update(|cx| {
         panels::set_layer_selection(vec![kept, removed], cx);
-        cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Layers {
-            comp_id: comp,
-            layer_ids: vec![kept, removed],
-        }));
+        panels::set_properties_target(
+            PropertiesTarget::Layers {
+                comp_id: comp,
+                layer_ids: vec![kept, removed],
+            },
+            cx,
+        );
     });
 
     project.update(cx, |project, cx| {
@@ -359,7 +364,7 @@ fn a_deleted_layer_leaves_the_selection_without_any_panel(cx: &mut TestAppContex
         );
         assert!(
             matches!(
-                &cx.global::<SelectedPropertiesTarget>().0,
+                &panels::properties_target(cx),
                 PropertiesTarget::Layer { comp_id, layer_id } if *comp_id == comp && *layer_id == kept
             ),
             "Properties follows the shrunken selection instead of emptying"
@@ -388,10 +393,13 @@ fn losing_the_active_composition_empties_the_selection(cx: &mut TestAppContext) 
     });
     cx.update(|cx| {
         panels::set_layer_selection(vec![layer], cx);
-        cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Layer {
-            comp_id: other,
-            layer_id: layer,
-        }));
+        panels::set_properties_target(
+            PropertiesTarget::Layer {
+                comp_id: other,
+                layer_id: layer,
+            },
+            cx,
+        );
     });
 
     // The composition disappears without anyone handing the active id over —
@@ -414,7 +422,7 @@ fn losing_the_active_composition_empties_the_selection(cx: &mut TestAppContext) 
         );
         assert_eq!(selection.comp(), Some(other), "the invariant still holds");
         assert!(matches!(
-            cx.global::<SelectedPropertiesTarget>().0,
+            panels::properties_target(cx),
             PropertiesTarget::Empty
         ));
     });

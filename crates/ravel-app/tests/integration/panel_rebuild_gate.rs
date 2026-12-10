@@ -149,10 +149,8 @@ fn open_panels_with(publish_visibility: bool, cx: &mut TestAppContext) -> Harnes
 
     let project = cx.update(|cx| {
         gpui_component::init(cx);
-        cx.set_global(panels::FocusedPanelGlobal(None));
-        cx.set_global(panels::SelectedPropertiesTarget::default());
-        cx.set_global(panels::CanvasSelection::default());
-        cx.set_global(panels::LayerSelection::default());
+        cx.set_global(panels::FocusedPanelGlobal::default());
+        cx.set_global(panels::SelectionState::default());
         cx.set_global(panels::PlaybackPosition::default());
         // Every panel starts at the front of an area: production always has a
         // publisher, and the epoch-gate tests below predate visibility.
@@ -207,7 +205,7 @@ fn open_panels_with(publish_visibility: bool, cx: &mut TestAppContext) -> Harnes
     // is about.
     let selection_probe = cx.new(|cx| Probe {
         count: 0,
-        _sub: cx.observe_global::<panels::CanvasSelection>(|this: &mut Probe, _cx| {
+        _sub: cx.observe_global::<panels::SelectionState>(|this: &mut Probe, _cx| {
             this.count += 1;
         }),
     });
@@ -378,10 +376,7 @@ fn open_layer_network(
     // its selection is non-empty, and that republish is the second of the two
     // paths MED-UI-06 describes.
     cx.update(|cx| {
-        cx.set_global(panels::CanvasSelection {
-            path: Some(path.clone()),
-            nodes: std::iter::once(node).collect(),
-        });
+        panels::set_canvas_selection(Some(path.clone()), std::iter::once(node).collect(), cx);
     });
     cx.run_until_parked();
     (path, node)
@@ -437,11 +432,18 @@ fn a_parameter_drag_sync_counts(cx: &mut TestAppContext) {
     drag_tick(&harness, &path, node, -1.0, cx);
 
     const MOVES: u64 = 10;
+    let selection_before = selection_count(&harness, cx);
     reset_syncs();
     for step in 0..MOVES {
         drag_tick(&harness, &path, node, step as f32, cx);
     }
     let counts = sync_counts("node parameter drag, 10 moves");
+
+    assert_eq!(
+        selection_count(&harness, cx),
+        selection_before,
+        "a parameter drag must emit zero SelectionState notifications"
+    );
 
     // Exactly one sync per move for panels whose displayed model changes. The
     // MediaBin shows media assets, not layers, so a parameter drag is a no-op
@@ -466,12 +468,13 @@ fn select_layer_target(
     cx: &mut TestAppContext,
 ) {
     cx.update(|cx| {
-        cx.set_global(panels::SelectedPropertiesTarget(
+        panels::set_properties_target(
             panels::PropertiesTarget::Layer {
                 comp_id: comp,
                 layer_id: layer,
             },
-        ));
+            cx,
+        );
     });
     cx.run_until_parked();
 }
@@ -534,12 +537,13 @@ fn a_second_of_playback_sync_counts(cx: &mut TestAppContext) {
         .read_with(cx, |project, _| project.document().root_comp)
         .expect("root comp");
     cx.update(|cx| {
-        cx.set_global(panels::SelectedPropertiesTarget(
+        panels::set_properties_target(
             panels::PropertiesTarget::Layer {
                 comp_id: comp,
                 layer_id: layer,
             },
-        ));
+            cx,
+        );
     });
     cx.run_until_parked();
 
@@ -591,12 +595,13 @@ fn an_animated_layer_still_follows_the_playhead(cx: &mut TestAppContext) {
         .read_with(cx, |project, _| project.document().root_comp)
         .expect("root comp");
     cx.update(|cx| {
-        cx.set_global(panels::SelectedPropertiesTarget(
+        panels::set_properties_target(
             panels::PropertiesTarget::Layer {
                 comp_id: comp,
                 layer_id: static_layer,
             },
-        ));
+            cx,
+        );
     });
     cx.run_until_parked();
     play(2, cx);
@@ -711,23 +716,25 @@ fn a_non_keyframed_driven_parameter_still_follows_the_playhead(cx: &mut TestAppC
             project.commit_document(document, InvalidationHint::Structural, cx);
         });
         cx.update(|cx| {
-            cx.set_global(panels::SelectedPropertiesTarget(
+            panels::set_properties_target(
                 panels::PropertiesTarget::Layer {
                     comp_id: comp,
                     layer_id: static_layer,
                 },
-            ));
+                cx,
+            );
         });
         cx.run_until_parked();
         play(2, cx);
 
         cx.update(|cx| {
-            cx.set_global(panels::SelectedPropertiesTarget(
+            panels::set_properties_target(
                 panels::PropertiesTarget::Layer {
                     comp_id: comp,
                     layer_id,
                 },
-            ));
+                cx,
+            );
         });
         cx.run_until_parked();
 
@@ -993,12 +1000,13 @@ fn a_completed_save_rebuilds_no_document_panel(cx: &mut TestAppContext) {
         .read_with(cx, |project, _| project.document().root_comp)
         .expect("root comp");
     cx.update(|cx| {
-        cx.set_global(panels::SelectedPropertiesTarget(
+        panels::set_properties_target(
             panels::PropertiesTarget::Layer {
                 comp_id: comp,
                 layer_id: layer,
             },
-        ));
+            cx,
+        );
     });
     cx.run_until_parked();
 
@@ -1177,11 +1185,7 @@ fn an_unchanged_selection_is_not_republished(cx: &mut TestAppContext) {
     // selection path.
     cx.update(|cx| panels::set_layer_selection(vec![layer], cx));
     cx.run_until_parked();
-    let opened = cx.update(|cx| {
-        cx.try_global::<panels::CanvasSelection>()
-            .cloned()
-            .unwrap_or_default()
-    });
+    let opened = cx.update(|cx| panels::canvas_selection(cx));
     assert_eq!(
         opened.path.as_ref(),
         Some(&path),
@@ -1214,11 +1218,7 @@ fn an_unchanged_selection_is_not_republished(cx: &mut TestAppContext) {
         published_before,
         "an unchanged selection must not be republished"
     );
-    let after = cx.update(|cx| {
-        cx.try_global::<panels::CanvasSelection>()
-            .cloned()
-            .unwrap_or_default()
-    });
+    let after = cx.update(|cx| panels::canvas_selection(cx));
     assert_eq!(after, opened, "the selection itself must be preserved");
 }
 
@@ -1739,11 +1739,7 @@ fn a_hidden_node_editor_ignores_a_layer_selection(cx: &mut TestAppContext) {
 /// Whether the published `CanvasSelection` names no nodes.
 #[cfg(debug_assertions)]
 fn selected_nodes_are_empty(cx: &gpui::App) -> bool {
-    cx.try_global::<panels::CanvasSelection>()
-        .cloned()
-        .unwrap_or_default()
-        .nodes
-        .is_empty()
+    panels::canvas_selection(cx).nodes.is_empty()
 }
 
 /// The catch-up half: the selection made while hidden is applied on return,

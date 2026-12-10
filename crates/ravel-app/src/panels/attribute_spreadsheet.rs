@@ -247,8 +247,6 @@ pub struct AttributeSpreadsheetGpuiPanel {
     selection_sub: Subscription,
     #[allow(dead_code)]
     results_sub: Subscription,
-    #[allow(dead_code)]
-    composition_sub: Subscription,
 }
 
 impl AttributeSpreadsheetGpuiPanel {
@@ -266,11 +264,16 @@ impl AttributeSpreadsheetGpuiPanel {
                 .col_movable(false)
         });
 
-        // The selection decides which node's result is read, and it changes
-        // without an evaluation behind it (clicking a second node in the same
-        // graph, or clearing the selection).
+        // Observe the unified SelectionState once, refreshing only when the
+        // active composition or Properties target slice actually changed.
+        let mut last_revs = super::selection_revisions(cx);
         let selection_sub =
-            cx.observe_global::<super::SelectedPropertiesTarget>(|this: &mut Self, cx| {
+            cx.observe_global::<super::SelectionState>(move |this: &mut Self, cx| {
+                let revs = super::selection_revisions(cx);
+                if revs.comp == last_revs.comp && revs.target == last_revs.target {
+                    return;
+                }
+                last_revs = revs;
                 this.refresh(cx);
             });
         // The results are republished wholesale with every evaluation, which is
@@ -279,17 +282,6 @@ impl AttributeSpreadsheetGpuiPanel {
         let results_sub = cx.observe_global::<EvalResults>(|this: &mut Self, cx| {
             this.refresh(cx);
         });
-        // A composition switch withdraws the node target without touching
-        // either global above: `set_active_composition` writes
-        // `ActiveComposition` and the layer selection, and
-        // `selected_node_for_inspection` then refuses a target whose network
-        // belongs to the composition nobody is looking at. Without this the
-        // sheet keeps the previous composition's rows on screen until the next
-        // evaluation happens to republish `EvalResults`.
-        let composition_sub =
-            cx.observe_global::<super::ActiveComposition>(|this: &mut Self, cx| {
-                this.refresh(cx);
-            });
 
         let focus_handle = cx.focus_handle();
         let focus_subscriptions = super::track_panel_focus(instance, &focus_handle, window, cx);
@@ -301,7 +293,6 @@ impl AttributeSpreadsheetGpuiPanel {
             focus_subscriptions,
             selection_sub,
             results_sub,
-            composition_sub,
         };
         // A panel opened while something is already selected has to show it:
         // the observers above only fire on later writes.

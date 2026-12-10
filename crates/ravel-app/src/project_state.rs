@@ -2650,7 +2650,9 @@ impl ProjectState {
                     fps: comp.frame_rate,
                 })),
             document: Some(document.clone()),
-            selection: cx.try_global::<crate::panels::CanvasSelection>().cloned(),
+            selection: cx
+                .try_global::<crate::panels::SelectionState>()
+                .map(|state| state.canvas().clone()),
             layer_selection: crate::panels::layer_selection(cx),
             tool: cx
                 .try_global::<crate::panels::ToolState>()
@@ -5425,12 +5427,13 @@ mod tests {
 
     /// The selection as the node editor publishes it.
     fn select_nodes(network: &NetworkPath, ids: Vec<NodeId>, cx: &mut App) {
-        cx.set_global(crate::panels::SelectedPropertiesTarget(
+        crate::panels::set_properties_target(
             crate::panels::PropertiesTarget::Nodes {
                 network: network.clone(),
                 ids,
             },
-        ));
+            cx,
+        );
     }
 
     /// The node of a seeded layer network that declares a geometry output.
@@ -5616,9 +5619,7 @@ mod tests {
             );
             assert!(published_result(&network, node, cx).is_some());
 
-            cx.set_global(crate::panels::SelectedPropertiesTarget(
-                crate::panels::PropertiesTarget::Empty,
-            ));
+            crate::panels::set_properties_target(crate::panels::PropertiesTarget::Empty, cx);
             let request = project
                 .build_viewer_request(0, &OverlayRegistry::new(Vec::new()), cx)
                 .unwrap()
@@ -5730,7 +5731,7 @@ mod tests {
             // the one made in composition A.
             assert!(
                 matches!(
-                    &cx.global::<crate::panels::SelectedPropertiesTarget>().0,
+                    &crate::panels::properties_target(cx),
                     crate::panels::PropertiesTarget::Nodes { network, .. } if network == &network_a
                 ),
                 "the switch withdrew the node target, so this test proves nothing",
@@ -5872,7 +5873,7 @@ mod tests {
                 },
                 PropertiesTarget::Project,
             ] {
-                cx.set_global(crate::panels::SelectedPropertiesTarget(target.clone()));
+                crate::panels::set_properties_target(target.clone(), cx);
                 let request = project
                     .build_viewer_request(0, &OverlayRegistry::new(Vec::new()), cx)
                     .unwrap()

@@ -145,8 +145,15 @@ impl MediaBinGpuiPanel {
             })
         });
 
-        // Selection highlighting only: the rows themselves do not change.
-        let selection_sub = cx.observe_global::<super::MediaSelection>(|_this, cx| cx.notify());
+        // Selection highlighting only: react only when the media slice changes.
+        let mut last_media_rev = super::selection_revisions(cx).media;
+        let selection_sub = cx.observe_global::<super::SelectionState>(move |_this, cx| {
+            let rev = super::selection_revisions(cx).media;
+            if rev != last_media_rev {
+                last_media_rev = rev;
+                cx.notify();
+            }
+        });
 
         // The cache location is a preference (`SET-8`), read here because here
         // is where the cache is built — a location changed while the panel is
@@ -1171,9 +1178,8 @@ mod tests {
         crate::project_state::disable_background_eval_for_tests();
         cx.update(|cx| {
             gpui_component::init(cx);
-            cx.set_global(super::super::FocusedPanelGlobal(None));
-            cx.set_global(super::super::SelectedPropertiesTarget::default());
-            cx.set_global(super::super::MediaSelection::default());
+            cx.set_global(super::super::FocusedPanelGlobal::default());
+            cx.set_global(super::super::SelectionState::default());
             cx.set_global(super::super::PlaybackPosition::default());
             let project = cx.new(ProjectState::new);
             cx.set_global(ProjectStateHandle(project.downgrade()));
@@ -1328,9 +1334,8 @@ mod tests {
         crate::project_state::disable_background_eval_for_tests();
         let project = cx.update(|cx| {
             gpui_component::init(cx);
-            cx.set_global(super::super::FocusedPanelGlobal(None));
-            cx.set_global(super::super::SelectedPropertiesTarget::default());
-            cx.set_global(super::super::MediaSelection::default());
+            cx.set_global(super::super::FocusedPanelGlobal::default());
+            cx.set_global(super::super::SelectionState::default());
             cx.set_global(super::super::PlaybackPosition::default());
             let project = cx.new(ProjectState::new);
             cx.set_global(ProjectStateHandle(project.downgrade()));

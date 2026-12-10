@@ -26,7 +26,7 @@
 //! target (active composition output by default, REQ-LAYER-007) at the new
 //! frame.
 
-use gpui::{App, Context, Entity};
+use gpui::{App, Context};
 use ravel_audio::SyncClock;
 use ravel_core::runtime::InvalidationHint;
 use ravel_core::runtime::playback::{LoopRange, PlaybackClock, PlaybackState};
@@ -593,20 +593,10 @@ impl PlaybackController {
         self.adopt_loop_range(now, cx);
     }
 
-    fn timeline(cx: &App) -> Option<Entity<panels::timeline::TimelineGpuiPanel>> {
-        cx.try_global::<panels::TimelinePanelHandle>()
-            .and_then(|handle| handle.0.upgrade())
-    }
-
-    /// Publishes one transport position: moves the Timeline playhead, then
-    /// shares the position (evaluation follows in unit 3 of the plan).
+    /// Publishes one transport position: writes the shared [`panels::PlaybackPosition`]
+    /// (every open Timeline observes it to move its playhead) and requests
+    /// viewer evaluation.
     fn publish(&mut self, update: TransportUpdate, cx: &mut Context<Self>) {
-        if let Some(timeline) = Self::timeline(cx) {
-            timeline.update(cx, |timeline, cx| {
-                timeline.set_playhead(update.frame, cx);
-                cx.notify();
-            });
-        }
         self.publish_position(update, cx);
     }
 

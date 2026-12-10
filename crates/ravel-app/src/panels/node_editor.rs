@@ -636,14 +636,8 @@ pub struct NodeEditorPanel {
     focus_handle: FocusHandle,
     #[allow(dead_code)]
     focus_subscriptions: [Subscription; 2],
-    /// Keeps [`super::NodeEditorHandle`] pointing at this instance while it
-    /// holds the focus.
-    #[allow(dead_code)]
-    handle_sub: Subscription,
     #[allow(dead_code)]
     selection_sub: Subscription,
-    #[allow(dead_code)]
-    layer_selection_sub: Subscription,
     #[allow(dead_code)]
     project_sub: Option<Subscription>,
     /// Gate for the observer above (see [`super::MirrorEpoch`]).
@@ -733,32 +727,32 @@ impl NodeEditorPanel {
             })
         });
 
-        let selection_sub = cx.observe_global::<super::CanvasSelection>(|_this, cx| cx.notify());
-        // The editor follows the shared layer selection instead of being
-        // pushed at by whoever wrote it (REQ-UI-013): Timeline and Outliner
-        // are both writers, and a composition switch resets the selection, so
-        // observing it is the single path that covers all three.
-        let layer_selection_sub =
-            cx.observe_global::<super::LayerSelection>(move |this: &mut Self, cx| {
-                if super::is_instance_visible(instance, cx) {
-                    Self::follow_layer_selection(this, cx);
-                    return;
+        // Single observer on the unified `SelectionState`: follow layer
+        // selection changes and repaint when the canvas node selection moves.
+        let mut last_revs = super::selection_revisions(cx);
+        let selection_sub =
+            cx.observe_global::<super::SelectionState>(move |this: &mut Self, cx| {
+                let revs = super::selection_revisions(cx);
+                let layers_changed = revs.layers != last_revs.layers;
+                let canvas_changed = revs.canvas != last_revs.canvas;
+                last_revs = revs;
+
+                if layers_changed {
+                    if super::is_instance_visible(instance, cx) {
+                        Self::follow_layer_selection(this, cx);
+                        return;
+                    }
+                    // Hidden: drop stale node selection if it points into a
+                    // network the user has left so the Viewer never draws a
+                    // stale gizmo.
+                    if !this.selection_names_open_network(cx)
+                        && !Self::selected_nodes(cx).is_empty()
+                    {
+                        this.clear_selected_nodes(cx);
+                    }
                 }
-                // Hidden: opening the newly selected network (a document
-                // resolve, the caches, the view fit) waits for the panel to
-                // come back. Nothing has to be queued for that —
-                // `LayerSelection` is durable shared state, so the catch-up
-                // below reads whatever it holds *then*.
-                //
-                // What cannot wait is the selection this panel publishes.
-                // `CanvasSelection` names nodes of the network still open
-                // here, and the Viewer — never gated — draws its bbox and
-                // resolves its gesture targets from it. Leaving it pointed
-                // into a network the user has left would put a stale gizmo on
-                // screen in a panel that is *not* hidden, so dropping it is
-                // the one thing this branch still does.
-                if !this.selection_names_open_network(cx) && !Self::selected_nodes(cx).is_empty() {
-                    this.clear_selected_nodes(cx);
+                if canvas_changed {
+                    cx.notify();
                 }
             });
         // The per-node load readout is the one thing this panel draws from
@@ -838,12 +832,7 @@ impl NodeEditorPanel {
 
         let focus_handle = cx.focus_handle();
         let focus_subscriptions = super::track_panel_focus(instance, &focus_handle, window, cx);
-
-        // Properties and the playback controller post into one node editor:
-        // the instance that was built last, and from then on the focused one.
-        cx.set_global(super::NodeEditorHandle(cx.entity().downgrade()));
-        let handle_sub =
-            super::track_focused_handle(&focus_handle, window, cx, super::NodeEditorHandle);
+        super::register_node_editor(instance, cx.entity().downgrade(), cx);
 
         Self {
             project,
@@ -881,9 +870,7 @@ impl NodeEditorPanel {
             last_right_click: Rc::new(Cell::new((0.0, 0.0))),
             focus_handle,
             focus_subscriptions,
-            handle_sub,
             selection_sub,
-            layer_selection_sub,
             project_sub,
             mirror_epoch: super::MirrorEpoch::default(),
             timings_sub,
@@ -946,33 +933,19 @@ impl NodeEditorPanel {
     // ----- canvas selection (CanvasSelection Global) -------------------------
 
     fn selected_nodes(cx: &App) -> HashSet<NodeId> {
-        cx.try_global::<super::CanvasSelection>()
-            .map(|s| s.nodes.clone())
-            .unwrap_or_default()
+        super::canvas_selection(cx).nodes
     }
 
     /// Whether the published [`CanvasSelection`](super::CanvasSelection)
     /// already names exactly `nodes` in the network this panel has open.
     fn selection_matches(&self, nodes: &HashSet<NodeId>, cx: &App) -> bool {
-        cx.try_global::<super::CanvasSelection>()
-            .is_some_and(|current| current.path == self.context && &current.nodes == nodes)
+        let current = super::canvas_selection(cx);
+        current.path == self.context && &current.nodes == nodes
     }
 
     /// Publish `nodes` as the canvas selection.
-    ///
-    /// Republishing a selection that is already current is dropped here rather
-    /// than at each caller: `CanvasSelection` is a durable global whose every
-    /// write wakes the Viewer's gesture-target walk and the Outliner's
-    /// repaint, and a caller that recomputes the same set on every mouse move
-    /// (the rubber band) would pay that wave per move for no change at all.
     fn set_selected_nodes(&self, nodes: HashSet<NodeId>, cx: &mut App) {
-        if self.selection_matches(&nodes, cx) {
-            return;
-        }
-        cx.set_global(super::CanvasSelection {
-            path: self.context.clone(),
-            nodes,
-        });
+        super::set_canvas_selection(self.context.clone(), nodes, cx);
     }
 
     fn clear_selected_nodes(&self, cx: &mut App) {
@@ -980,25 +953,13 @@ impl NodeEditorPanel {
     }
 
     /// Publish the set a rubber band currently encloses, and report whether
-    /// anything was published.
-    ///
-    /// The band recomputes that set on every mouse move and most moves
-    /// enclose exactly what the previous one did. Both publications are
-    /// expensive on the other side — `CanvasSelection` wakes the Viewer and
-    /// the Outliner, and `PropertiesTarget` makes the Properties panel
-    /// re-resolve every section — so a band that has not changed what it
-    /// holds publishes nothing.
-    ///
-    /// This is deliberately narrower than the guard inside
-    /// [`Self::set_selected_nodes`]: [`Self::refresh_from_document`]
-    /// republishes the *Properties* target on purpose when the selection
-    /// stands still but its values, exposure or driven state moved.
+    /// anything was published. Updates both canvas selection and Properties
+    /// target in a single atomic `SelectionState` transition.
     fn publish_band_selection(&self, nodes: HashSet<NodeId>, cx: &mut App) -> bool {
         if self.selection_matches(&nodes, cx) {
             return false;
         }
-        self.set_selected_nodes(nodes, cx);
-        self.notify_properties_selection(cx);
+        super::set_canvas_selection_and_publish(self.context.clone(), nodes, cx);
         true
     }
 
@@ -1033,9 +994,7 @@ impl NodeEditorPanel {
         // network may reuse the same node ids, and a stale popover would
         // anchor to the wrong node (or resurrect without a dwell).
         self.hover_popover.cancel();
-        let keep_selection = cx
-            .try_global::<super::CanvasSelection>()
-            .is_some_and(|selection| selection.path.as_ref() == Some(&path));
+        let keep_selection = super::canvas_selection(cx).path.as_ref() == Some(&path);
         self.context = Some(path);
         // The palette's placement context (local point, wire source) belongs
         // to the network being left, and so do an open port rename and the
@@ -2178,6 +2137,7 @@ impl NodeEditorPanel {
     /// [`Self::apply_property_change`] keyed at playback `frame` instead of the
     /// playhead (`None` = now): a value typed during playback belongs to the
     /// frame that was showing when the user started typing.
+    #[cfg(test)]
     pub(crate) fn apply_property_change_at(
         &mut self,
         node_ids: &[NodeId],
@@ -2190,38 +2150,14 @@ impl NodeEditorPanel {
         let (Some(project), Some(path)) = (self.project.clone(), self.context.clone()) else {
             return;
         };
-        let ops: Vec<_> = node_ids
-            .iter()
-            .map(|node| EditOp::SetParameter {
-                path: path.clone().into(),
-                node: NodeRef::Id(*node),
-                key: key.to_string(),
-                value: value.clone(),
-            })
-            .collect();
-        let local_frame = self.local_frame_at(frame, cx);
-        // A node that lacks the key, or whose edit is refused, is skipped; the
-        // other selected nodes still apply, all in one document.
-        let refused = project.update(cx, |project, cx| {
-            project.edit_ops_skipping_refused(
-                &ops,
-                local_frame,
-                InvalidationHint::Params(node_ids.to_vec()),
-                commit,
-                cx,
-            )
-        });
-        for refusal in &refused {
-            // Dropping the edit silently would look like the panel ignored
-            // the user.
-            tracing::warn!(node = ?node_ids[refusal.index], %key, err = %refusal.error, "parameter edit not applied");
+        super::node_ops::apply_property_change_at(
+            &project, &path, node_ids, key, value, commit, frame, cx,
+        );
+        if let Some(graph) = resolve_network(project.read(cx).document(), &path).cloned() {
+            self.graph = graph;
+            self.refresh_graph_caches(cx);
+            cx.notify();
         }
-        let Some(graph) = resolve_network(project.read(cx).document(), &path).cloned() else {
-            return;
-        };
-        self.graph = graph;
-        self.refresh_graph_caches(cx);
-        cx.notify();
     }
 
     // ----- clipboard / editing ------------------------------------------------
@@ -4960,7 +4896,6 @@ mod tests {
             cx.set_global(crate::project_state::ProjectStateHandle(
                 project.downgrade(),
             ));
-            cx.set_global(crate::panels::CanvasSelection::default());
         });
 
         let blur_id = NodeId::next();
@@ -6300,7 +6235,6 @@ mod tests {
             cx.set_global(crate::project_state::ProjectStateHandle(
                 project.downgrade(),
             ));
-            cx.set_global(crate::panels::CanvasSelection::default());
         });
 
         let (set_id, driver_id) = (NodeId::next(), NodeId::next());
@@ -6409,7 +6343,6 @@ mod tests {
             cx.set_global(crate::project_state::ProjectStateHandle(
                 project.downgrade(),
             ));
-            cx.set_global(crate::panels::CanvasSelection::default());
         });
 
         let (ref_id, merge_id) = (NodeId::next(), NodeId::next());
@@ -9018,13 +8951,7 @@ mod tests {
     fn canvas_selection_global_tracks_node_editor_selection(cx: &mut TestAppContext) {
         let (window, _project, path, blur) = setup(cx);
 
-        let read_sel = |cx: &mut TestAppContext| {
-            cx.read(|cx| {
-                cx.try_global::<crate::panels::CanvasSelection>()
-                    .cloned()
-                    .unwrap_or_default()
-            })
-        };
+        let read_sel = |cx: &mut TestAppContext| cx.read(crate::panels::canvas_selection);
 
         // Initially empty after open_network.
         let sel = read_sel(cx);
@@ -9089,12 +9016,12 @@ mod tests {
                 let crate::panels::PropertiesTarget::Nodes {
                     network,
                     ids: published,
-                } = &cx.global::<crate::panels::SelectedPropertiesTarget>().0
+                } = crate::panels::properties_target(cx)
                 else {
                     panic!("the node selection was not published as a node target");
                 };
-                assert_eq!(network, &path);
-                assert_eq!(published, &expected);
+                assert_eq!(network, path);
+                assert_eq!(published, expected);
                 assert!(
                     published.windows(2).all(|w| w[0].raw() < w[1].raw()),
                     "the published ids are not strictly ascending: {published:?}",
@@ -9126,10 +9053,11 @@ mod tests {
 
                 // Same node ids published under a different network's path
                 // must not read as a match against this panel's open network.
-                cx.set_global(crate::panels::CanvasSelection {
-                    path: Some(NetworkPath::layer(path.comp, LayerId::next())),
-                    nodes: [blur].into_iter().collect(),
-                });
+                crate::panels::set_canvas_selection(
+                    Some(NetworkPath::layer(path.comp, LayerId::next())),
+                    [blur].into_iter().collect(),
+                    cx,
+                );
                 assert!(!panel.selection_matches(&[blur].into_iter().collect(), cx));
             })
             .unwrap();
@@ -9157,7 +9085,7 @@ mod tests {
         }
         let probe = cx.new(|cx| SelectionProbe {
             publishes: 0,
-            _sub: cx.observe_global::<crate::panels::CanvasSelection>(
+            _sub: cx.observe_global::<crate::panels::SelectionState>(
                 |this: &mut SelectionProbe, _cx| this.publishes += 1,
             ),
         });
@@ -9178,11 +9106,7 @@ mod tests {
             probe.read_with(cx, |probe, _| probe.publishes) > before,
             "pruning the selected node out of the graph must republish"
         );
-        let sel = cx.read(|cx| {
-            cx.try_global::<crate::panels::CanvasSelection>()
-                .cloned()
-                .unwrap_or_default()
-        });
+        let sel = cx.read(crate::panels::canvas_selection);
         assert!(
             sel.nodes.is_empty(),
             "the pruned node must not remain in the published selection"
@@ -9204,15 +9128,24 @@ mod tests {
         }
         let selection = cx.new(|cx| Probe {
             publishes: 0,
-            _sub: cx.observe_global::<crate::panels::CanvasSelection>(|this: &mut Probe, _cx| {
+            _sub: cx.observe_global::<crate::panels::SelectionState>(|this: &mut Probe, _cx| {
                 this.publishes += 1
             }),
         });
-        let properties = cx.new(|cx| Probe {
-            publishes: 0,
-            _sub: cx.observe_global::<crate::panels::SelectedPropertiesTarget>(
-                |this: &mut Probe, _cx| this.publishes += 1,
-            ),
+        let properties = cx.new(|cx| {
+            let mut last = crate::panels::selection_revisions(cx).target;
+            Probe {
+                publishes: 0,
+                _sub: cx.observe_global::<crate::panels::SelectionState>(
+                    move |this: &mut Probe, cx| {
+                        let rev = crate::panels::selection_revisions(cx).target;
+                        if rev != last {
+                            last = rev;
+                            this.publishes += 1;
+                        }
+                    },
+                ),
+            }
         });
         cx.run_until_parked();
         let counts = |cx: &mut TestAppContext| {
@@ -9278,7 +9211,7 @@ mod tests {
         }
         let probe = cx.new(|cx| Probe {
             publishes: 0,
-            _sub: cx.observe_global::<crate::panels::CanvasSelection>(|this: &mut Probe, _cx| {
+            _sub: cx.observe_global::<crate::panels::SelectionState>(|this: &mut Probe, _cx| {
                 this.publishes += 1
             }),
         });

@@ -119,6 +119,19 @@ pub fn mix_range(
     range: Range<u64>,
     config: &MixerConfig,
 ) -> Option<RangeMixdown> {
+    mix_range_with_prepare(document, comp, range, config, prepare)
+}
+
+fn mix_range_with_prepare<F>(
+    document: &Document,
+    comp: CompId,
+    range: Range<u64>,
+    config: &MixerConfig,
+    mut prepare_fn: F,
+) -> Option<RangeMixdown>
+where
+    F: FnMut(&Document, AssetId, usize, u32) -> Result<DecodedAudio, String>,
+{
     let composition = document.get_composition(comp)?;
     let rate = config.output_sample_rate;
     let specs = AudioMixdown::desired_tracks(document, composition, rate);
@@ -133,28 +146,27 @@ pub fn mix_range(
     let frame_count = end_sample.saturating_sub(start_sample);
 
     let mut mixer = Mixer::new(config.clone());
-    let mut decoded: HashMap<CacheKey, Arc<DecodedAudio>> = HashMap::new();
+    // Cache both successes and failures per asset/stream so an unreadable or
+    // over-limit asset referenced by multiple layers only runs `prepare` once
+    // (`LOW-AUD-03`).
+    let mut decoded: HashMap<CacheKey, Result<Arc<DecodedAudio>, String>> = HashMap::new();
     let mut skipped = Vec::new();
 
     for spec in &specs {
         let key = spec.cache_key();
-        let audio = match decoded.get(&key) {
-            Some(audio) => audio.clone(),
-            None => match prepare(document, spec.asset_id, spec.stream_index, rate) {
-                Ok(audio) => {
-                    let audio = Arc::new(audio);
-                    decoded.insert(key, audio.clone());
-                    audio
-                }
-                Err(reason) => {
-                    skipped.push(SkippedSource {
-                        layer_id: spec.layer_id,
-                        asset_id: spec.asset_id,
-                        reason,
-                    });
-                    continue;
-                }
-            },
+        let entry = decoded.entry(key).or_insert_with(|| {
+            prepare_fn(document, spec.asset_id, spec.stream_index, rate).map(Arc::new)
+        });
+        let audio = match entry {
+            Ok(audio) => audio.clone(),
+            Err(reason) => {
+                skipped.push(SkippedSource {
+                    layer_id: spec.layer_id,
+                    asset_id: spec.asset_id,
+                    reason: reason.clone(),
+                });
+                continue;
+            }
         };
         if let Some(track) = AudioMixdown::build_track(spec, &audio, fps, rate) {
             mixer.set_track(track);
@@ -351,5 +363,32 @@ mod tests {
             2,
             "each layer is missing its sound, and each is said"
         );
+    }
+
+    /// `LOW-AUD-03`: a failing asset referenced by two layers calls `prepare`
+    /// only once and reports the cached error for both layers.
+    #[test]
+    fn failed_prepare_is_cached_across_layers_sharing_an_asset() {
+        let voice = AssetId::next();
+        let document = comp_with_audio(vec![audio_layer(1, voice), audio_layer(2, voice)]);
+        let mut calls = 0usize;
+        let mix = mix_range_with_prepare(
+            &document,
+            CompId::new(1),
+            0..30,
+            &config(),
+            |_doc, _asset, _stream, _rate| {
+                calls += 1;
+                Err("exceeds decode cap".to_string())
+            },
+        )
+        .expect("has audio");
+        assert_eq!(
+            calls, 1,
+            "prepare must be invoked once per asset/stream even on failure"
+        );
+        assert_eq!(mix.skipped.len(), 2);
+        assert_eq!(mix.skipped[0].reason, "exceeds decode cap");
+        assert_eq!(mix.skipped[1].reason, "exceeds decode cap");
     }
 }

@@ -43,13 +43,14 @@
 //! looked bright in Nuke or Resolve. Both statements were true and are no
 //! longer.
 //!
-use std::io::{Cursor, Write};
+use std::io::{BufWriter, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use image::codecs::openexr::OpenExrEncoder;
 use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageEncoder};
+use rayon::prelude::*;
 
 use ravel_core::color::{quantize_u8, quantize_u16};
 use ravel_core::media::encode::{
@@ -211,23 +212,17 @@ impl ImageSequenceEncoder {
         Ok(())
     }
 
-    /// Encode `frame` into the bytes of a complete image file.
-    fn encode(&self, frame: &FrameBuffer) -> MediaResult<Vec<u8>> {
-        if frame.width == 0 || frame.height == 0 {
-            return Err(MediaError::EncodeError(format!(
-                "cannot encode a {}x{} frame",
-                frame.width, frame.height
-            )));
-        }
-        // Reads through `as_rgba_f32` rather than indexing `data`, so an
-        // `Rgba8` or `RgbaF16` buffer encodes correctly instead of being
-        // reinterpreted as float bytes.
-        let pixels = frame
-            .as_rgba_f32()
-            .map_err(|e| MediaError::EncodeError(e.to_string()))?;
+    /// Stream `frame` directly into `writer` (PNG or EXR).
+    fn encode_into<W: Write + Seek>(
+        &self,
+        pixels: &[f32],
+        width: u32,
+        height: u32,
+        writer: W,
+    ) -> MediaResult<()> {
         match self.output.codec() {
-            SequenceCodec::Png(depth) => encode_png(&pixels, frame.width, frame.height, depth),
-            SequenceCodec::Exr => encode_exr(&pixels, frame.width, frame.height),
+            SequenceCodec::Png(depth) => encode_png_into(pixels, width, height, depth, writer),
+            SequenceCodec::Exr => encode_exr_into(pixels, width, height, writer),
         }
     }
 
@@ -310,7 +305,17 @@ impl Encoder for ImageSequenceEncoder {
             .directory()
             .join(format!(".{file_name}.{}.ravel-partial", self.job_tag));
 
-        let bytes = self.encode(frame)?;
+        if frame.width == 0 || frame.height == 0 {
+            return Err(MediaError::EncodeError(format!(
+                "cannot encode a {}x{} frame",
+                frame.width, frame.height
+            )));
+        }
+        // Validate and read the pixel slice before creating the temporary file
+        // so an invalid buffer fails cleanly without touching disk.
+        let pixels = frame
+            .as_rgba_f32()
+            .map_err(|e| MediaError::EncodeError(e.to_string()))?;
 
         // Did this path exist before we touched it? `symlink_metadata` so a
         // dangling symlink still counts as present. An existing frame may be
@@ -328,10 +333,13 @@ impl Encoder for ImageSequenceEncoder {
         // failed frame from leaving debris `finish` would never clear, and
         // what lets the caller retry the same index afterwards instead of
         // colliding with its own leftover.
-        let (guard, mut file) = PartialFile::create(temp_path)?;
-        file.write_all(&bytes)
+        let (guard, file) = PartialFile::create(temp_path)?;
+        let mut writer = BufWriter::new(file);
+        self.encode_into(&pixels, frame.width, frame.height, &mut writer)?;
+        writer
+            .flush()
             .map_err(|e| MediaError::EncodeError(format!("write {}: {e}", guard.display())))?;
-        drop(file);
+        drop(writer);
 
         let linked = place_frame(guard.path(), &final_path, self.overwrite).map_err(|e| {
             MediaError::EncodeError(format!(
@@ -517,52 +525,51 @@ fn place_frame(
 /// `ravel_core::color`, the same round-to-nearest the viewer and the FFmpeg
 /// encoder now use. A channel that came in from an 8-bit source therefore
 /// survives an 8-bit round trip bit for bit.
-fn encode_png(pixels: &[f32], width: u32, height: u32, depth: PngDepth) -> MediaResult<Vec<u8>> {
-    let (bytes, color) = match depth {
+fn encode_png_into<W: Write>(
+    pixels: &[f32],
+    width: u32,
+    height: u32,
+    depth: PngDepth,
+    writer: W,
+) -> MediaResult<()> {
+    match depth {
         PngDepth::Eight => {
-            let mut bytes = Vec::with_capacity(pixels.len());
-            for value in pixels {
-                bytes.push(quantize_u8(*value));
-            }
-            (bytes, ExtendedColorType::Rgba8)
+            let bytes: Vec<u8> = pixels.par_iter().map(|v| quantize_u8(*v)).collect();
+            PngEncoder::new(writer)
+                .write_image(&bytes, width, height, ExtendedColorType::Rgba8)
+                .map_err(|e| MediaError::EncodeError(format!("encode png: {e}")))
         }
         PngDepth::Sixteen => {
             // Native endian: PNG stores 16-bit samples big-endian, but
             // `image` byteswaps the buffer itself on the way out (verified by
             // `png16_round_trips_every_representable_sample_exactly`).
-            let mut bytes = Vec::with_capacity(pixels.len() * 2);
-            for value in pixels {
-                bytes.extend_from_slice(&quantize_u16(*value).to_ne_bytes());
-            }
-            (bytes, ExtendedColorType::Rgba16)
+            let samples: Vec<u16> = pixels.par_iter().map(|v| quantize_u16(*v)).collect();
+            PngEncoder::new(writer)
+                .write_image(
+                    bytemuck::cast_slice(&samples),
+                    width,
+                    height,
+                    ExtendedColorType::Rgba16,
+                )
+                .map_err(|e| MediaError::EncodeError(format!("encode png: {e}")))
         }
-    };
-    let mut out = Vec::new();
-    PngEncoder::new(&mut out)
-        .write_image(&bytes, width, height, color)
-        .map_err(|e| MediaError::EncodeError(format!("encode png: {e}")))?;
-    Ok(out)
+    }
 }
 
-/// Encode straight-alpha RGBA into a 32-bit float EXR.
+/// Encode straight-alpha RGBA into a 32-bit float EXR directly into `writer`.
 ///
-/// No clamping and no conversion: every f32 the evaluator produced —
-/// negatives and values above 1.0 included — lands in the file unchanged.
-///
-/// **These are not scene-linear values.** See the module documentation: the
-/// pipeline is display-referred, so an EXR from Ravel opened in a tool that
-/// assumes linear will look bright. That is deliberate until OCIO
-/// (REQ-RENDER-003) exists.
-fn encode_exr(pixels: &[f32], width: u32, height: u32) -> MediaResult<Vec<u8>> {
-    let mut bytes = Vec::with_capacity(pixels.len() * 4);
-    for value in pixels {
-        bytes.extend_from_slice(&value.to_ne_bytes());
-    }
-    let mut out = Cursor::new(Vec::new());
-    OpenExrEncoder::new(&mut out)
-        .write_image(&bytes, width, height, ExtendedColorType::Rgba32F)
-        .map_err(|e| MediaError::EncodeError(format!("encode exr: {e}")))?;
-    Ok(out.into_inner())
+/// Uses `bytemuck::cast_slice` for a zero-copy view over `pixels`, avoiding
+/// a 132 MB scalar byte copy on 4K frames (`MED-MED-12`).
+fn encode_exr_into<W: Write + Seek>(
+    pixels: &[f32],
+    width: u32,
+    height: u32,
+    writer: W,
+) -> MediaResult<()> {
+    let bytes: &[u8] = bytemuck::cast_slice(pixels);
+    OpenExrEncoder::new(writer)
+        .write_image(bytes, width, height, ExtendedColorType::Rgba32F)
+        .map_err(|e| MediaError::EncodeError(format!("encode exr: {e}")))
 }
 
 // ===========================================================================

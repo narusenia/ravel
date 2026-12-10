@@ -75,22 +75,41 @@ fn cubic(p0: f32, p1: f32, p2: f32, p3: f32, t: f32) -> f32 {
 ///
 /// The control x-coordinates are clamped into `[x0, x3]` by the caller so the
 /// x(t) curve is monotonically non-decreasing; bisection therefore converges to
-/// a unique solution. 60 iterations yield far better than the 1e-4 precision the
-/// specification requires.
+/// a unique solution. Early exit stops as soon as `x(mid)` is within tolerance
+/// or the bracket collapses, keeping 60 iterations as a hard upper bound.
 fn solve_t_for_x(x0: f32, x1: f32, x2: f32, x3: f32, target_x: f32) -> f32 {
+    solve_t_for_x_counted(x0, x1, x2, x3, target_x).0
+}
+
+fn solve_t_for_x_counted(x0: f32, x1: f32, x2: f32, x3: f32, target_x: f32) -> (f32, u32) {
+    if target_x <= x0 {
+        return (0.0, 0);
+    }
+    if target_x >= x3 {
+        return (1.0, 0);
+    }
+    let span = (x3 - x0).abs();
+    let x_tol = (span * 1e-6).max(1e-6);
+    const T_TOL: f32 = 1e-6;
     let mut lo = 0.0f32;
     let mut hi = 1.0f32;
     let mut mid = 0.5f32;
+    let mut iterations = 0u32;
     for _ in 0..60 {
+        iterations += 1;
         mid = 0.5 * (lo + hi);
         let x = cubic(x0, x1, x2, x3, mid);
-        if x < target_x {
+        let diff = x - target_x;
+        if diff.abs() <= x_tol || (hi - lo) <= T_TOL {
+            break;
+        }
+        if diff < 0.0 {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    mid
+    (mid, iterations)
 }
 
 /// Cubic Bézier interpolation between two keyframes.
@@ -185,19 +204,38 @@ fn cubic_f64(p0: f64, p1: f64, p2: f64, p3: f64, t: f64) -> f64 {
 }
 
 fn solve_t_for_x_f64(x0: f64, x1: f64, x2: f64, x3: f64, target_x: f64) -> f64 {
+    solve_t_for_x_f64_counted(x0, x1, x2, x3, target_x).0
+}
+
+fn solve_t_for_x_f64_counted(x0: f64, x1: f64, x2: f64, x3: f64, target_x: f64) -> (f64, u32) {
+    if target_x <= x0 {
+        return (0.0, 0);
+    }
+    if target_x >= x3 {
+        return (1.0, 0);
+    }
+    let span = (x3 - x0).abs();
+    let x_tol = (span * 1e-12).max(1e-12);
+    const T_TOL: f64 = 1e-12;
     let mut lo = 0.0_f64;
     let mut hi = 1.0_f64;
     let mut mid = 0.5_f64;
+    let mut iterations = 0u32;
     for _ in 0..60 {
+        iterations += 1;
         mid = 0.5 * (lo + hi);
         let x = cubic_f64(x0, x1, x2, x3, mid);
-        if x < target_x {
+        let diff = x - target_x;
+        if diff.abs() <= x_tol || (hi - lo) <= T_TOL {
+            break;
+        }
+        if diff < 0.0 {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    mid
+    (mid, iterations)
 }
 
 /// Cubic Bézier interpolation in `f64` precision between two keyframes.
@@ -314,5 +352,40 @@ mod tests {
         let at_two = bezier(0, 0.0, tan_out, 10, 1.0, tan_in, 2.0);
         let at_two_half = bezier(0, 0.0, tan_out, 10, 1.0, tan_in, 2.5);
         assert!(at_two_half > at_two);
+    }
+
+    #[test]
+    fn bezier_bisection_exits_early_while_meeting_precision() {
+        let curves = [
+            (0.0f32, 3.333f32, 6.667f32, 10.0f32),
+            (0.0, 4.0, 6.0, 10.0),
+            (0.0, 0.0, 10.0, 10.0),
+            (0.0, 9.5, 9.8, 10.0),
+        ];
+        let mut total_iters = 0u64;
+        let mut samples = 0u64;
+        for (x0, x1, x2, x3) in curves {
+            for step in 0..=100u32 {
+                let target = x0 + (x3 - x0) * (step as f32 / 100.0);
+                let (t, iters) = solve_t_for_x_counted(x0, x1, x2, x3, target);
+                let solved_x = cubic(x0, x1, x2, x3, t);
+                assert!(
+                    (solved_x - target).abs() < 1e-4,
+                    "curve ({x0},{x1},{x2},{x3}) target {target}: solved {solved_x}"
+                );
+                assert!(iters <= 60);
+                total_iters += u64::from(iters);
+                samples += 1;
+            }
+        }
+        let avg = total_iters as f64 / samples as f64;
+        assert!(
+            avg < 25.0,
+            "expected early exit to keep average iterations well below 60, got {avg:.2}"
+        );
+
+        let (t64, iters64) = solve_t_for_x_f64_counted(0.0, 4.0, 6.0, 10.0, 5.0);
+        assert!((t64 - 0.5).abs() < 1e-12);
+        assert!(iters64 <= 2, "symmetric midpoint should exit immediately");
     }
 }

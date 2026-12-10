@@ -86,8 +86,9 @@ pub fn read_image_frame_in(
     use crate::decoder::FfmpegDecoder;
     use ravel_core::media::MediaReader;
 
-    // Open the single image as a "video" with one frame.
-    let mut reader = FfmpegDecoder::open(path)?.with_input_color_space(input_color_space);
+    // Open the single image in software-only mode so still frames never pay
+    // for hardware video device creation (`MED-MED-02`).
+    let mut reader = FfmpegDecoder::open_software(path)?.with_input_color_space(input_color_space);
     let video_info = reader
         .info()
         .first_video()

@@ -210,6 +210,13 @@ impl SequenceCodec {
 /// [`FrameBuffer::as_rgba_f32`] instead makes the shape a precondition, and
 /// passing the frame through unconverted keeps the encoder's own error the
 /// one the caller sees.
+use rayon::prelude::*;
+
+/// Convert `frame` from the working colour space into `space`.
+///
+/// Parallelised across pixels with `rayon` (`LOW-CORE-10`). Callers that
+/// encode many frames in sequence (such as the render pipeline) should prefer
+/// [`to_output_space_into`] to reuse the destination allocation across frames.
 pub fn to_output_space(frame: &FrameBuffer, space: ColorSpace) -> Cow<'_, FrameBuffer> {
     if space == ColorSpace::WORKING {
         return Cow::Borrowed(frame);
@@ -221,13 +228,58 @@ pub fn to_output_space(frame: &FrameBuffer, space: ColorSpace) -> Cow<'_, FrameB
         );
         return Cow::Borrowed(frame);
     };
-    let mut converted = Vec::with_capacity(pixels.len());
-    for pixel in pixels.chunks_exact(4) {
-        let rgb = convert([pixel[0], pixel[1], pixel[2]], ColorSpace::WORKING, space);
-        converted.extend_from_slice(&rgb);
-        converted.push(pixel[3]);
-    }
+    let mut converted = vec![0.0f32; pixels.len()];
+    convert_rgba_pixels_parallel(&pixels, &mut converted, space);
     Cow::Owned(FrameBuffer::from_f32(frame.width, frame.height, converted))
+}
+
+/// Convert `frame` from the working colour space into `space`, reusing
+/// `scratch`'s backing buffer across frames so 4K renders do not allocate
+/// 132 MiB per frame (`LOW-CORE-10`).
+///
+/// Returns `frame` directly without touching `scratch` when `space` is already
+/// the working space (EXR) or when `frame` is not four-channel RGBA.
+pub fn to_output_space_into<'a>(
+    frame: &'a FrameBuffer,
+    space: ColorSpace,
+    scratch: &'a mut FrameBuffer,
+) -> &'a FrameBuffer {
+    if space == ColorSpace::WORKING {
+        return frame;
+    }
+    let Ok(pixels) = frame.as_rgba_f32() else {
+        tracing::warn!(
+            format = ?frame.format,
+            "output colour conversion skipped: frame is not RGBA"
+        );
+        return frame;
+    };
+    let byte_len = std::mem::size_of_val(&*pixels);
+    scratch.width = frame.width;
+    scratch.height = frame.height;
+    scratch.format = crate::types::PixelFormat::RgbaF32;
+    let needs_alloc =
+        scratch.data.len() != byte_len || std::sync::Arc::get_mut(&mut scratch.data).is_none();
+    if needs_alloc {
+        scratch.data = vec![0u8; byte_len].into();
+    }
+    let buf =
+        std::sync::Arc::get_mut(&mut scratch.data).expect("fresh or uniquely owned scratch buffer");
+    let dst: &mut [f32] = bytemuck::cast_slice_mut(buf);
+    convert_rgba_pixels_parallel(&pixels, dst, space);
+    scratch
+}
+
+fn convert_rgba_pixels_parallel(src: &[f32], dst: &mut [f32], space: ColorSpace) {
+    dst.par_chunks_exact_mut(4)
+        .zip(src.par_chunks_exact(4))
+        .for_each(|(out, pixel)| {
+            let rgb = convert([pixel[0], pixel[1], pixel[2]], ColorSpace::WORKING, space);
+            out[0] = rgb[0];
+            out[1] = rgb[1];
+            out[2] = rgb[2];
+            out[3] = pixel[3];
+        });
 }
 
 /// Where a numbered image sequence is written and how its files are named.
@@ -866,6 +918,31 @@ mod tests {
             Some(EncodeRoute::FfmpegSoftware {
                 encoder: "libaom-av1"
             }),
+        );
+    }
+
+    #[test]
+    fn to_output_space_into_reuses_scratch_allocation_and_matches_to_output_space() {
+        let first = FrameBuffer::from_f32(4, 4, [0.18, 0.5, 0.9, 0.75].repeat(16));
+        let second = FrameBuffer::from_f32(4, 4, [0.05, 0.25, 0.6, 0.5].repeat(16));
+        let mut scratch = FrameBuffer::new_zeroed(0, 0);
+
+        let expected1 = to_output_space(&first, ColorSpace::SRGB);
+        let ptr1 = {
+            let out1 = to_output_space_into(&first, ColorSpace::SRGB, &mut scratch);
+            assert_eq!(out1.data.as_ref(), expected1.data.as_ref());
+            out1.data.as_ptr()
+        };
+
+        let expected2 = to_output_space(&second, ColorSpace::SRGB);
+        let ptr2 = {
+            let out2 = to_output_space_into(&second, ColorSpace::SRGB, &mut scratch);
+            assert_eq!(out2.data.as_ref(), expected2.data.as_ref());
+            out2.data.as_ptr()
+        };
+        assert_eq!(
+            ptr1, ptr2,
+            "second same-size frame must reuse the scratch buffer without reallocating"
         );
     }
 

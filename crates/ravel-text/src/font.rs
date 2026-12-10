@@ -32,9 +32,10 @@
 //! its family is a genuine hit on every platform — which is also what makes
 //! the tests here independent of the host's installed fonts.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::time::UNIX_EPOCH;
 
 use ravel_core::id::DataTypeId;
 use ravel_core::types::NodeData;
@@ -59,6 +60,19 @@ pub const DEFAULT_FAMILY: &str = "Geist";
 /// `.../truetype/dejavu`); the cap only exists so a symlink loop or a stray
 /// mount under a font directory cannot make startup unbounded.
 const MAX_SCAN_DEPTH: u32 = 8;
+
+/// Maximum number of font files kept in memory by [`FontLibrary`]'s byte cache.
+///
+/// Bounding the cache stops a session that previews dozens of families from
+/// holding hundreds of megabytes of CJK/display font bytes indefinitely
+/// (`MED-CORE-19`).
+const DEFAULT_MAX_CACHED_FILES: usize = 64;
+
+/// Maximum number of resolved [`FontQuery`] entries kept in memory.
+const DEFAULT_MAX_RESOLVED: usize = 256;
+
+/// Header line version for the on-disk font index cache.
+const FONT_INDEX_HEADER: &str = "ravel-font-index-v1";
 
 /// Named weights offered by the `text.font` node's `weight` parameter, in
 /// ascending order. [`weight_from_name`] maps them to `OS/2` weight classes.
@@ -217,26 +231,82 @@ struct FaceRecord {
 }
 
 /// An index of the installed faces, plus the caches that make resolution cheap
-/// and its results shared.
+/// Small bounded LRU cache keyed by `K`.
 ///
-/// The index is built once, by reading every font file under the directories
-/// given to [`FontLibrary::new`]. That is the deliberate cost of not linking a
-/// platform font API: a machine with several hundred installed faces spends a
-/// second or two on the first resolution of the process. Both caches are
-/// unbounded and keyed by content — a query, a file path — so they grow with
-/// how many distinct fonts a document uses, not with how long it is open.
+/// The capacities here are tiny (64–256), so scanning for the minimum access
+/// tick on eviction keeps the implementation self-contained with zero extra
+/// dependencies.
+struct BoundedCache<K, V> {
+    entries: HashMap<K, (u64, V)>,
+    tick: u64,
+    max_entries: usize,
+}
+
+impl<K, V> BoundedCache<K, V>
+where
+    K: Eq + std::hash::Hash + Clone,
+    V: Clone,
+{
+    fn new(max_entries: usize) -> Self {
+        Self {
+            entries: HashMap::new(),
+            tick: 0,
+            max_entries: max_entries.max(1),
+        }
+    }
+
+    fn get(&mut self, key: &K) -> Option<V> {
+        let next_tick = self.tick.wrapping_add(1);
+        let entry = self.entries.get_mut(key)?;
+        self.tick = next_tick;
+        entry.0 = next_tick;
+        Some(entry.1.clone())
+    }
+
+    fn insert(&mut self, key: K, value: V) {
+        self.tick = self.tick.wrapping_add(1);
+        if !self.entries.contains_key(&key)
+            && self.entries.len() >= self.max_entries
+            && let Some(oldest_key) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, (t, _))| *t)
+                .map(|(k, _)| k.clone())
+        {
+            self.entries.remove(&oldest_key);
+        }
+        self.entries.insert(key, (self.tick, value));
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    #[cfg(test)]
+    fn contains_key(&self, key: &K) -> bool {
+        self.entries.contains_key(key)
+    }
+}
+
+/// Process-wide font index and file cache.
+///
+/// Faces are indexed by normalised family name (`by_family`) for `O(1)` family
+/// lookup, and [`shared`] persists the scanned index on disk keyed by directory
+/// mtime fingerprints so subsequent launches skip re-parsing every system font
+/// file (`MED-CORE-19`). Both in-memory caches are bounded with LRU eviction.
 pub struct FontLibrary {
-    faces: Vec<FaceRecord>,
-    /// Loaded font files, keyed by path. What makes two `FontRef`s out of one
-    /// file share their bytes.
-    files: Mutex<HashMap<PathBuf, Arc<Vec<u8>>>>,
-    /// Resolved queries. What makes [`FontLibrary::resolve`] return the *same*
-    /// `Arc` for the same request, so re-evaluating a graph does not rebuild
-    /// (or re-warn about) a font.
-    resolved: Mutex<HashMap<FontQuery, Arc<FontRef>>>,
+    /// Normalised family key → all indexed faces belonging to that family.
+    by_family: HashMap<String, Vec<FaceRecord>>,
+    /// Loaded font files, keyed by path, with bounded LRU eviction.
+    files: Mutex<BoundedCache<PathBuf, Arc<Vec<u8>>>>,
+    /// Resolved queries, with bounded LRU eviction so evicted files can drop.
+    resolved: Mutex<BoundedCache<FontQuery, Arc<FontRef>>>,
     fallback_data: Arc<Vec<u8>>,
     fallback_family: String,
     fallback_weight: u16,
+    #[cfg(test)]
+    loaded_from_cache: bool,
 }
 
 impl FontLibrary {
@@ -246,6 +316,26 @@ impl FontLibrary {
     /// font directory holding something that is not a font is normal, and one
     /// bad file must not cost the process every other family.
     pub fn new(dirs: &[PathBuf]) -> Self {
+        Self::build(dirs, None, DEFAULT_MAX_CACHED_FILES, DEFAULT_MAX_RESOLVED)
+    }
+
+    /// Index the embedded face and `dirs`, reusing an on-disk mtime-validated
+    /// index at `cache_path` when the directories have not changed.
+    pub fn new_with_cache(dirs: &[PathBuf], cache_path: &Path) -> Self {
+        Self::build(
+            dirs,
+            Some(cache_path),
+            DEFAULT_MAX_CACHED_FILES,
+            DEFAULT_MAX_RESOLVED,
+        )
+    }
+
+    fn build(
+        dirs: &[PathBuf],
+        cache_path: Option<&Path>,
+        max_files: usize,
+        max_resolved: usize,
+    ) -> Self {
         let mut faces = Vec::new();
         collect_faces(FALLBACK_FONT, None, &mut faces);
         // The embedded face is the fallback, so its own metadata has to be
@@ -256,27 +346,48 @@ impl FontLibrary {
             .first()
             .map(|face| (face.family.clone(), face.weight))
             .unwrap_or_else(|| (String::new(), 400));
-        for dir in dirs {
-            scan_dir(dir, 0, &mut faces);
+
+        #[cfg(test)]
+        let mut loaded_from_cache = false;
+        if let Some(cache_path) = cache_path {
+            let fingerprint = directory_fingerprint(dirs);
+            if let Some(cached_faces) = read_index_cache(cache_path, &fingerprint) {
+                faces.extend(cached_faces);
+                #[cfg(test)]
+                {
+                    loaded_from_cache = true;
+                }
+            } else {
+                let mut scanned = Vec::new();
+                scan_dirs_dedup(dirs, &mut scanned);
+                let _ = write_index_cache(cache_path, &fingerprint, &scanned);
+                faces.extend(scanned);
+            }
+        } else {
+            scan_dirs_dedup(dirs, &mut faces);
         }
+
+        let by_family = index_faces_by_family(faces);
         Self {
-            faces,
-            files: Mutex::new(HashMap::new()),
-            resolved: Mutex::new(HashMap::new()),
+            by_family,
+            files: Mutex::new(BoundedCache::new(max_files)),
+            resolved: Mutex::new(BoundedCache::new(max_resolved)),
             fallback_data: Arc::new(FALLBACK_FONT.to_vec()),
             fallback_family,
             fallback_weight,
+            #[cfg(test)]
+            loaded_from_cache,
         }
     }
 
     /// Resolve `query`, never failing.
     ///
-    /// The same query yields the same `Arc` for the life of the library, and a
-    /// fallback is warned about once — on the miss that creates the entry —
-    /// rather than once per evaluated frame.
+    /// Queries stay cached up to the bounded LRU cap so repeated frame
+    /// evaluations return the same `Arc` and warn on fallback at most once per
+    /// resident entry.
     pub fn resolve(&self, query: &FontQuery) -> Arc<FontRef> {
         if let Some(hit) = lock(&self.resolved).get(query) {
-            return hit.clone();
+            return hit;
         }
         let font = Arc::new(self.resolve_uncached(query));
         if font.is_fallback {
@@ -318,17 +429,12 @@ impl FontLibrary {
     /// The indexed face that best answers `query`, or `None` when the family
     /// is not installed.
     ///
-    /// Matching the requested slant outranks matching the weight: a request
-    /// for a bold italic is better served by the family's regular italic than
-    /// by its upright bold, because the slant is the more visible of the two.
-    /// Among equally slanted faces the nearest weight class wins, and a tie
-    /// (450 between 400 and 500) goes to the lighter one, which is the rule
-    /// CSS font matching uses below 400 and the direction that keeps a
-    /// synthesised-looking result out of the middle of a family.
+    /// Looks up the family in `O(1)` via `by_family`, then picks the best
+    /// slant/weight match among that family's faces only.
     fn best_match(&self, query: &FontQuery) -> Option<&FaceRecord> {
-        self.faces
+        self.by_family
+            .get(&query.family)?
             .iter()
-            .filter(|face| face.family_key == query.family)
             .min_by_key(|face| {
                 (
                     face.italic != query.italic,
@@ -345,7 +451,7 @@ impl FontLibrary {
             return Some(self.fallback_data.clone());
         };
         if let Some(hit) = lock(&self.files).get(path) {
-            return Some(hit.clone());
+            return Some(hit);
         }
         match std::fs::read(path) {
             Ok(bytes) => {
@@ -365,10 +471,27 @@ impl FontLibrary {
     }
 }
 
+fn index_faces_by_family(faces: Vec<FaceRecord>) -> HashMap<String, Vec<FaceRecord>> {
+    let mut by_family: HashMap<String, Vec<FaceRecord>> = HashMap::new();
+    for face in faces {
+        by_family
+            .entry(face.family_key.clone())
+            .or_default()
+            .push(face);
+    }
+    by_family
+}
+
 /// The process-wide library, indexing the platform's font directories on first
-/// use.
+/// use and reusing the on-disk mtime-validated index when available.
 pub fn shared() -> &'static FontLibrary {
-    static SHARED: LazyLock<FontLibrary> = LazyLock::new(|| FontLibrary::new(&system_font_dirs()));
+    static SHARED: LazyLock<FontLibrary> = LazyLock::new(|| {
+        let dirs = system_font_dirs();
+        match default_font_cache_path() {
+            Some(cache) => FontLibrary::new_with_cache(&dirs, &cache),
+            None => FontLibrary::new(&dirs),
+        }
+    });
     &SHARED
 }
 
@@ -444,8 +567,30 @@ fn is_font_file(path: &Path) -> bool {
         })
 }
 
+fn scan_dirs_dedup(dirs: &[PathBuf], out: &mut Vec<FaceRecord>) {
+    let mut visited_dirs = HashSet::new();
+    for dir in dirs {
+        scan_dir_visited(dir, 0, &mut visited_dirs, out);
+    }
+}
+
+#[cfg(test)]
 fn scan_dir(dir: &Path, depth: u32, out: &mut Vec<FaceRecord>) {
+    let mut visited = HashSet::new();
+    scan_dir_visited(dir, depth, &mut visited, out);
+}
+
+fn scan_dir_visited(
+    dir: &Path,
+    depth: u32,
+    visited_dirs: &mut HashSet<PathBuf>,
+    out: &mut Vec<FaceRecord>,
+) {
     if depth > MAX_SCAN_DEPTH {
+        return;
+    }
+    let key = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if !visited_dirs.insert(key) {
         return;
     }
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -454,12 +599,199 @@ fn scan_dir(dir: &Path, depth: u32, out: &mut Vec<FaceRecord>) {
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            scan_dir(&path, depth + 1, out);
+            scan_dir_visited(&path, depth + 1, visited_dirs, out);
         } else if is_font_file(&path)
             && let Ok(data) = std::fs::read(&path)
         {
             collect_faces(&data, Some(&path), out);
         }
+    }
+}
+
+/// Default on-disk location for the mtime-validated font index cache.
+fn default_font_cache_path() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME")
+            .map(|home| PathBuf::from(home).join("Library/Caches/ravel/font-index.tsv"))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .map(|local| PathBuf::from(local).join("ravel/cache/font-index.tsv"))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(xdg).join("ravel/font-index.tsv"));
+        }
+        std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache/ravel/font-index.tsv"))
+    }
+}
+
+/// Fast metadata-only fingerprint over all font directories and subdirectories.
+///
+/// Only touches directory `stat` + entry names/counts (no font file reads or
+/// `ttf-parser` parsing), taking ~1 ms on a system with hundreds of fonts.
+fn directory_fingerprint(dirs: &[PathBuf]) -> String {
+    let mut visited = HashSet::new();
+    let mut parts = Vec::new();
+    for dir in dirs {
+        collect_dir_fingerprint(dir, 0, &mut visited, &mut parts);
+    }
+    parts.sort();
+    parts.join(";")
+}
+
+fn collect_dir_fingerprint(
+    dir: &Path,
+    depth: u32,
+    visited: &mut HashSet<PathBuf>,
+    out: &mut Vec<String>,
+) {
+    if depth > MAX_SCAN_DEPTH {
+        return;
+    }
+    let canonical = match std::fs::canonicalize(dir) {
+        Ok(p) => p,
+        Err(_) => return,
+    };
+    if !visited.insert(canonical.clone()) {
+        return;
+    }
+    let mtime = std::fs::metadata(&canonical)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| (d.as_secs(), d.subsec_nanos()))
+        .unwrap_or((0, 0));
+    let mut font_count = 0usize;
+    if let Ok(entries) = std::fs::read_dir(&canonical) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                collect_dir_fingerprint(&path, depth + 1, visited, out);
+            } else if is_font_file(&path) {
+                font_count += 1;
+            }
+        }
+    }
+    out.push(format!(
+        "{}:{}.{}:{font_count}",
+        hex_encode(canonical.to_string_lossy().as_bytes()),
+        mtime.0,
+        mtime.1
+    ));
+}
+
+fn read_index_cache(cache_path: &Path, expected_fingerprint: &str) -> Option<Vec<FaceRecord>> {
+    let contents = std::fs::read_to_string(cache_path).ok()?;
+    let mut lines = contents.lines();
+    let header = lines.next()?;
+    let (version, fingerprint) = header.split_once('\t')?;
+    if version != FONT_INDEX_HEADER || fingerprint != expected_fingerprint {
+        return None;
+    }
+    let mut faces = Vec::new();
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        let mut cols = line.split('\t');
+        let family = String::from_utf8(hex_decode(cols.next()?)?).ok()?;
+        let weight: u16 = cols.next()?.parse().ok()?;
+        let italic = match cols.next()? {
+            "1" => true,
+            "0" => false,
+            _ => return None,
+        };
+        let face_index: u32 = cols.next()?.parse().ok()?;
+        let path_str = String::from_utf8(hex_decode(cols.next()?)?).ok()?;
+        if cols.next().is_some() {
+            return None;
+        }
+        faces.push(FaceRecord {
+            family_key: family_key(&family),
+            family,
+            weight,
+            italic,
+            face_index,
+            path: Some(PathBuf::from(path_str)),
+        });
+    }
+    Some(faces)
+}
+
+fn write_index_cache(
+    cache_path: &Path,
+    fingerprint: &str,
+    faces: &[FaceRecord],
+) -> std::io::Result<()> {
+    if let Some(parent) = cache_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut out = String::with_capacity(faces.len() * 64 + fingerprint.len() + 32);
+    out.push_str(FONT_INDEX_HEADER);
+    out.push('\t');
+    out.push_str(fingerprint);
+    out.push('\n');
+    for face in faces {
+        let Some(path) = face.path.as_ref() else {
+            continue;
+        };
+        let Some(path_utf8) = path.to_str() else {
+            continue;
+        };
+        out.push_str(&hex_encode(face.family.as_bytes()));
+        out.push('\t');
+        out.push_str(&face.weight.to_string());
+        out.push('\t');
+        out.push(if face.italic { '1' } else { '0' });
+        out.push('\t');
+        out.push_str(&face.face_index.to_string());
+        out.push('\t');
+        out.push_str(&hex_encode(path_utf8.as_bytes()));
+        out.push('\n');
+    }
+    let tmp = cache_path.with_extension(format!("tmp.{}", std::process::id()));
+    std::fs::write(&tmp, out)?;
+    if let Err(err) = std::fs::rename(&tmp, cache_path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn hex_decode(s: &str) -> Option<Vec<u8>> {
+    let bytes = s.as_bytes();
+    if !bytes.len().is_multiple_of(2) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for chunk in bytes.chunks_exact(2) {
+        let hi = hex_nibble(chunk[0])?;
+        let lo = hex_nibble(chunk[1])?;
+        out.push((hi << 4) | lo);
+    }
+    Some(out)
+}
+
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
     }
 }
 
@@ -634,7 +966,10 @@ mod tests {
         std::fs::write(&path, FALLBACK_FONT).expect("write the fixture face");
 
         let mut library = embedded_only();
-        library.faces = vec![file_face("Test", 400, &path), file_face("Test", 700, &path)];
+        library.by_family = index_faces_by_family(vec![
+            file_face("Test", 400, &path),
+            file_face("Test", 700, &path),
+        ]);
 
         let regular = library.resolve(&FontQuery::new("Test", 400, false));
         let bold = library.resolve(&FontQuery::new("Test", 700, false));
@@ -673,16 +1008,17 @@ mod tests {
     #[test]
     fn selection_prefers_the_slant_then_the_nearest_weight() {
         let library = FontLibrary {
-            faces: vec![
+            by_family: index_faces_by_family(vec![
                 face("Test", 400, false),
                 face("Test", 700, false),
                 face("Test", 400, true),
-            ],
-            files: Mutex::new(HashMap::new()),
-            resolved: Mutex::new(HashMap::new()),
+            ]),
+            files: Mutex::new(BoundedCache::new(DEFAULT_MAX_CACHED_FILES)),
+            resolved: Mutex::new(BoundedCache::new(DEFAULT_MAX_RESOLVED)),
             fallback_data: Arc::new(Vec::new()),
             fallback_family: String::new(),
             fallback_weight: 400,
+            loaded_from_cache: false,
         };
 
         let bold_italic = library
@@ -748,6 +1084,69 @@ mod tests {
             "the nested face must be indexed exactly once"
         );
         assert_eq!(faces[0].family, "Geist");
+    }
+
+    #[test]
+    fn disk_index_cache_reuses_index_and_invalidates_when_directory_changes() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let font_dir = dir.path().join("fonts");
+        std::fs::create_dir_all(&font_dir).unwrap();
+        let cache_path = dir.path().join("cache/font-index.tsv");
+        std::fs::write(font_dir.join("a.ttf"), FALLBACK_FONT).unwrap();
+
+        let first = FontLibrary::new_with_cache(std::slice::from_ref(&font_dir), &cache_path);
+        assert!(!first.loaded_from_cache, "first build must scan disk");
+        assert!(cache_path.exists(), "cache file must be written");
+
+        let second = FontLibrary::new_with_cache(std::slice::from_ref(&font_dir), &cache_path);
+        assert!(
+            second.loaded_from_cache,
+            "second build with unchanged directory must hit disk cache"
+        );
+        let resolved = second.resolve(&FontQuery::new("Geist", 400, false));
+        assert!(!resolved.is_fallback);
+
+        // Adding another font changes the directory fingerprint and forces rescan.
+        std::fs::write(font_dir.join("b.ttf"), FALLBACK_FONT).unwrap();
+        let third = FontLibrary::new_with_cache(std::slice::from_ref(&font_dir), &cache_path);
+        assert!(
+            !third.loaded_from_cache,
+            "adding a font file must invalidate the cached index"
+        );
+    }
+
+    #[test]
+    fn face_data_cache_evicts_oldest_entries_beyond_limit() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let paths: Vec<PathBuf> = (0..3)
+            .map(|i| {
+                let p = dir.path().join(format!("font_{i}.ttf"));
+                std::fs::write(&p, FALLBACK_FONT).unwrap();
+                p
+            })
+            .collect();
+
+        let mut library = FontLibrary::build(&[], None, 2, 2);
+        library.by_family = index_faces_by_family(vec![
+            file_face("Alpha", 400, &paths[0]),
+            file_face("Beta", 400, &paths[1]),
+            file_face("Gamma", 400, &paths[2]),
+        ]);
+
+        library.resolve(&FontQuery::new("Alpha", 400, false));
+        library.resolve(&FontQuery::new("Beta", 400, false));
+        // Touch Alpha so Beta becomes least-recently-used.
+        library.face_data(&file_face("Alpha", 400, &paths[0]));
+        library.resolve(&FontQuery::new("Gamma", 400, false));
+
+        let files = lock(&library.files);
+        assert_eq!(files.len(), 2, "file cache must stay bounded at cap");
+        assert!(
+            files.contains_key(&paths[0]),
+            "recently touched Alpha stays"
+        );
+        assert!(!files.contains_key(&paths[1]), "oldest Beta is evicted");
+        assert!(files.contains_key(&paths[2]), "newest Gamma stays");
     }
 
     /// Every dropdown option maps to a distinct weight class, so the parameter

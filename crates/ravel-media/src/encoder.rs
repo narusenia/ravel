@@ -7,7 +7,6 @@
 //! [`FrameBuffer`] data, and muxes audio from interleaved f32 PCM
 //! [`AudioBuffer`] data.
 
-use ravel_core::color::quantize_u8;
 use std::path::Path;
 
 use ffmpeg_the_third as ffmpeg;
@@ -18,45 +17,60 @@ use ffmpeg_the_third::util::format::pixel::Pixel as PixelFmt;
 use ffmpeg_the_third::util::format::sample::{Sample as SampleFmt, Type as SampleType};
 use ffmpeg_the_third::util::frame;
 use ffmpeg_the_third::{ChannelLayout, Rational};
+use rayon::prelude::*;
 
+use ravel_core::color::quantize_u8;
 use ravel_core::media::{
     AudioEncoderConfig, EncoderConfig, MediaError, MediaResult, MediaWriter, VideoCodec,
     VideoEncoderConfig,
 };
 use ravel_core::types::{AudioBuffer, FrameBuffer};
 
-/// FFmpeg-based encoder / muxer.
+/// Narrow `Send` newtype around a single `!Send` FFmpeg FFI handle.
 ///
-/// **Not `Send`** due to internal FFmpeg pointers; the [`MediaWriter`] trait
-/// requires `Send`, so we add an explicit unsafe impl below — this is safe
-/// because we never share the encoder across threads concurrently (single
-/// owner writes sequentially).
-pub struct FfmpegEncoder {
-    output_ctx: ffmpeg::format::context::Output,
-    video_stream_index: Option<usize>,
-    audio_stream_index: Option<usize>,
-    video_encoder: Option<ffmpeg::codec::encoder::video::Encoder>,
-    audio_encoder: Option<ffmpeg::codec::encoder::audio::Encoder>,
-    audio_converter: Option<swr::Context>,
-    video_scaler: Option<sws::Context>,
-    /// Saved video time base for packet rescaling.
-    video_time_base: Option<Rational>,
-    /// Saved audio time base for packet rescaling.
-    audio_time_base: Option<Rational>,
-    audio_sample_rate: Option<u32>,
-    audio_channels: Option<u32>,
-    /// Interleaved samples not yet filling one fixed-size codec frame.
-    audio_pending: Vec<f32>,
-    video_pts: i64,
-    audio_pts: i64,
+/// Wrapping only the raw FFmpeg contexts lets [`FfmpegEncoder`] derive `Send`
+/// structurally so any future `!Send` Rust field cannot silently slip past
+/// thread-safety checks (`LOW-MED-02`).
+struct SendFfi<T>(T);
+
+// SAFETY: The wrapped FFmpeg contexts (`Output`, encoders, `sws::Context`,
+// `swr::Context`, `frame::Video`) have no thread-local affinity and are owned
+// exclusively by one sequential `FfmpegEncoder` (no concurrent access).
+unsafe impl<T> Send for SendFfi<T> {}
+
+struct VideoStream {
+    index: usize,
+    encoder: SendFfi<ffmpeg::codec::encoder::video::Encoder>,
+    scaler: SendFfi<sws::Context>,
+    time_base: Rational,
+    /// Reused RGBA staging frame, reallocated only when dimensions change.
+    rgba_frame: SendFfi<frame::Video>,
+    /// Reused scaled YUV frame for the encoder.
+    yuv_frame: SendFfi<frame::Video>,
+    pts: i64,
 }
 
-// SAFETY: The raw pointers inside `sws::Context` and `Output` have no
-// thread affinity (no TLS dependency in FFmpeg's libswscale or
-// libavformat).  Ownership can be safely transferred to another thread,
-// which is what `Send` requires.  The struct is used as a single-owner
-// sequential writer, so no concurrent access occurs.
-unsafe impl Send for FfmpegEncoder {}
+struct AudioStream {
+    index: usize,
+    encoder: SendFfi<ffmpeg::codec::encoder::audio::Encoder>,
+    converter: Option<SendFfi<swr::Context>>,
+    time_base: Rational,
+    sample_rate: u32,
+    channels: u32,
+    /// Interleaved samples not yet filling one fixed-size codec frame.
+    pending: Vec<f32>,
+    pts: i64,
+}
+
+/// FFmpeg-based encoder / muxer.
+///
+/// Structurally `Send` via [`SendFfi`] wrappers around the raw FFmpeg handles.
+pub struct FfmpegEncoder {
+    output_ctx: SendFfi<ffmpeg::format::context::Output>,
+    video: Option<VideoStream>,
+    audio: Option<AudioStream>,
+    finalized: bool,
+}
 
 impl MediaWriter for FfmpegEncoder {
     fn create(path: &Path, config: &EncoderConfig) -> MediaResult<Self> {
@@ -65,32 +79,26 @@ impl MediaWriter for FfmpegEncoder {
         let mut output_ctx = ffmpeg::format::output(path)
             .map_err(|e| MediaError::Other(format!("cannot create {}: {e}", path.display())))?;
 
-        let mut video_stream_index = None;
-        let mut audio_stream_index = None;
-        let mut video_encoder = None;
-        let mut audio_encoder = None;
-        let mut audio_converter = None;
-        let mut video_scaler = None;
-        let mut video_time_base = None;
-        let mut audio_time_base = None;
-
-        // Set up video stream if configured.
-        if let Some(ref vcfg) = config.video {
+        let video = if let Some(ref vcfg) = config.video {
             let result = create_video_stream(&mut output_ctx, vcfg)?;
-            video_stream_index = Some(result.stream_index);
-            video_time_base = Some(result.time_base);
-            video_encoder = Some(result.encoder);
-            video_scaler = Some(result.scaler);
-        }
+            Some(VideoStream {
+                index: result.stream_index,
+                encoder: SendFfi(result.encoder),
+                scaler: SendFfi(result.scaler),
+                time_base: result.time_base,
+                rgba_frame: SendFfi(frame::Video::new(PixelFmt::RGBA, vcfg.width, vcfg.height)),
+                yuv_frame: SendFfi(frame::Video::empty()),
+                pts: 0,
+            })
+        } else {
+            None
+        };
 
-        // Set up audio stream if configured.
-        if let Some(ref acfg) = config.audio {
+        let audio = if let Some(ref acfg) = config.audio {
             let result = create_audio_stream(&mut output_ctx, acfg)?;
-            audio_stream_index = Some(result.stream_index);
-            audio_time_base = Some(result.time_base);
-            if result.sample_format != SampleFmt::F32(SampleType::Packed) {
+            let converter = if result.sample_format != SampleFmt::F32(SampleType::Packed) {
                 let layout = ChannelLayout::default_for_channels(acfg.channels);
-                audio_converter = Some(
+                Some(SendFfi(
                     swr::Context::get2(
                         SampleFmt::F32(SampleType::Packed),
                         layout.clone(),
@@ -102,10 +110,23 @@ impl MediaWriter for FfmpegEncoder {
                     .map_err(|e| {
                         MediaError::EncodeError(format!("create audio format converter: {e}"))
                     })?,
-                );
-            }
-            audio_encoder = Some(result.encoder);
-        }
+                ))
+            } else {
+                None
+            };
+            Some(AudioStream {
+                index: result.stream_index,
+                encoder: SendFfi(result.encoder),
+                converter,
+                time_base: result.time_base,
+                sample_rate: acfg.sample_rate,
+                channels: acfg.channels,
+                pending: Vec::new(),
+                pts: 0,
+            })
+        } else {
+            None
+        };
 
         // Write header.
         output_ctx
@@ -113,33 +134,23 @@ impl MediaWriter for FfmpegEncoder {
             .map_err(|e| MediaError::EncodeError(format!("write header: {e}")))?;
 
         Ok(Self {
-            output_ctx,
-            video_stream_index,
-            audio_stream_index,
-            video_encoder,
-            audio_encoder,
-            audio_converter,
-            video_scaler,
-            video_time_base,
-            audio_time_base,
-            audio_sample_rate: config.audio.as_ref().map(|audio| audio.sample_rate),
-            audio_channels: config.audio.as_ref().map(|audio| audio.channels),
-            audio_pending: Vec::new(),
-            video_pts: 0,
-            audio_pts: 0,
+            output_ctx: SendFfi(output_ctx),
+            video,
+            audio,
+            finalized: false,
         })
     }
 
     fn write_video_frame(&mut self, frame_buf: &FrameBuffer) -> MediaResult<()> {
-        let encoder = self
-            .video_encoder
+        if self.finalized {
+            return Err(MediaError::EncodeError(
+                "cannot write video frame: encoder already finalized".into(),
+            ));
+        }
+        let video = self
+            .video
             .as_mut()
             .ok_or_else(|| MediaError::EncodeError("no video encoder configured".into()))?;
-        let scaler = self
-            .video_scaler
-            .as_mut()
-            .ok_or_else(|| MediaError::EncodeError("no video scaler configured".into()))?;
-        let stream_index = self.video_stream_index.unwrap();
 
         let width = frame_buf.width;
         let height = frame_buf.height;
@@ -151,52 +162,74 @@ impl MediaWriter for FfmpegEncoder {
         let px = frame_buf
             .as_rgba_f32()
             .map_err(|e| MediaError::EncodeError(e.to_string()))?;
-        let mut rgba_frame = frame::Video::new(PixelFmt::RGBA, width, height);
-        let stride = rgba_frame.stride(0);
-        {
-            let data = rgba_frame.data_mut(0);
-            for y in 0..height as usize {
-                for x in 0..width as usize {
-                    let src_idx = (y * width as usize + x) * 4;
-                    let dst_idx = y * stride + x * 4;
-                    // Already display-encoded by the stage in front of the
-                    // encoder (`CM-4`); this only quantises, through the one
-                    // shared quantiser. It **rounds** — before `CM-1` this
-                    // truncated, which put video output up to one LSB below
-                    // the viewer and the PNG writer and could not map 1.0 to
-                    // 255 at all (`HIGH-25`).
-                    data[dst_idx] = quantize_u8(px[src_idx]);
-                    data[dst_idx + 1] = quantize_u8(px[src_idx + 1]);
-                    data[dst_idx + 2] = quantize_u8(px[src_idx + 2]);
-                    data[dst_idx + 3] = quantize_u8(px[src_idx + 3]);
-                }
-            }
-        }
-        rgba_frame.set_pts(Some(self.video_pts));
-        self.video_pts += 1;
 
-        // Scale RGBA -> encoder's pixel format (typically YUV420P).
-        let mut yuv_frame = frame::Video::empty();
-        scaler
-            .run(&rgba_frame, &mut yuv_frame)
+        // Reuse the staging RGBA frame across frames, reallocating only when
+        // dimensions change (`MED-MED-12`).
+        if video.rgba_frame.0.width() != width || video.rgba_frame.0.height() != height {
+            video.rgba_frame.0 = frame::Video::new(PixelFmt::RGBA, width, height);
+        }
+        let stride = video.rgba_frame.0.stride(0);
+        let row_bytes = width as usize * 4;
+        if stride < row_bytes {
+            return Err(MediaError::EncodeError(format!(
+                "RGBA frame stride {stride} smaller than row width {row_bytes}"
+            )));
+        }
+        {
+            let data = video.rgba_frame.0.data_mut(0);
+            let h = height as usize;
+            let w4 = row_bytes;
+            // Quantise rows in parallel with rayon (`MED-MED-12`).
+            data.par_chunks_mut(stride)
+                .take(h)
+                .enumerate()
+                .for_each(|(y, dst_row)| {
+                    let src_row = &px[y * w4..(y + 1) * w4];
+                    for (dst, &src) in dst_row[..w4].iter_mut().zip(src_row.iter()) {
+                        *dst = quantize_u8(src);
+                    }
+                });
+        }
+        video.rgba_frame.0.set_pts(Some(video.pts));
+        video.pts += 1;
+
+        // Scale RGBA -> encoder's pixel format (typically YUV420P), reusing
+        // `yuv_frame` across frames.
+        video
+            .scaler
+            .0
+            .run(&video.rgba_frame.0, &mut video.yuv_frame.0)
             .map_err(|e| MediaError::EncodeError(format!("scale frame: {e}")))?;
-        yuv_frame.set_pts(rgba_frame.pts());
+        video.yuv_frame.0.set_pts(video.rgba_frame.0.pts());
 
         // Encode.
-        encoder
-            .send_frame(&yuv_frame)
+        video
+            .encoder
+            .0
+            .send_frame(&video.yuv_frame.0)
             .map_err(|e| MediaError::EncodeError(format!("send frame: {e}")))?;
 
-        let enc_tb = self.video_time_base.unwrap();
-        receive_video_packets(encoder, stream_index, enc_tb, &mut self.output_ctx)?;
+        receive_video_packets(
+            &mut video.encoder.0,
+            video.index,
+            video.time_base,
+            &mut self.output_ctx.0,
+        )?;
         Ok(())
     }
 
     fn write_audio_chunk(&mut self, chunk: &AudioBuffer) -> MediaResult<()> {
-        let expected_rate = self
-            .audio_sample_rate
+        if self.finalized {
+            return Err(MediaError::EncodeError(
+                "cannot write audio chunk: encoder already finalized".into(),
+            ));
+        }
+        let audio = self
+            .audio
+            .as_mut()
             .ok_or_else(|| MediaError::EncodeError("no audio encoder configured".into()))?;
-        let expected_channels = self.audio_channels.unwrap();
+        let expected_rate = audio.sample_rate;
+        let expected_channels = audio.channels;
         if chunk.sample_rate != expected_rate || chunk.channels != expected_channels {
             return Err(MediaError::EncodeError(format!(
                 "audio chunk format mismatch: expected {expected_rate} Hz/{expected_channels} ch, got {} Hz/{} ch",
@@ -210,55 +243,72 @@ impl MediaWriter for FfmpegEncoder {
             ));
         }
 
-        let frame_size = self.audio_encoder.as_ref().unwrap().frame_size() as usize;
+        let frame_size = audio.encoder.0.frame_size() as usize;
         if frame_size == 0 {
             for samples in chunk.data.chunks(1_024 * channels) {
-                self.send_audio_samples(samples)?;
+                send_audio_samples(audio, &mut self.output_ctx.0, samples)?;
             }
             return Ok(());
         }
 
-        self.audio_pending.extend_from_slice(&chunk.data);
+        audio.pending.extend_from_slice(&chunk.data);
         let frame_samples = frame_size.saturating_mul(channels);
-        let complete_samples = self.audio_pending.len() / frame_samples * frame_samples;
+        let complete_samples = audio.pending.len() / frame_samples * frame_samples;
         if complete_samples == 0 {
             return Ok(());
         }
 
-        let mut ready = std::mem::take(&mut self.audio_pending);
-        self.audio_pending = ready.split_off(complete_samples);
+        let mut ready = std::mem::take(&mut audio.pending);
+        audio.pending = ready.split_off(complete_samples);
         for samples in ready.chunks_exact(frame_samples) {
-            self.send_audio_samples(samples)?;
+            send_audio_samples(audio, &mut self.output_ctx.0, samples)?;
         }
         Ok(())
     }
 
     fn finalize(&mut self) -> MediaResult<()> {
+        if self.finalized {
+            return Err(MediaError::EncodeError("encoder already finalized".into()));
+        }
+        self.finalized = true;
+
         // Flush video encoder.
-        if let Some(ref mut enc) = self.video_encoder {
-            enc.send_eof()
+        if let Some(ref mut video) = self.video {
+            video
+                .encoder
+                .0
+                .send_eof()
                 .map_err(|e| MediaError::EncodeError(format!("video flush: {e}")))?;
-            let idx = self.video_stream_index.unwrap();
-            let tb = self.video_time_base.unwrap();
-            receive_video_packets(enc, idx, tb, &mut self.output_ctx)?;
+            receive_video_packets(
+                &mut video.encoder.0,
+                video.index,
+                video.time_base,
+                &mut self.output_ctx.0,
+            )?;
         }
 
         // Flush audio encoder.
-        if self.audio_encoder.is_some() {
-            if !self.audio_pending.is_empty() {
-                let pending = std::mem::take(&mut self.audio_pending);
-                self.send_audio_samples(&pending)?;
+        if let Some(ref mut audio) = self.audio {
+            if !audio.pending.is_empty() {
+                let pending = std::mem::take(&mut audio.pending);
+                send_audio_samples(audio, &mut self.output_ctx.0, &pending)?;
             }
-            let enc = self.audio_encoder.as_mut().unwrap();
-            enc.send_eof()
+            audio
+                .encoder
+                .0
+                .send_eof()
                 .map_err(|e| MediaError::EncodeError(format!("audio flush: {e}")))?;
-            let idx = self.audio_stream_index.unwrap();
-            let tb = self.audio_time_base.unwrap();
-            receive_audio_packets(enc, idx, tb, &mut self.output_ctx)?;
+            receive_audio_packets(
+                &mut audio.encoder.0,
+                audio.index,
+                audio.time_base,
+                &mut self.output_ctx.0,
+            )?;
         }
 
         // Write trailer.
         self.output_ctx
+            .0
             .write_trailer()
             .map_err(|e| MediaError::EncodeError(format!("write trailer: {e}")))?;
 
@@ -266,62 +316,66 @@ impl MediaWriter for FfmpegEncoder {
     }
 }
 
-impl FfmpegEncoder {
-    fn send_audio_samples(&mut self, samples: &[f32]) -> MediaResult<()> {
-        let channels = self.audio_channels.unwrap() as usize;
-        if samples.is_empty() {
-            return Ok(());
-        }
-        let frames = samples.len() / channels;
-        let layout = ChannelLayout::default_for_channels(channels as u32);
-        let layout_mask = layout.mask().ok_or_else(|| {
-            MediaError::EncodeError(format!("no native channel layout for {channels} channels"))
-        })?;
-        let mut input_frame =
-            frame::Audio::new(SampleFmt::F32(SampleType::Packed), frames, layout_mask);
-        input_frame.set_rate(self.audio_sample_rate.unwrap());
-        self.audio_pts += frames as i64;
-
-        let plane = input_frame.data_mut(0);
-        let byte_count = std::mem::size_of_val(samples);
-        if plane.len() < byte_count {
-            return Err(MediaError::EncodeError(format!(
-                "audio frame plane too small: need {byte_count} bytes, have {}",
-                plane.len()
-            )));
-        }
-        // SAFETY: `samples` contains initialized contiguous f32 values and
-        // the destination plane was checked to hold the same byte count.
-        unsafe {
-            std::ptr::copy_nonoverlapping(
-                samples.as_ptr().cast::<u8>(),
-                plane.as_mut_ptr(),
-                byte_count,
-            );
-        }
-
-        let mut converted_frame = frame::Audio::empty();
-        let audio_frame = if let Some(converter) = self.audio_converter.as_mut() {
-            converter
-                .run(&input_frame, &mut converted_frame)
-                .map_err(|e| MediaError::EncodeError(format!("convert audio frame: {e}")))?;
-            &mut converted_frame
-        } else {
-            &mut input_frame
-        };
-        audio_frame.set_pts(Some(self.audio_pts - frames as i64));
-
-        let encoder = self.audio_encoder.as_mut().unwrap();
-        encoder
-            .send_frame(audio_frame)
-            .map_err(|e| MediaError::EncodeError(format!("send audio frame: {e}")))?;
-        receive_audio_packets(
-            encoder,
-            self.audio_stream_index.unwrap(),
-            self.audio_time_base.unwrap(),
-            &mut self.output_ctx,
-        )
+fn send_audio_samples(
+    audio: &mut AudioStream,
+    output_ctx: &mut ffmpeg::format::context::Output,
+    samples: &[f32],
+) -> MediaResult<()> {
+    let channels = audio.channels as usize;
+    if samples.is_empty() {
+        return Ok(());
     }
+    let frames = samples.len() / channels;
+    let layout = ChannelLayout::default_for_channels(channels as u32);
+    let layout_mask = layout.mask().ok_or_else(|| {
+        MediaError::EncodeError(format!("no native channel layout for {channels} channels"))
+    })?;
+    let mut input_frame =
+        frame::Audio::new(SampleFmt::F32(SampleType::Packed), frames, layout_mask);
+    input_frame.set_rate(audio.sample_rate);
+    audio.pts += frames as i64;
+
+    let plane = input_frame.data_mut(0);
+    let byte_count = std::mem::size_of_val(samples);
+    if plane.len() < byte_count {
+        return Err(MediaError::EncodeError(format!(
+            "audio frame plane too small: need {byte_count} bytes, have {}",
+            plane.len()
+        )));
+    }
+    // SAFETY: `samples` contains initialized contiguous f32 values and
+    // the destination plane was checked to hold the same byte count.
+    unsafe {
+        std::ptr::copy_nonoverlapping(
+            samples.as_ptr().cast::<u8>(),
+            plane.as_mut_ptr(),
+            byte_count,
+        );
+    }
+
+    let mut converted_frame = frame::Audio::empty();
+    let audio_frame = if let Some(converter) = audio.converter.as_mut() {
+        converter
+            .0
+            .run(&input_frame, &mut converted_frame)
+            .map_err(|e| MediaError::EncodeError(format!("convert audio frame: {e}")))?;
+        &mut converted_frame
+    } else {
+        &mut input_frame
+    };
+    audio_frame.set_pts(Some(audio.pts - frames as i64));
+
+    audio
+        .encoder
+        .0
+        .send_frame(audio_frame)
+        .map_err(|e| MediaError::EncodeError(format!("send audio frame: {e}")))?;
+    receive_audio_packets(
+        &mut audio.encoder.0,
+        audio.index,
+        audio.time_base,
+        output_ctx,
+    )
 }
 
 // ===========================================================================
@@ -338,7 +392,12 @@ fn receive_video_packets(
     let mut packet = ffmpeg::Packet::empty();
     while encoder.receive_packet(&mut packet).is_ok() {
         packet.set_stream(stream_index);
-        let out_tb = output_ctx.stream(stream_index).unwrap().time_base();
+        let out_tb = output_ctx
+            .stream(stream_index)
+            .ok_or_else(|| {
+                MediaError::EncodeError(format!("missing output video stream {stream_index}"))
+            })?
+            .time_base();
         packet.rescale_ts(encoder_time_base, out_tb);
         packet
             .write_interleaved(output_ctx)
@@ -357,7 +416,12 @@ fn receive_audio_packets(
     let mut packet = ffmpeg::Packet::empty();
     while encoder.receive_packet(&mut packet).is_ok() {
         packet.set_stream(stream_index);
-        let out_tb = output_ctx.stream(stream_index).unwrap().time_base();
+        let out_tb = output_ctx
+            .stream(stream_index)
+            .ok_or_else(|| {
+                MediaError::EncodeError(format!("missing output audio stream {stream_index}"))
+            })?
+            .time_base();
         packet.rescale_ts(encoder_time_base, out_tb);
         packet
             .write_interleaved(output_ctx)
@@ -539,4 +603,61 @@ fn create_audio_stream(
         time_base,
         sample_format,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_send<T: Send>() {}
+
+    #[test]
+    fn ffmpeg_encoder_is_structurally_send() {
+        assert_send::<FfmpegEncoder>();
+    }
+
+    #[test]
+    fn double_finalize_and_write_after_finalize_return_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("out.mp4");
+        let cfg = EncoderConfig {
+            container: ravel_core::media::ContainerFormat::Mp4,
+            video: Some(VideoEncoderConfig {
+                codec: VideoCodec::H264,
+                width: 64,
+                height: 64,
+                frame_rate: ravel_core::types::FrameRate::new(30, 1),
+                bitrate: None,
+                crf: Some(23),
+            }),
+            audio: None,
+        };
+        let Ok(mut enc) = FfmpegEncoder::create(&out, &cfg) else {
+            // Skip when libx264 is unavailable in a minimal FFmpeg build.
+            return;
+        };
+        let frame = FrameBuffer::from_f32(64, 64, [0.25, 0.5, 0.75, 1.0].repeat(64 * 64));
+        enc.write_video_frame(&frame).unwrap();
+        enc.write_video_frame(&frame).unwrap();
+        enc.finalize().unwrap();
+        assert!(
+            enc.finalize().is_err(),
+            "second finalize must return Err rather than panicking"
+        );
+        assert!(
+            enc.write_video_frame(&frame).is_err(),
+            "write_video_frame after finalize must return Err"
+        );
+    }
+
+    #[test]
+    fn invalid_output_path_returns_error() {
+        let cfg = EncoderConfig {
+            container: ravel_core::media::ContainerFormat::Mp4,
+            video: None,
+            audio: None,
+        };
+        let missing = Path::new("/nonexistent_ravel_test_dir_12345/out.mp4");
+        assert!(FfmpegEncoder::create(missing, &cfg).is_err());
+    }
 }

@@ -21,6 +21,7 @@
 | 動作中のアプリを外から編集する（ライブ編集ソケット） | [live-edit.md](live-edit.md) |
 | テストをどこに書くか、どう検証するか | [testing.md](testing.md) |
 | 着手から PR までの流し方 | [workflow.md](workflow.md) |
+| GPUI / GPUI-Kit フォークの変更履歴を見る・積む | [fork-changelog.md](fork-changelog.md) |
 | **何を変えたらどの文書を直すのか** | [doc-checklist.md](doc-checklist.md) |
 
 ## この文書群の位置づけ

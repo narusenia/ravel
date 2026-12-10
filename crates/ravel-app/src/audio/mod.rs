@@ -115,9 +115,9 @@ pub struct AudioService {
     /// the document generation that requested them.
     pending: HashMap<CacheKey, u64>,
     /// Animated-gain track builds currently in flight on the background
-    /// executor, keyed by layer with a monotonic build id so superseded edits
-    /// discard stale completions (`MED-APP-09`).
-    pending_builds: HashMap<LayerId, u64>,
+    /// executor, keyed by layer with a monotonic build id and the spec it was
+    /// built for so superseded edits discard stale completions (`MED-APP-09`).
+    pending_builds: HashMap<LayerId, (u64, TrackSpec)>,
     next_build_id: u64,
     /// Last state sent to the mixer, per layer.
     sent: HashMap<LayerId, SentTrack>,
@@ -171,11 +171,13 @@ impl AudioService {
         self.sink.as_ref().map(|sink| sink.sync_clock())
     }
 
-    /// Whether this layer is waiting for decode or output-rate conversion.
+    /// Whether this layer is waiting for decode, output-rate conversion, or a
+    /// background animated-gain build.
     pub fn is_layer_preparing(&self, layer_id: LayerId) -> bool {
-        self.sent
-            .get(&layer_id)
-            .is_some_and(|sent| !sent.delivered && !self.failed.contains(&sent.spec.cache_key()))
+        self.pending_builds.contains_key(&layer_id)
+            || self.sent.get(&layer_id).is_some_and(|sent| {
+                !sent.delivered && !self.failed.contains(&sent.spec.cache_key())
+            })
     }
 
     /// Whether any requested stream of this asset is currently preparing.
@@ -285,7 +287,9 @@ impl AudioService {
         }
 
         for spec in desired {
-            if let Some(sent) = self.sent.get(&spec.layer_id) {
+            if let Some(sent) = self.sent.get(&spec.layer_id)
+                && !self.pending_builds.contains_key(&spec.layer_id)
+            {
                 if sent.delivered && sent.spec == spec {
                     continue; // Nothing changed: no command.
                 }
@@ -337,27 +341,37 @@ impl AudioService {
                         self.deliver_built_track(spec, built);
                     } else {
                         if self
-                            .sent
+                            .pending_builds
                             .get(&spec.layer_id)
-                            .is_some_and(|sent| !sent.delivered && sent.spec == spec)
-                            && self.pending_builds.contains_key(&spec.layer_id)
+                            .is_some_and(|(_, pending_spec)| *pending_spec == spec)
                         {
                             continue;
+                        }
+                        // If the mixer currently holds a track from a different
+                        // asset/stream (e.g. relink to another cached file),
+                        // silence it immediately instead of letting the old
+                        // audio play while the new gain curve builds.
+                        if let Some(sent) = self.sent.get(&spec.layer_id)
+                            && sent.delivered
+                            && sent.spec.cache_key() != key
+                        {
+                            self.send(AudioCommand::RemoveTrack(spec.layer_id.raw()));
+                            self.sent.insert(
+                                spec.layer_id,
+                                SentTrack {
+                                    spec: spec.clone(),
+                                    delivered: false,
+                                    built: None,
+                                },
+                            );
                         }
                         self.next_build_id = self.next_build_id.wrapping_add(1);
                         let build_id = self.next_build_id;
                         let generation = self.generation;
                         let layer_id = spec.layer_id;
                         let output_rate = self.output_rate;
-                        self.pending_builds.insert(layer_id, build_id);
-                        self.sent.insert(
-                            layer_id,
-                            SentTrack {
-                                spec: spec.clone(),
-                                delivered: false,
-                                built: None,
-                            },
-                        );
+                        self.pending_builds
+                            .insert(layer_id, (build_id, spec.clone()));
                         cx.spawn(async move |this, cx| {
                             let spec_for_bg = spec.clone();
                             let built = cx
@@ -373,7 +387,8 @@ impl AudioService {
                                 .await;
                             let _ = this.update(cx, |service, _cx| {
                                 if service.generation != generation
-                                    || service.pending_builds.get(&layer_id) != Some(&build_id)
+                                    || service.pending_builds.get(&layer_id)
+                                        != Some(&(build_id, spec.clone()))
                                 {
                                     return;
                                 }
@@ -385,6 +400,9 @@ impl AudioService {
                     }
                 }
                 None => {
+                    // Any in-flight animated build for an earlier source/spec is
+                    // now obsolete and must never overwrite the pending decode.
+                    self.pending_builds.remove(&spec.layer_id);
                     // A track already in the mixer was built from another
                     // file or another stream — this spec's build key changed,
                     // or the cheap-update path above would have taken it.
@@ -1008,5 +1026,118 @@ mod tests {
             "trimmed track shares cached samples with zero memcpy"
         );
         assert_eq!(delivered[0].source_start_frame, 8_000);
+    }
+
+    #[gpui::test]
+    fn relink_to_uncached_file_removes_installed_track_and_cancels_pending_animated_build(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::AppContext as _;
+        use ravel_core::animation::{Interpolation, KeyframeCurve};
+        use ravel_core::composition::{AudioSource, Composition, Layer, MediaAssetEntry};
+        use ravel_core::graph::Graph;
+        use ravel_core::id::CompId;
+        use std::sync::Mutex;
+
+        #[derive(Debug, PartialEq)]
+        enum Cmd {
+            Set(u64),
+            Remove(u64),
+        }
+
+        struct CaptureSink {
+            cmds: Arc<Mutex<Vec<Cmd>>>,
+            clock: Arc<SyncClock>,
+        }
+
+        impl AudioSink for CaptureSink {
+            fn send(&self, command: AudioCommand) -> Result<(), AudioError> {
+                match command {
+                    AudioCommand::SetTrack(t) => self.cmds.lock().unwrap().push(Cmd::Set(t.id)),
+                    AudioCommand::RemoveTrack(id) => {
+                        self.cmds.lock().unwrap().push(Cmd::Remove(id))
+                    }
+                    _ => {}
+                }
+                Ok(())
+            }
+            fn sync_clock(&self) -> Arc<SyncClock> {
+                self.clock.clone()
+            }
+        }
+
+        let cmds = Arc::new(Mutex::new(Vec::new()));
+        let audio = cx.update(|cx| {
+            crate::panels::set_active_composition(Some(CompId::new(1)), cx);
+            cx.new(|_| {
+                AudioService::with_sink(
+                    Some(Box::new(CaptureSink {
+                        cmds: cmds.clone(),
+                        clock: SyncClock::new(48_000, FrameRate::new(30, 1)),
+                    })),
+                    48_000,
+                )
+            })
+        });
+
+        let path_a = std::path::PathBuf::from("/ravel/tests/a.wav");
+        let path_b = std::path::PathBuf::from("/ravel/tests/missing-b.wav");
+        audio.update(cx, |service, _cx| {
+            service.cache_decoded(
+                CacheKey {
+                    asset_id: music(),
+                    stream_index: 0,
+                    resolved: Some(Arc::from(path_a.as_path())),
+                },
+                DecodedAudio {
+                    samples: vec![0.5; 48_000 * 2].into(),
+                    sample_rate: 48_000,
+                    channels: 2,
+                },
+            );
+        });
+
+        let make_doc = |path: &std::path::Path, end_gain: f32| {
+            let mut curve = KeyframeCurve::new();
+            curve.insert(0, 0.0, Interpolation::Linear);
+            curve.insert(30, end_gain, Interpolation::Linear);
+            let mut layer = Layer::new(LayerId::new(1), "a", Graph::new()).with_time(0, 0, 30);
+            layer.audio = Some(AudioSource {
+                asset_id: music(),
+                stream_index: 0,
+                gain: AnimationChannel::keyframes(curve),
+                fade_in_frames: 0,
+                fade_out_frames: 0,
+                audio_muted: false,
+            });
+            let comp =
+                Composition::new(CompId::new(1), "main", (16, 16), FrameRate::new(30, 1), 60)
+                    .add_layer(layer);
+            let mut doc = Document::default()
+                .with_composition(comp)
+                .with_media_asset_entry(music(), MediaAssetEntry::from_absolute(path));
+            doc.root_comp = Some(CompId::new(1));
+            doc
+        };
+
+        // 1. Install track A in the mixer.
+        let doc_a1 = make_doc(&path_a, 0.5);
+        audio.update(cx, |service, cx| service.sync(&doc_a1, cx));
+        cx.run_until_parked();
+        assert_eq!(*cmds.lock().unwrap(), vec![Cmd::Set(1)]);
+
+        // 2. Start a pending animated build on A, then immediately relink to
+        //    uncached B before A's background build completes.
+        let doc_a2 = make_doc(&path_a, 0.8);
+        let doc_b = make_doc(&path_b, 0.8);
+        audio.update(cx, |service, cx| {
+            service.sync(&doc_a2, cx);
+            service.sync(&doc_b, cx);
+        });
+        cx.run_until_parked();
+
+        // Must have removed A from the mixer and never restored A after B's
+        // relink cleared pending_builds.
+        assert_eq!(*cmds.lock().unwrap(), vec![Cmd::Set(1), Cmd::Remove(1)]);
     }
 }

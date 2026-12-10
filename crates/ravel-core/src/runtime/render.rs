@@ -283,6 +283,10 @@ pub enum RenderError {
     #[error("encoding failed: {0}")]
     Encode(#[from] MediaError),
 
+    /// Spawning the render encode thread failed.
+    #[error("failed to start render encode thread: {0}")]
+    EncodeThreadSpawn(String),
+
     /// The job never reached the worker, because the worker thread is gone —
     /// it panicked out of a hook or an event callback. Reported by
     /// [`RenderQueue::submit`] rather than by the worker, for the obvious
@@ -1010,7 +1014,7 @@ fn render_frames<H: EvalWorkerHooks>(
                 }
                 Ok(FrameLoop::Completed(rendered))
             })
-            .expect("failed to spawn render encode thread");
+            .map_err(|e| RenderError::EncodeThreadSpawn(e.to_string()))?;
 
         let producer_result: Result<ProducerEnd, RenderError> = (|| {
             for frame in range {

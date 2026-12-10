@@ -28,11 +28,12 @@ observe-global crates/ravel-app/src/window_host.rs FocusedPanelGlobal
 # MediaSelection, and SelectedPropertiesTarget into one atomic Global with
 # per-slice revision numbers. Each panel observes SelectionState and filters on
 # the slice revision(s) it owns so unrelated selection writes do no work.
-observe-global crates/ravel-app/src/panels/node_editor.rs SelectionState
-observe-global crates/ravel-app/src/panels/timeline.rs SelectionState
+observe-global crates/ravel-app/src/panels/node_editor/mod.rs SelectionState
+observe-global crates/ravel-app/src/panels/node_editor/tests.rs SelectionState
+observe-global crates/ravel-app/src/panels/timeline/mod.rs SelectionState
 observe-global crates/ravel-app/src/panels/outliner.rs SelectionState
-observe-global crates/ravel-app/src/panels/properties.rs SelectionState
-observe-global crates/ravel-app/src/panels/viewer.rs SelectionState
+observe-global crates/ravel-app/src/panels/properties/mod.rs SelectionState
+observe-global crates/ravel-app/src/panels/viewer/mod.rs SelectionState
 observe-global crates/ravel-app/src/panels/media_bin.rs SelectionState
 observe-global crates/ravel-app/src/panels/attribute_spreadsheet.rs SelectionState
 # Unit tests for SelectionState atomicity and no-op suppression count global
@@ -41,31 +42,31 @@ observe-global crates/ravel-app/src/panels/selection.rs SelectionState
 # Durable shared playhead state (HIGH-39 / SWEEP-3-10): every open Timeline
 # observes PlaybackPosition directly instead of PlaybackController pushing into
 # a singleton TimelinePanelHandle, so multiple Timeline panels stay in sync.
-observe-global crates/ravel-app/src/panels/timeline.rs PlaybackPosition
+observe-global crates/ravel-app/src/panels/timeline/mod.rs PlaybackPosition
 # Durable shared UI state (refactor-plan-0808 unit 8): the beat grid is written
 # by the Timeline toolbar, by a project load and by File ▸ New, so a Timeline
 # instance that did not do the writing still has to repaint from it. Same
 # lifecycle and same reason as the two entries above.
-observe-global crates/ravel-app/src/panels/timeline.rs BpmGridState
+observe-global crates/ravel-app/src/panels/timeline/mod.rs BpmGridState
 # Durable shared UI state (refactor-plan-0808 unit 9): the loop range is
 # written by the Timeline ruler, by the playback commands, by a seek that
 # leaves the range, and by a project load. The band must repaint from writes
 # this Timeline instance did not make, so it observes the state for the same
 # reason as the entry above.
-observe-global crates/ravel-app/src/panels/timeline.rs LoopRangeState
+observe-global crates/ravel-app/src/panels/timeline/mod.rs LoopRangeState
 # Durable shared UI state (parameter-groups-plan PGRP-3): which parameter
 # groups are folded is written by whichever Properties panel the user clicked
 # in, by a project load and by File ▸ New. A second Properties panel shows the
 # same node type, so it has to repaint from a fold it did not perform — the
 # same lifecycle and the same reason as BpmGridState above.
-observe-global crates/ravel-app/src/panels/properties.rs CollapsedParamGroupsState
+observe-global crates/ravel-app/src/panels/properties/mod.rs CollapsedParamGroupsState
 # Durable shared UI state (parameter-groups-plan PGRP-5): whether the node
 # bodies draw their parameter rows is written by the View menu, by a project
 # load and by File ▸ New — never by the panel itself. Every Node Editor
 # instance (a detached window included) has to re-measure its nodes from a flip
 # it did not perform, because `node_sizes` is what every hit test reads. Same
 # lifecycle and same reason as CollapsedParamGroupsState above.
-observe-global crates/ravel-app/src/panels/node_editor.rs ShowNodeParamValuesState
+observe-global crates/ravel-app/src/panels/node_editor/mod.rs ShowNodeParamValuesState
 # Durable shared settings state (node-graph-readability-plan NGR-5/NGR-9): the
 # edge style and the flow direction are global preferences written by the View
 # menu command, the context menu and the toolbar — never only by the panel that
@@ -73,16 +74,16 @@ observe-global crates/ravel-app/src/panels/node_editor.rs ShowNodeParamValuesSta
 # write it did not make (`node_sizes` is what every hit test reads), and the
 # toolbar must follow a change made from the menu or a key. Same lifecycle and
 # same reason as ShowNodeParamValuesState above.
-observe-global crates/ravel-app/src/panels/node_editor.rs AppSettings
+observe-global crates/ravel-app/src/panels/node_editor/mod.rs AppSettings
 
 # Viewer panel: reads durable ViewerFrame to display the current evaluation
 # result — not a one-shot event, same lifecycle as SelectedPropertiesTarget.
-observe-global crates/ravel-app/src/panels/viewer.rs ViewerFrame
+observe-global crates/ravel-app/src/panels/viewer/mod.rs ViewerFrame
 
 # Properties panel: PlaybackPosition is durable shared playhead state (same
 # kind as ViewerFrame); node-target sections resample animated channels at
 # the playhead's layer-local frame when it moves (REQ-LAYER-004).
-observe-global crates/ravel-app/src/panels/properties.rs PlaybackPosition
+observe-global crates/ravel-app/src/panels/properties/mod.rs PlaybackPosition
 
 # The visibility gate (MED-UI-02): `VisiblePanels` is durable shared state —
 # which panel instances are at the front of a tab area — written only by
@@ -94,13 +95,13 @@ observe-global crates/ravel-app/src/panels/mod.rs VisiblePanels
 
 # H-hold temporary hand tool (REQ-UI-011): raw key handling is the approved
 # pattern for transient drag modes per .agents/rules/gpui.md.
-panel-on-key-down crates/ravel-app/src/panels/viewer.rs on_key_down
+panel-on-key-down crates/ravel-app/src/panels/viewer/paint.rs on_key_down
 
 # Escape abandons a live node editor gesture (`MED-APP-03`, UX invariant 4):
 # the same transient-drag-mode case as the Viewer above, wired the same way.
 # It consumes the key only while a drag is standing, so it takes nothing an
 # Action would otherwise receive.
-panel-on-key-down crates/ravel-app/src/panels/node_editor.rs on_key_down
+panel-on-key-down crates/ravel-app/src/panels/node_editor/mod.rs on_key_down
 
 # Inline layer rename (REQ-UI-013 unit 5): text entry is the other approved
 # raw-key case. `InputState` emits no event for Escape, and its Enter action
@@ -115,13 +116,13 @@ panel-on-key-down crates/ravel-app/src/panels/media_bin.rs on_key_down
 
 # Viewer toolbar repaints when the active tool changes (durable shared state,
 # same lifecycle as FocusedPanelGlobal / PlaybackPosition).
-observe-global crates/ravel-app/src/panels/viewer.rs ToolState
+observe-global crates/ravel-app/src/panels/viewer/mod.rs ToolState
 
 # The pixel readout's scale is durable shared state written by a command
 # (`INSP-3`), and the Viewer is the only reader. Nothing else repaints for it:
 # with the pointer standing still the chord would otherwise change the printed
 # numbers only at the next frame. Same lifecycle as ToolState above.
-observe-global crates/ravel-app/src/panels/viewer.rs ViewerReadoutFormat
+observe-global crates/ravel-app/src/panels/viewer/mod.rs ViewerReadoutFormat
 
 # Node Editor per-node load readout: NodeEvalTimings is durable shared state
 # (the latest evaluation's per-node durations, same lifecycle as ViewerFrame).
@@ -129,7 +130,7 @@ observe-global crates/ravel-app/src/panels/viewer.rs ViewerReadoutFormat
 # its observers, so the panel that draws it subscribes to it directly instead
 # of every document-mirroring panel rebuilding once per evaluated frame
 # (ui-responsiveness-plan.md RESP-1).
-observe-global crates/ravel-app/src/panels/node_editor.rs NodeEvalTimings
+observe-global crates/ravel-app/src/panels/node_editor/mod.rs NodeEvalTimings
 
 # Attribute spreadsheet (REQ-CORE-010 inspection UI): `EvalResults` is the
 # scoped-target results of the frame on screen, republished wholesale per

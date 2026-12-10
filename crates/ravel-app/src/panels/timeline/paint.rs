@@ -263,6 +263,7 @@ impl TimelineGpuiPanel {
                 };
                 let area_width: f32 = bounds.size.width.into();
                 let mut bar_labels: Vec<(String, Pixels, Pixels, Pixels)> = Vec::new();
+                let mut mute_washes: Vec<Bounds<Pixels>> = Vec::new();
                 let playhead_x;
                 {
                     let panel = panel_entity.read(cx);
@@ -348,16 +349,9 @@ impl TimelineGpuiPanel {
                                     }
 
                                     if layer.muted {
-                                        let mute_bounds = Bounds::new(
+                                        mute_washes.push(Bounds::new(
                                             point(bounds.origin.x, y),
                                             size(bounds.size.width, px(LAYER_ROW_HEIGHT)),
-                                        );
-                                        window.paint_quad(fill(
-                                            mute_bounds,
-                                            Hsla {
-                                                alpha: 0.5,
-                                                ..colors.background
-                                            },
                                         ));
                                     }
                                 }
@@ -425,14 +419,24 @@ impl TimelineGpuiPanel {
                         }
                     }
 
-                    // The end of the composition, over the bars but under the
-                    // playhead: the bars stay readable, the playhead stays found.
-                    paint_out_of_range(state, bounds, &colors, window);
                     playhead_x = (state.playhead() as f64 - scroll) * ppf;
                 }
                 for (label, x, y, max_h) in &bar_labels {
                     paint_bar_label(label, *x, *y, *max_h, &colors, window, cx);
                 }
+                for mute_bounds in mute_washes {
+                    window.paint_quad(fill(
+                        mute_bounds,
+                        Hsla {
+                            alpha: 0.5,
+                            ..colors.background
+                        },
+                    ));
+                }
+                // The end of the composition, over the bars and labels but
+                // under the playhead: the bars stay readable, the playhead
+                // stays found.
+                paint_out_of_range(&panel_entity.read(cx).state, bounds, &colors, window);
 
                 // Playhead
                 if playhead_x >= 0.0 && (playhead_x as f32) < area_width {

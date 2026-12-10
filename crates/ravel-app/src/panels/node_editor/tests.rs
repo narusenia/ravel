@@ -5112,3 +5112,69 @@ fn hidden_node_editor_skips_timings_updates_until_visible(cx: &mut TestAppContex
         })
         .unwrap();
 }
+
+/// When hidden behind another tab, an unrelated document edit (such as renaming
+/// the composition, which leaves the open network unchanged) combined with a
+/// new timing update must still apply the pending timings upon returning to
+/// view even though `refresh_from_document` skips rebuilding graph caches.
+#[gpui::test]
+fn hidden_node_editor_applies_pending_timings_after_unrelated_doc_edit(cx: &mut TestAppContext) {
+    let (window, project, path, blur) = setup(cx);
+    let instance = window.read_with(cx, |panel, _| panel.instance).unwrap();
+
+    // Match real app state where the open network is the selected layer in the
+    // active composition so `follow_layer_selection` keeps it open on return.
+    cx.update(|cx| {
+        crate::panels::set_active_composition_for_tests(Some(path.comp), cx);
+        crate::panels::set_layer_selection(vec![path.layer], cx);
+    });
+
+    cx.update(|cx| cx.set_global(crate::panels::VisiblePanels(HashSet::new())));
+
+    // Unrelated document edit: rename the composition without touching the
+    // open layer network.
+    project.update(cx, |project, cx| {
+        let doc = ravel_ui::document::update_composition(project.document(cx), path.comp, |comp| {
+            ravel_core::composition::Composition {
+                name: "Renamed".into(),
+                ..comp
+            }
+        })
+        .unwrap();
+        project.commit_document(
+            doc,
+            ravel_core::runtime::InvalidationHint::Params(Vec::new()),
+            cx,
+        );
+    });
+
+    // Publish new timings while still hidden.
+    cx.update(|cx| {
+        let mut timings = crate::project_state::NodeEvalTimings::default();
+        Arc::make_mut(&mut timings.0).insert(blur, std::time::Duration::from_millis(22));
+        cx.set_global(timings);
+    });
+
+    window
+        .read_with(cx, |panel, _| {
+            assert!(panel.doc_dirty_while_hidden);
+            assert!(panel.timings_dirty_while_hidden);
+            assert!(panel.render_cache.displayed_timings.is_empty());
+        })
+        .unwrap();
+
+    // Returning to view must sync AND apply the pending timings even though
+    // the network graph itself did not change.
+    cx.update(|cx| cx.set_global(crate::panels::VisiblePanels(HashSet::from([instance]))));
+
+    window
+        .read_with(cx, |panel, _| {
+            assert!(
+                panel.render_cache.displayed_timings.contains_key(&blur),
+                "pending timings must apply even when an unrelated doc edit skipped graph rebuild"
+            );
+            assert!(!panel.doc_dirty_while_hidden);
+            assert!(!panel.timings_dirty_while_hidden);
+        })
+        .unwrap();
+}

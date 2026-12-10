@@ -430,6 +430,18 @@ pub(super) struct FieldGridCache {
     sample_launches: usize,
 }
 
+/// Decision returned by [`FieldGridCache::request`] for a target premise key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FieldSampleAction {
+    /// The cached grid already matches `key` (any stale in-flight request for
+    /// another key has been invalidated).
+    Hit,
+    /// An in-flight background job already matches `key`; wait for it.
+    Inflight,
+    /// Neither cache nor in-flight matches `key`; launch a new background job.
+    Sample,
+}
+
 impl FieldGridCache {
     pub(super) fn clear(&mut self) {
         self.cached = None;
@@ -445,6 +457,37 @@ impl FieldGridCache {
         (cached_key == key).then(|| Arc::clone(grid))
     }
 
+    /// Reconcile `key` against the cached grid and any in-flight request.
+    ///
+    /// On a cache hit, any in-flight request for a *different* key is cleared so
+    /// its late completion cannot overwrite the valid cached grid (e.g. zooming
+    /// 100% → 200% → 100% before the 200% job completes).
+    pub(super) fn request(&mut self, key: &FieldSampleKey) -> FieldSampleAction {
+        if self
+            .cached
+            .as_ref()
+            .is_some_and(|(cached_key, _)| cached_key == key)
+        {
+            if self
+                .inflight
+                .as_ref()
+                .is_some_and(|inflight_key| inflight_key != key)
+            {
+                self.inflight = None;
+            }
+            return FieldSampleAction::Hit;
+        }
+        if self
+            .inflight
+            .as_ref()
+            .is_some_and(|inflight_key| inflight_key == key)
+        {
+            return FieldSampleAction::Inflight;
+        }
+        FieldSampleAction::Sample
+    }
+
+    #[cfg(test)]
     pub(super) fn needs_sample(&self, key: &FieldSampleKey) -> bool {
         if self
             .cached
@@ -1418,5 +1461,49 @@ mod tests {
         let fresh_grid = job_frame_5.run().expect("grid 5");
         assert!(cache.accept(key_5.clone(), fresh_grid));
         assert!(cache.cached_grid_for(&key_5).is_some());
+    }
+
+    /// Caching at 100%, zooming to 200% (in-flight), and returning to 100%
+    /// before the 200% job completes must cancel the 200% in-flight premise so
+    /// its late completion cannot overwrite the valid 100% grid.
+    #[test]
+    fn field_cache_hit_invalidates_different_inflight_request() {
+        let node = node_with_output("field.noise", DataTypeId::FIELD);
+        let node_id = node.id;
+        let mut ctx = context(vec![node], vec![node_id]);
+        let path = ctx.selection.as_ref().unwrap().path.clone().unwrap();
+        ctx.results = EvalResults::new(std::collections::HashMap::from([(
+            (path.segments(), node_id),
+            Arc::new(FieldValue::new(RampField)) as Arc<dyn NodeData>,
+        )]));
+
+        let mut cache = FieldGridCache::default();
+
+        // Populate cache at 100% (640x360).
+        let job_100 = prepare_field_sample(&ctx, (640.0, 360.0)).expect("job 100");
+        let key_100 = job_100.key.clone();
+        assert_eq!(cache.request(&key_100), FieldSampleAction::Sample);
+        cache.mark_inflight(key_100.clone());
+        let grid_100 = job_100.run().expect("grid 100");
+        assert!(cache.accept(key_100.clone(), grid_100));
+        let cached_100 = cache.cached_grid_for(&key_100).expect("cached 100%");
+
+        // Zoom to 200% (1280x720): launches a new in-flight request.
+        let job_200 = prepare_field_sample(&ctx, (1280.0, 720.0)).expect("job 200");
+        let key_200 = job_200.key.clone();
+        assert_eq!(cache.request(&key_200), FieldSampleAction::Sample);
+        cache.mark_inflight(key_200.clone());
+        // Duplicate request for 200% while in-flight is deduplicated.
+        assert_eq!(cache.request(&key_200), FieldSampleAction::Inflight);
+
+        // Return to 100% before 200% finishes: hits the 100% cache and clears
+        // the superseded 200% in-flight key.
+        assert_eq!(cache.request(&key_100), FieldSampleAction::Hit);
+
+        // Late completion from 200% must be rejected and leave 100% intact.
+        let grid_200 = job_200.run().expect("grid 200");
+        assert!(!cache.accept(key_200, grid_200));
+        let still_100 = cache.cached_grid_for(&key_100).expect("100% still cached");
+        assert!(Arc::ptr_eq(&cached_100, &still_100));
     }
 }

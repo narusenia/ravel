@@ -612,8 +612,13 @@ impl ViewerPanel {
             self.field_cache.clear_inflight();
             return;
         };
-        if !self.field_cache.needs_sample(&job.key) {
-            return;
+        match self.field_cache.request(&job.key) {
+            field::FieldSampleAction::Hit => {
+                self.field_sample_task = None;
+                return;
+            }
+            field::FieldSampleAction::Inflight => return,
+            field::FieldSampleAction::Sample => {}
         }
         let key = job.key.clone();
         self.field_cache.mark_inflight(key.clone());

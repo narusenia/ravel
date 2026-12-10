@@ -1815,7 +1815,7 @@ mod tests {
         let (doc, comp_id) = doc_with_layers(2);
         let mut comp = doc.get_composition(comp_id).unwrap().as_ref().clone();
         let parent = comp.layers[1].id;
-        comp.layers[0].parent = Some(parent);
+        comp.layers.update_at(0, |l| l.parent = Some(parent));
         let mut doc = doc.clone();
         doc.compositions.insert(comp_id, std::sync::Arc::new(comp));
 

@@ -18,8 +18,8 @@
 
 use std::path::Path;
 
+use crate::ui_prefs::{EdgeStyle, FlowDirection};
 use ravel_core::cache_budget::CacheBudgetConfig;
-use ravel_ui::node_editor::{EdgeStyle, FlowDirection};
 use serde::{Deserialize, Serialize};
 
 /// Bytes in one mebibyte. Limits are written in MiB in `settings.toml` — the

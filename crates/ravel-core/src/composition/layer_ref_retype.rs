@@ -85,9 +85,9 @@ pub(super) fn retype(mut document: Document) -> Document {
         // so rather than relying on it.
         let source = (**comp).clone();
         let mut updated = source.clone();
-        for layer in updated.layers.iter_mut() {
+        updated.layers.update_all(|layer| {
             layer.network = retype_graph(&layer.network, &source);
-        }
+        });
         compositions.insert(comp_id, Arc::new(updated));
     }
     document.compositions = compositions;

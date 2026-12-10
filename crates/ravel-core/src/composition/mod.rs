@@ -56,6 +56,7 @@ use crate::registry::NodeRegistry;
 use crate::types::{Color, FrameRate};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 // ===========================================================================
 // BlendMode (layer compositing)
@@ -242,6 +243,94 @@ pub enum ShellProperty {
     TimeRemap,
 }
 
+impl ShellProperty {
+    /// Every shell property that carries one or more [`AnimationChannel`]s, in
+    /// canonical order.
+    pub const ALL: [ShellProperty; 7] = [
+        Self::AnchorPoint,
+        Self::Position,
+        Self::Scale,
+        Self::Rotation,
+        Self::Opacity,
+        Self::AudioGain,
+        Self::TimeRemap,
+    ];
+
+    /// Number of channel slots this property carries when present.
+    pub const fn component_count(self) -> usize {
+        match self {
+            Self::AnchorPoint | Self::Position | Self::Scale => 2,
+            Self::Rotation | Self::Opacity | Self::AudioGain | Self::TimeRemap => 1,
+        }
+    }
+}
+
+macro_rules! shell_channel_borrow_ref {
+    ($expr:expr) => {
+        &$expr
+    };
+}
+
+macro_rules! shell_channel_borrow_mut {
+    ($expr:expr) => {
+        &mut $expr
+    };
+}
+
+/// Single source of truth for every [`AnimationChannel`] on a [`Layer`] shell.
+///
+/// Destructures [`Layer`] and [`LayerTransform`] exhaustively so adding a field
+/// to either struct fails compilation here until it is either wired into the
+/// shell channel list or explicitly marked non-channel. Both `&self` and
+/// `&mut self` enumeration and indexed lookup delegate through this macro.
+macro_rules! for_each_shell_channel {
+    ($layer:expr, $iter:ident, $as_ref:ident, $borrow:ident, $visit:expr) => {{
+        let Layer {
+            id: _,
+            name: _,
+            network: _,
+            start_frame: _,
+            in_frame: _,
+            out_frame: _,
+            audio,
+            transform:
+                LayerTransform {
+                    anchor_point,
+                    position,
+                    scale,
+                    rotation,
+                },
+            opacity,
+            blend_mode: _,
+            adjustment: _,
+            solo: _,
+            muted: _,
+            locked: _,
+            parent: _,
+            time_remap,
+            track_matte: _,
+        } = $layer;
+        let mut visit = $visit;
+        for (i, ch) in anchor_point.$iter().enumerate() {
+            visit(ShellProperty::AnchorPoint, i, ch);
+        }
+        for (i, ch) in position.$iter().enumerate() {
+            visit(ShellProperty::Position, i, ch);
+        }
+        for (i, ch) in scale.$iter().enumerate() {
+            visit(ShellProperty::Scale, i, ch);
+        }
+        visit(ShellProperty::Rotation, 0, rotation);
+        visit(ShellProperty::Opacity, 0, opacity);
+        if let Some(audio) = audio.$as_ref() {
+            visit(ShellProperty::AudioGain, 0, $borrow!(audio.gain));
+        }
+        if let Some(time_remap) = time_remap.$as_ref() {
+            visit(ShellProperty::TimeRemap, 0, time_remap);
+        }
+    }};
+}
+
 /// A single layer within a [`Composition`]: a shell plus one owned network.
 ///
 /// Layers are ordered bottom-to-top in the composition's `layers` vector
@@ -347,36 +436,26 @@ impl Layer {
     /// `shell_channel_lists_cover_the_same_fields`, which is what keeps the
     /// `&self` and `&mut self` spellings below in step.
     pub fn shell_channels(&self) -> Vec<&AnimationChannel> {
-        let mut out: Vec<&AnimationChannel> = Vec::new();
-        out.extend(self.transform.anchor_point.iter());
-        out.extend(self.transform.position.iter());
-        out.extend(self.transform.scale.iter());
-        out.push(&self.transform.rotation);
-        out.push(&self.opacity);
-        if let Some(audio) = &self.audio {
-            out.push(&audio.gain);
-        }
-        if let Some(time_remap) = &self.time_remap {
-            out.push(time_remap);
-        }
+        let mut out: Vec<&AnimationChannel> = Vec::with_capacity(10);
+        for_each_shell_channel!(self, iter, as_ref, shell_channel_borrow_ref, |_, _, ch| {
+            out.push(ch);
+        });
         out
     }
 
-    /// [`shell_channels`](Self::shell_channels) for a writer. The two must
-    /// list the same fields.
+    /// [`shell_channels`](Self::shell_channels) for a writer. Generated from
+    /// the same single definition as [`Self::shell_channels`].
     pub fn shell_channels_mut(&mut self) -> Vec<&mut AnimationChannel> {
-        let mut out: Vec<&mut AnimationChannel> = Vec::new();
-        out.extend(self.transform.anchor_point.iter_mut());
-        out.extend(self.transform.position.iter_mut());
-        out.extend(self.transform.scale.iter_mut());
-        out.push(&mut self.transform.rotation);
-        out.push(&mut self.opacity);
-        if let Some(audio) = &mut self.audio {
-            out.push(&mut audio.gain);
-        }
-        if let Some(time_remap) = &mut self.time_remap {
-            out.push(time_remap);
-        }
+        let mut out: Vec<&mut AnimationChannel> = Vec::with_capacity(10);
+        for_each_shell_channel!(
+            self,
+            iter_mut,
+            as_mut,
+            shell_channel_borrow_mut,
+            |_, _, ch| {
+                out.push(ch);
+            }
+        );
         out
     }
 
@@ -526,6 +605,22 @@ impl Layer {
         offset.checked_add(self.in_frame)
     }
 
+    /// Read-only counterpart of [`Self::shell_channel_mut`], backed by the same
+    /// single shell-channel definition.
+    pub fn shell_channel(
+        &self,
+        property: ShellProperty,
+        component: usize,
+    ) -> Option<&AnimationChannel> {
+        let mut found = None;
+        for_each_shell_channel!(self, iter, as_ref, shell_channel_borrow_ref, |p, i, ch| {
+            if p == property && i == component {
+                found = Some(ch);
+            }
+        });
+        found
+    }
+
     /// The channel `property`'s `component` names, `None` when the layer has
     /// no such channel (no audio, no time remap) or the component is out of
     /// range. The one place a shell property resolves to a channel, shared by
@@ -535,20 +630,19 @@ impl Layer {
         property: ShellProperty,
         component: usize,
     ) -> Option<&mut AnimationChannel> {
-        let first = component == 0;
-        match property {
-            ShellProperty::AnchorPoint => self.transform.anchor_point.get_mut(component),
-            ShellProperty::Position => self.transform.position.get_mut(component),
-            ShellProperty::Scale => self.transform.scale.get_mut(component),
-            ShellProperty::Rotation => first.then_some(&mut self.transform.rotation),
-            ShellProperty::Opacity => first.then_some(&mut self.opacity),
-            ShellProperty::AudioGain => self
-                .audio
-                .as_mut()
-                .filter(|_| first)
-                .map(|audio| &mut audio.gain),
-            ShellProperty::TimeRemap => self.time_remap.as_mut().filter(|_| first),
-        }
+        let mut found = None;
+        for_each_shell_channel!(
+            self,
+            iter_mut,
+            as_mut,
+            shell_channel_borrow_mut,
+            |p, i, ch| {
+                if p == property && i == component {
+                    found = Some(ch);
+                }
+            }
+        );
+        found
     }
 
     /// Duration of the visible portion in frames.
@@ -672,6 +766,324 @@ pub fn timeline_row(index: usize, total: usize) -> usize {
     total.saturating_sub(index)
 }
 
+/// Ordered, structurally shared stack of [`Arc<Layer>`] with an O(1)
+/// [`LayerId`] index and a cached count of soloed layers.
+///
+/// Serializes and deserializes identically to a plain sequence of [`Layer`]s so
+/// `.ravprj` files stay wire-compatible while every lookup (`get_by_id`,
+/// `position_of`, `has_solo`) stays O(1) without linearly scanning the stack.
+#[derive(Clone, Debug, Default)]
+pub struct LayerStack {
+    items: imbl::Vector<Arc<Layer>>,
+    index: imbl::HashMap<LayerId, usize>,
+    solo_count: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    static LAYER_STACK_ITER_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+impl LayerStack {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn get(&self, index: usize) -> Option<&Layer> {
+        self.items.get(index).map(Arc::as_ref)
+    }
+
+    pub fn get_arc(&self, index: usize) -> Option<&Arc<Layer>> {
+        self.items.get(index)
+    }
+
+    pub fn first(&self) -> Option<&Layer> {
+        self.items.front().map(Arc::as_ref)
+    }
+
+    pub fn front(&self) -> Option<&Layer> {
+        self.first()
+    }
+
+    pub fn head(&self) -> Option<&Layer> {
+        self.first()
+    }
+
+    pub fn last(&self) -> Option<&Layer> {
+        self.items.back().map(Arc::as_ref)
+    }
+
+    pub fn back(&self) -> Option<&Layer> {
+        self.last()
+    }
+
+    /// O(1) lookup by [`LayerId`].
+    pub fn get_by_id(&self, id: LayerId) -> Option<&Arc<Layer>> {
+        let &pos = self.index.get(&id)?;
+        self.items.get(pos)
+    }
+
+    /// O(1) index lookup by [`LayerId`].
+    pub fn position_of(&self, id: LayerId) -> Option<usize> {
+        self.index.get(&id).copied()
+    }
+
+    /// O(1) membership check by [`LayerId`].
+    pub fn contains_id(&self, id: LayerId) -> bool {
+        self.index.contains_key(&id)
+    }
+
+    /// O(1) check whether any layer in the stack is soloed.
+    pub fn has_solo(&self) -> bool {
+        self.solo_count > 0
+    }
+
+    /// Number of soloed layers in the stack.
+    pub fn solo_count(&self) -> usize {
+        self.solo_count
+    }
+
+    /// O(1) structural-sharing identity check against another stack.
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        self.items.ptr_eq(&other.items)
+    }
+
+    /// Iterate layers bottom-to-top as `&Layer`.
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Layer> + ExactSizeIterator + '_ {
+        #[cfg(test)]
+        {
+            self.items.iter().map(|arc| {
+                LAYER_STACK_ITER_STEPS.with(|c| c.set(c.get() + 1));
+                arc.as_ref()
+            })
+        }
+        #[cfg(not(test))]
+        {
+            self.items.iter().map(Arc::as_ref)
+        }
+    }
+
+    /// Iterate shared [`Arc<Layer>`] handles bottom-to-top.
+    pub fn iter_arcs(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = &Arc<Layer>> + ExactSizeIterator + '_ {
+        self.items.iter()
+    }
+
+    pub fn push_back(&mut self, layer: impl Into<Arc<Layer>>) {
+        let layer: Arc<Layer> = layer.into();
+        let pos = self.items.len();
+        if layer.solo {
+            self.solo_count += 1;
+        }
+        self.index.entry(layer.id).or_insert(pos);
+        self.items.push_back(layer);
+    }
+
+    pub fn insert(&mut self, index: usize, layer: impl Into<Arc<Layer>>) {
+        let layer: Arc<Layer> = layer.into();
+        if layer.solo {
+            self.solo_count += 1;
+        }
+        self.items.insert(index, layer);
+        self.rebuild_index();
+    }
+
+    pub fn set(&mut self, index: usize, layer: impl Into<Arc<Layer>>) -> Arc<Layer> {
+        let layer: Arc<Layer> = layer.into();
+        let new_id = layer.id;
+        let new_solo = layer.solo;
+        let old = self.items.set(index, layer);
+        if old.solo {
+            self.solo_count -= 1;
+        }
+        if new_solo {
+            self.solo_count += 1;
+        }
+        if old.id != new_id {
+            self.rebuild_index();
+        }
+        old
+    }
+
+    pub fn remove(&mut self, index: usize) -> Arc<Layer> {
+        let removed = self.items.remove(index);
+        if removed.solo {
+            self.solo_count -= 1;
+        }
+        self.rebuild_index();
+        removed
+    }
+
+    pub fn retain(&mut self, mut f: impl FnMut(&Layer) -> bool) {
+        self.items.retain(|l| f(l));
+        self.rebuild_index_and_solo();
+    }
+
+    /// Update the layer at `index` in place via copy-on-write (`Arc::make_mut`),
+    /// keeping the id index and solo count consistent.
+    pub fn update_at(&mut self, index: usize, f: impl FnOnce(&mut Layer)) {
+        let arc = &mut self.items[index];
+        let old_id = arc.id;
+        let old_solo = arc.solo;
+        let layer = Arc::make_mut(arc);
+        f(layer);
+        let new_id = layer.id;
+        let new_solo = layer.solo;
+        if old_solo != new_solo {
+            if old_solo {
+                self.solo_count -= 1;
+            } else {
+                self.solo_count += 1;
+            }
+        }
+        if old_id != new_id {
+            self.rebuild_index();
+        }
+    }
+
+    /// Update every layer in place via copy-on-write (`Arc::make_mut`), keeping
+    /// the id index and solo count consistent.
+    pub fn update_all(&mut self, mut f: impl FnMut(&mut Layer)) {
+        let mut ids_changed = false;
+        let mut solo_count = 0usize;
+        for arc in self.items.iter_mut() {
+            let old_id = arc.id;
+            let layer = Arc::make_mut(arc);
+            f(layer);
+            if layer.id != old_id {
+                ids_changed = true;
+            }
+            if layer.solo {
+                solo_count += 1;
+            }
+        }
+        self.solo_count = solo_count;
+        if ids_changed {
+            self.rebuild_index();
+        }
+    }
+
+    fn rebuild_index(&mut self) {
+        let mut index = imbl::HashMap::new();
+        for (pos, layer) in self.items.iter().enumerate() {
+            index.entry(layer.id).or_insert(pos);
+        }
+        self.index = index;
+    }
+
+    fn rebuild_index_and_solo(&mut self) {
+        let mut index = imbl::HashMap::new();
+        let mut solo_count = 0usize;
+        for (pos, layer) in self.items.iter().enumerate() {
+            index.entry(layer.id).or_insert(pos);
+            if layer.solo {
+                solo_count += 1;
+            }
+        }
+        self.index = index;
+        self.solo_count = solo_count;
+    }
+}
+
+impl PartialEq for LayerStack {
+    fn eq(&self, other: &Self) -> bool {
+        if self.items.ptr_eq(&other.items) {
+            return true;
+        }
+        self.items.len() == other.items.len()
+            && self
+                .items
+                .iter()
+                .zip(other.items.iter())
+                .all(|(a, b)| Arc::ptr_eq(a, b) || a.as_ref() == b.as_ref())
+    }
+}
+
+impl std::ops::Index<usize> for LayerStack {
+    type Output = Layer;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        self.items[index].as_ref()
+    }
+}
+
+impl From<Vec<Layer>> for LayerStack {
+    fn from(layers: Vec<Layer>) -> Self {
+        layers.into_iter().collect()
+    }
+}
+
+impl FromIterator<Layer> for LayerStack {
+    fn from_iter<T: IntoIterator<Item = Layer>>(iter: T) -> Self {
+        let mut stack = Self::new();
+        for layer in iter {
+            stack.push_back(layer);
+        }
+        stack
+    }
+}
+
+impl FromIterator<Arc<Layer>> for LayerStack {
+    fn from_iter<T: IntoIterator<Item = Arc<Layer>>>(iter: T) -> Self {
+        let mut stack = Self::new();
+        for layer in iter {
+            stack.push_back(layer);
+        }
+        stack
+    }
+}
+
+impl<'a> IntoIterator for &'a LayerStack {
+    type Item = &'a Layer;
+    type IntoIter = std::iter::Map<
+        imbl::vector::Iter<'a, Arc<Layer>, imbl::shared_ptr::DefaultSharedPtr>,
+        fn(&'a Arc<Layer>) -> &'a Layer,
+    >;
+
+    fn into_iter(self) -> Self::IntoIter {
+        fn deref_arc(arc: &Arc<Layer>) -> &Layer {
+            arc.as_ref()
+        }
+        self.items.iter().map(deref_arc)
+    }
+}
+
+impl IntoIterator for LayerStack {
+    type Item = Arc<Layer>;
+    type IntoIter = imbl::vector::ConsumingIter<Arc<Layer>, imbl::shared_ptr::DefaultSharedPtr>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter()
+    }
+}
+
+impl Serialize for LayerStack {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut seq = serializer.serialize_seq(Some(self.items.len()))?;
+        for layer in self.items.iter() {
+            seq.serialize_element(layer.as_ref())?;
+        }
+        seq.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for LayerStack {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = Vec::<Layer>::deserialize(deserializer)?;
+        Ok(raw.into_iter().collect())
+    }
+}
+
 /// An AE-style composition: an ordered stack of layers with shared
 /// resolution, frame rate, and duration.
 ///
@@ -683,7 +1095,7 @@ pub struct Composition {
     pub resolution: (u32, u32),
     pub frame_rate: FrameRate,
     pub duration_frames: u64,
-    pub layers: imbl::Vector<Layer>,
+    pub layers: LayerStack,
     pub background_color: Color,
     /// User-placed alignment lines, in the order they were created.
     ///
@@ -708,7 +1120,7 @@ impl Composition {
             resolution,
             frame_rate,
             duration_frames,
-            layers: imbl::Vector::new(),
+            layers: LayerStack::new(),
             background_color: Color::BLACK,
             guides: Vec::new(),
         }
@@ -747,7 +1159,17 @@ impl Composition {
     }
 
     pub fn get_layer(&self, id: LayerId) -> Option<&Layer> {
-        self.layers.iter().find(|l| l.id == id)
+        self.layers.get_by_id(id).map(Arc::as_ref)
+    }
+
+    /// O(1) lookup returning the shared [`Arc<Layer>`].
+    pub fn get_layer_arc(&self, id: LayerId) -> Option<&Arc<Layer>> {
+        self.layers.get_by_id(id)
+    }
+
+    /// O(1) index of `id` in `self.layers`.
+    pub fn layer_index(&self, id: LayerId) -> Option<usize> {
+        self.layers.position_of(id)
     }
 
     pub fn layer_count(&self) -> usize {
@@ -768,7 +1190,7 @@ impl Composition {
     /// not part of the pre-pass: a layer outside the playhead's range still
     /// composites, and the shell decides what that contributes.
     pub fn composites(&self, layer: &Layer) -> bool {
-        !layer.muted && (layer.solo || !self.layers.iter().any(|l| l.solo))
+        !layer.muted && (layer.solo || !self.layers.has_solo())
     }
 
     /// The matte that really applies to `layer`: the source layer and the
@@ -823,7 +1245,7 @@ impl Composition {
     /// The Timeline row number of the layer with `id`, or `None` when the
     /// composition does not hold it. See [`timeline_row`].
     pub fn timeline_row_of(&self, id: LayerId) -> Option<usize> {
-        let index = self.layers.iter().position(|layer| layer.id == id)?;
+        let index = self.layers.position_of(id)?;
         Some(timeline_row(index, self.layers.len()))
     }
 
@@ -1784,9 +2206,9 @@ impl Document {
                 continue;
             };
             let mut updated = (**comp).clone();
-            for layer in updated.layers.iter_mut() {
+            updated.layers.update_all(|layer| {
                 layer.network = normalize_param_ports(&layer.network);
-            }
+            });
             self.compositions.insert(id, std::sync::Arc::new(updated));
         }
         self
@@ -1802,9 +2224,9 @@ impl Document {
                 continue;
             };
             let mut updated = (**comp).clone();
-            for layer in updated.layers.iter_mut() {
+            updated.layers.update_all(|layer| {
                 layer.network = append_missing_in_ports(&layer.network, layer.adjustment);
-            }
+            });
             self.compositions.insert(id, std::sync::Arc::new(updated));
         }
         self
@@ -1821,9 +2243,9 @@ impl Document {
                 continue;
             };
             let mut updated = (**comp).clone();
-            for layer in updated.layers.iter_mut() {
+            updated.layers.update_all(|layer| {
                 layer.network = normalize_variadic_input_ports(&layer.network, registry);
-            }
+            });
             self.compositions.insert(id, std::sync::Arc::new(updated));
         }
         self
@@ -1961,7 +2383,7 @@ impl Document {
                     .expect("the composition the cycle was just found in"))
                 .clone();
                 let mut cleared = 0;
-                for layer in updated.layers.iter_mut() {
+                updated.layers.update_all(|layer| {
                     let drop: std::collections::HashSet<(NodeId, OutputPortIndex)> = cycle
                         .bindings
                         .iter()
@@ -1971,7 +2393,7 @@ impl Document {
                     if !drop.is_empty() {
                         cleared += layer.clear_shell_bindings(&drop);
                     }
-                }
+                });
                 self.compositions.insert(comp, std::sync::Arc::new(updated));
                 notes.push(ShellBindCycleNote {
                     comp,
@@ -2023,9 +2445,9 @@ impl Document {
                 continue;
             };
             let mut updated = (**comp).clone();
-            for layer in updated.layers.iter_mut() {
+            updated.layers.update_all(|layer| {
                 layer.network = upgrade(&layer.network);
-            }
+            });
             self.compositions.insert(id, std::sync::Arc::new(updated));
         }
         self
@@ -2042,9 +2464,9 @@ impl Document {
                 continue;
             };
             let mut updated = (**comp).clone();
-            for layer in updated.layers.iter_mut() {
+            updated.layers.update_all(|layer| {
                 layer.network = normalize_node_type_aliases(&layer.network);
-            }
+            });
             self.compositions.insert(id, std::sync::Arc::new(updated));
         }
         self
@@ -3944,16 +4366,16 @@ mod tests {
             .clone();
         let node = crate::graph::Node::new(NodeId::new(10), "constant")
             .with_output("value", DataTypeId::SCALAR);
-        let new_layers: imbl::Vector<Layer> = comp
+        let new_layers: LayerStack = comp
             .layers
-            .iter()
+            .iter_arcs()
             .map(|l| {
                 if l.id == LayerId::new(2) {
-                    let mut l = l.clone();
+                    let mut l = (**l).clone();
                     l.network = Graph::new().add_node(node.clone()).unwrap();
-                    l
+                    Arc::new(l)
                 } else {
-                    l.clone()
+                    Arc::clone(l)
                 }
             })
             .collect();
@@ -4002,18 +4424,18 @@ mod tests {
             .fold(test_comp(), |c, l| c.add_layer(l));
         let doc1 = Document::default().with_composition(comp.clone());
 
-        // Edit layer 5 only, cloning the rest — every other layer keeps the
-        // very same `Graph` allocation.
-        let edited: imbl::Vector<Layer> = comp
+        // Edit layer 5 only, sharing the rest — every other layer keeps the
+        // very same `Arc<Layer>` allocation.
+        let edited: LayerStack = comp
             .layers
-            .iter()
+            .iter_arcs()
             .map(|l| {
                 if l.id == LayerId::new(5) {
-                    let mut l = l.clone();
+                    let mut l = (**l).clone();
                     l.network = populated(999);
-                    l
+                    Arc::new(l)
                 } else {
-                    l.clone()
+                    Arc::clone(l)
                 }
             })
             .collect();
@@ -4030,16 +4452,16 @@ mod tests {
         // Rebuild layer 3's network from scratch with identical content: a
         // different allocation, so `ptr_eq` says nothing, and the deep
         // compare behind it has to say "equal".
-        let rebuilt: imbl::Vector<Layer> = comp
+        let rebuilt: LayerStack = comp
             .layers
-            .iter()
+            .iter_arcs()
             .map(|l| {
                 if l.id == LayerId::new(3) {
-                    let mut l = l.clone();
+                    let mut l = (**l).clone();
                     l.network = populated(103);
-                    l
+                    Arc::new(l)
                 } else {
-                    l.clone()
+                    Arc::clone(l)
                 }
             })
             .collect();
@@ -4918,5 +5340,143 @@ mod tests {
                 .shell_channel_mut(ShellProperty::TimeRemap, 0)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn get_layer_and_composites_do_not_linearly_scan_layers() {
+        let mut comp = test_comp();
+        for i in 1..=1_000u64 {
+            comp = comp.add_layer(empty_layer(i));
+        }
+        let target_id = LayerId::new(999);
+        let first_id = LayerId::new(1);
+
+        LAYER_STACK_ITER_STEPS.with(|c| c.set(0));
+        for _ in 0..100 {
+            let layer = comp.get_layer(target_id).expect("last layer indexed");
+            assert_eq!(layer.id, target_id);
+            assert!(comp.composites(layer));
+            assert_eq!(comp.timeline_row_of(target_id), Some(2));
+        }
+        let steps_without_solo = LAYER_STACK_ITER_STEPS.with(|c| c.get());
+        assert_eq!(
+            steps_without_solo, 0,
+            "get_layer, composites, and timeline_row_of must not scan the layer stack"
+        );
+
+        // Toggle solo on one layer via `set` and confirm `composites` stays O(1)
+        // and reflects the solo state accurately.
+        let mut solo_layer = comp.get_layer(first_id).unwrap().clone();
+        solo_layer.solo = true;
+        comp.layers.set(0, solo_layer);
+
+        LAYER_STACK_ITER_STEPS.with(|c| c.set(0));
+        let first = comp.get_layer(first_id).unwrap();
+        let last = comp.get_layer(target_id).unwrap();
+        assert!(comp.composites(first));
+        assert!(!comp.composites(last));
+        assert_eq!(
+            LAYER_STACK_ITER_STEPS.with(|c| c.get()),
+            0,
+            "composites must use the cached solo count rather than scanning"
+        );
+
+        // Removing the soloed layer clears the cached solo count and keeps
+        // indices in sync for remaining layers.
+        let comp = comp.remove_layer(first_id);
+        assert!(comp.get_layer(first_id).is_none());
+        let last_after = comp.get_layer(target_id).unwrap();
+        assert!(comp.composites(last_after));
+        assert_eq!(comp.layer_index(target_id), Some(997));
+
+        // Round-tripping through RON rebuilds the id index and solo count.
+        let mut with_solo = comp;
+        let mut s = with_solo.get_layer(target_id).unwrap().clone();
+        s.solo = true;
+        let idx = with_solo.layer_index(target_id).unwrap();
+        with_solo.layers.set(idx, s);
+        let ron_text = ron::to_string(&with_solo).unwrap();
+        let decoded: Composition = ron::from_str(&ron_text).unwrap();
+        assert_eq!(decoded.layers.solo_count(), 1);
+        assert!(decoded.composites(decoded.get_layer(target_id).unwrap()));
+        assert!(!decoded.composites(decoded.get_layer(LayerId::new(2)).unwrap()));
+    }
+
+    #[test]
+    fn layer_stack_shares_untouched_layers_across_single_layer_edits() {
+        let mut comp = test_comp();
+        for i in 1..=8u64 {
+            comp = comp.add_layer(empty_layer(i));
+        }
+        let mut edited = comp.clone();
+        let mut l3 = edited.layers[2].clone();
+        l3.name = "Edited".into();
+        edited.layers.set(2, l3);
+
+        for i in 0..8 {
+            let a = comp.layers.get_arc(i).unwrap();
+            let b = edited.layers.get_arc(i).unwrap();
+            if i == 2 {
+                assert!(!Arc::ptr_eq(a, b));
+            } else {
+                assert!(
+                    Arc::ptr_eq(a, b),
+                    "untouched layer {i} must stay structurally shared via Arc"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shell_channel_single_definition_covers_every_shell_property_and_accessor() {
+        let mut layer = Layer::new(LayerId::new(1), "Full", Graph::new());
+        layer.audio = Some(AudioSource::new(AssetId::new(7), 0));
+        layer.time_remap = Some(AnimationChannel::constant(0.0));
+
+        // Collect pointers from the single-definition enumerators and verify
+        // they match `ShellProperty::ALL` component-by-component.
+        let ref_ptrs: Vec<*const AnimationChannel> = layer
+            .shell_channels()
+            .into_iter()
+            .map(std::ptr::from_ref)
+            .collect();
+        let mut prop_ptrs: Vec<*const AnimationChannel> = Vec::new();
+        for prop in ShellProperty::ALL {
+            for component in 0..prop.component_count() {
+                let ch = layer
+                    .shell_channel(prop, component)
+                    .expect("every slot of ShellProperty::ALL must resolve when present");
+                prop_ptrs.push(std::ptr::from_ref(ch));
+            }
+            assert!(
+                layer.shell_channel(prop, prop.component_count()).is_none(),
+                "out-of-range component must return None for {prop:?}"
+            );
+        }
+        assert_eq!(
+            ref_ptrs, prop_ptrs,
+            "shell_channels() must stay 1-to-1 with ShellProperty::ALL"
+        );
+
+        let mut_ptrs: Vec<*const AnimationChannel> = layer
+            .shell_channels_mut()
+            .into_iter()
+            .map(|ch| std::ptr::from_ref(&*ch))
+            .collect();
+        assert_eq!(
+            ref_ptrs, mut_ptrs,
+            "shell_channels_mut() must expose the exact same channels in the same order"
+        );
+
+        let mut prop_mut_ptrs: Vec<*const AnimationChannel> = Vec::new();
+        for prop in ShellProperty::ALL {
+            for component in 0..prop.component_count() {
+                let ch = layer
+                    .shell_channel_mut(prop, component)
+                    .expect("shell_channel_mut must resolve every slot");
+                prop_mut_ptrs.push(std::ptr::from_ref(&*ch));
+            }
+        }
+        assert_eq!(ref_ptrs, prop_mut_ptrs);
     }
 }

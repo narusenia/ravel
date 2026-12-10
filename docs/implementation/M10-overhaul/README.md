@@ -47,8 +47,8 @@
 
 | ID | 単位 | REQ | 依存 | 状態 | PR |
 |---|---|---|---|---|---|
-| OVERHAUL-3-01 | `SelectionState` 統合とシングルトンハンドル廃止（SWEEP-3-08〜3-10） | REQ-UI-001 | OVERHAUL-1-04 | 🟡 | — |
-| OVERHAUL-3-02 | `ProjectState` の責務別 Entity 分割と共通ヘルパー抽出（SWEEP-3-11〜3-13） | REQ-UI-001 | OVERHAUL-3-01 | ⬜ | — |
+| OVERHAUL-3-01 | `SelectionState` 統合とシングルトンハンドル廃止（SWEEP-3-08〜3-10） | REQ-UI-001 | OVERHAUL-1-04 | ✅ | #679 |
+| OVERHAUL-3-02 | `ProjectState` の責務別 Entity 分割と共通ヘルパー抽出（SWEEP-3-11〜3-13） | REQ-UI-001 | OVERHAUL-3-01 | 🟡 | — |
 | OVERHAUL-3-03 | 巨大 4 パネル（Viewer / Timeline / Properties / NodeEditor）のモジュール分割（SWEEP-3-14〜3-17） | REQ-UI-001 | OVERHAUL-3-02 | ⬜ | — |
 | OVERHAUL-3-04 | キーバインド・二重テーマ・メニュー/ツールチップ・音声書き出し重複の解消（SWEEP-3-18〜3-22） | REQ-UI-001 | OVERHAUL-3-03 | ⬜ | — |
 

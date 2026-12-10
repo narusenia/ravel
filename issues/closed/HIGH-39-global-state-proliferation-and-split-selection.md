@@ -34,3 +34,5 @@
 1. 5 つの選択・アクティブコンテキスト Global を 1 つの `SelectionState`（単一 `Entity` または単一 `Global`）に統合し、コンポジション切替・レイヤー選択・ノード選択・プロパティ対象決定をアトミックな状態遷移メソッドとして表現する。
 2. パネル固有のシングルトンハンドル（`TimelinePanelHandle`, `NodeEditorHandle`）を廃止し、フォーカス経路・ドックレイアウト経由の明示的ルーティングに統一する。
 3. サービスロケータ用 Global の数を絞り、依存する `Entity` ハンドルは生成時の引数（DI）で渡す方針へ寄せる。
+
+**解決済み**（`OVERHAUL-3-01` / `SWEEP-3-08`〜`3-10`, PR #679）: 5 つの選択系 Global（`ActiveComposition` / `LayerSelection` / `CanvasSelection` / `MediaSelection` / `SelectedPropertiesTarget`）を単一のアトミック Global `SelectionState`（スライス別 revision 付き、`crates/ravel-app/src/panels/selection.rs`）へ統合し、同一値の再発行を無通知化してノードパラメータドラッグ時の二重通知を解消した。あわせてシングルトンハンドル `TimelinePanelHandle` と `NodeEditorHandle` を廃止し、`TimelineGpuiPanel` は `PlaybackPosition` 購読、`PropertiesGpuiPanel` は `node_ops` による `ProjectState` 直接編集、`Outliner` からのナビゲーションは `FocusedPanelGlobal` のフォーカス履歴ルーティングへ移行した（ワークスペース全体の `impl Global` は 37 → 31）。

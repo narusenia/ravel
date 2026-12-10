@@ -71,9 +71,9 @@
 | SWEEP-3-05 | 整数チャネルの精度（フォーマット変更） | — | SWEEP-3-04 | ✅ | #669 |
 | SWEEP-3-06 | Composition.layers と Graph の索引 | — | SWEEP-3-05 | ✅ | #678 |
 | SWEEP-3-07 | ravel-project から ravel-ui への依存を切る（lock） | — | SWEEP-3-06 | ✅ | #678 |
-| SWEEP-3-08 | 選択状態の統合（設計） | — | 波 2 | ⬜ | — |
-| SWEEP-3-09 | SelectionState の実装 | — | SWEEP-3-08, SWEEP-3-02 | ⬜ | — |
-| SWEEP-3-10 | シングルトンハンドルの廃止と DI | — | SWEEP-3-09 | ⬜ | — |
+| SWEEP-3-08 | 選択状態の統合（設計） | — | 波 2 | ✅ | #679 |
+| SWEEP-3-09 | SelectionState の実装 | — | SWEEP-3-08, SWEEP-3-02 | ✅ | #679 |
+| SWEEP-3-10 | シングルトンハンドルの廃止と DI | — | SWEEP-3-09 | ✅ | #679 |
 | SWEEP-3-11 | ProjectState とパネルの分割（設計） | — | 波 2 | ⬜ | — |
 | SWEEP-3-12 | ProjectState の分割 | — | SWEEP-3-10, SWEEP-3-11 | ⬜ | — |
 | SWEEP-3-13 | パネル横断の重複を共有化する | — | SWEEP-3-12 | ⬜ | — |

@@ -248,29 +248,6 @@ pub(super) struct PortAddBinding {
     pub(super) sub: Subscription,
 }
 
-/// The name Input and type Select of the Ports section's trailing add row.
-type PortAddWidgets = (Entity<InputState>, Entity<SelectState<Vec<SharedString>>>);
-
-/// Everything the Ports section renders with, collected from the panel before
-/// `render` walks the sections (render itself only reads).
-#[derive(Clone)]
-pub(super) struct PortWidgets {
-    pub(super) names: Vec<(String, Entity<InputState>)>,
-    pub(super) types: Vec<(String, Entity<SelectState<Vec<SharedString>>>)>,
-    pub(super) groups: Vec<(String, Entity<InputState>)>,
-    pub(super) add: Option<PortAddWidgets>,
-    pub(super) error: Option<SharedString>,
-}
-
-/// Everything the declarations section renders with, collected from the panel
-/// before `render` walks the sections (render itself only reads).
-#[derive(Clone)]
-pub(super) struct ExposedWidgets {
-    pub(super) names: Vec<(String, Entity<InputState>)>,
-    pub(super) descriptions: Vec<(String, Entity<InputState>)>,
-    pub(super) error: Option<SharedString>,
-}
-
 /// The message shown under the declarations list for a refused edit.
 ///
 /// The vocabulary is the core's ([`ExposedParameterError`]) so that the panel
@@ -1061,6 +1038,7 @@ impl PropertiesGpuiPanel {
             }
         }
         self.sections = sections;
+        self.refresh_render_meta(true, cx);
     }
 
     /// Build the declarations section's widgets: a name Input and a

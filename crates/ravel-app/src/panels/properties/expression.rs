@@ -155,7 +155,7 @@ pub(super) fn expression_toggle_button(
 pub(super) fn expression_editor_body(
     key: &str,
     row: &ExpressionRow,
-    inputs: &[(String, usize, Entity<EditorState>)],
+    inputs: &[(String, usize, ExpressionBinding)],
     drafts: &[(String, usize, ExpressionDraft)],
     mono: SharedString,
     muted: Hsla,
@@ -169,12 +169,13 @@ pub(super) fn expression_editor_body(
         let Some(stored) = stored else {
             continue;
         };
-        let Some((_, _, state)) = inputs
+        let Some((_, _, binding)) = inputs
             .iter()
             .find(|(k, index, _)| k == key && *index == component)
         else {
             continue;
         };
+        let state = &binding.state;
         let mut line = div().flex().items_center().gap_1().w_full();
         // Axis letters are left untranslated, as everywhere else in the UI.
         if multi {

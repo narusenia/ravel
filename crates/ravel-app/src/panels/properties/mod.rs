@@ -320,6 +320,28 @@ type ResolvedLayer = (Arc<ravel_core::composition::Composition>, Layer, u64);
 /// the surviving layers, and the playhead frame.
 type ResolvedLayers = (Arc<ravel_core::composition::Composition>, Vec<Layer>, u64);
 
+/// Cached per-field toggle/fold metadata refreshed on sync and frame changes
+/// rather than rebuilt from scratch on every `render()` (`HIGH-46`).
+struct PropertiesRenderMeta {
+    key_states: std::collections::HashMap<String, bool>,
+    port_states: std::collections::HashMap<String, rows::PortToggleState>,
+    exposed_states: std::collections::HashMap<String, bool>,
+    param_group_keys: Arc<[Option<(String, String)>]>,
+    structural_doc_rev: Option<u64>,
+}
+
+impl Default for PropertiesRenderMeta {
+    fn default() -> Self {
+        Self {
+            key_states: std::collections::HashMap::new(),
+            port_states: std::collections::HashMap::new(),
+            exposed_states: std::collections::HashMap::new(),
+            param_group_keys: Arc::from([]),
+            structural_doc_rev: None,
+        }
+    }
+}
+
 pub struct PropertiesGpuiPanel {
     sections: Vec<PropertySection>,
     target: PropertiesTarget,
@@ -331,6 +353,7 @@ pub struct PropertiesGpuiPanel {
     ports: PortBindings,
     exposed: ExposedBindings,
     row_layout: RowLayoutState,
+    render_meta: PropertiesRenderMeta,
     needs_rebuild: bool,
     end_gesture_before_rebuild: bool,
     focus_handle: FocusHandle,
@@ -491,6 +514,7 @@ impl PropertiesGpuiPanel {
             ports: PortBindings::default(),
             exposed: ExposedBindings::default(),
             row_layout: RowLayoutState::default(),
+            render_meta: PropertiesRenderMeta::default(),
             // The target above may already name something, and nothing has
             // built its widgets yet.
             needs_rebuild: true,
@@ -1862,6 +1886,163 @@ impl PropertiesGpuiPanel {
                 });
             }
         }
+        self.refresh_render_meta(false, cx);
+    }
+
+    /// Incrementally refresh cached per-field toggle/fold metadata.
+    ///
+    /// During playback (when `force_structural` is `false` and the document
+    /// revision has not changed), only `key_states` is updated in place without
+    /// reallocating the map or cloning existing field keys; structural tables
+    /// (`port_states`, `exposed_states`, `param_group_keys`) are left untouched.
+    pub(super) fn refresh_render_meta(&mut self, force_structural: bool, cx: &App) {
+        let doc_rev = self
+            .project
+            .as_ref()
+            .map(|project| project.read(cx).document_revision(cx));
+        let need_structural = force_structural || self.render_meta.structural_doc_rev != doc_rev;
+
+        let resolved_layer = match &self.target {
+            PropertiesTarget::Layer { .. } => self.resolved_layer(cx),
+            _ => None,
+        };
+        let resolved_nodes = match &self.target {
+            PropertiesTarget::Nodes { .. } => self.resolved_nodes(cx),
+            _ => None,
+        };
+
+        // Differential in-place update of `key_states`: reuse existing map
+        // capacity and String keys when only the playhead frame moved.
+        match &self.target {
+            PropertiesTarget::Layer { .. } => {
+                if let Some((_, layer, frame)) = &resolved_layer {
+                    let local_frame = layer_local_frame(layer, *frame);
+                    if need_structural {
+                        self.render_meta.key_states.retain(|key, _| {
+                            self.sections.iter().flat_map(|s| &s.fields).any(|f| {
+                                f.key() == key
+                                    && ravel_ui::properties::layer::layer_field_keyframed(
+                                        layer,
+                                        f.key(),
+                                        local_frame,
+                                    )
+                                    .is_some()
+                            })
+                        });
+                    }
+                    for section in &self.sections {
+                        for field in &section.fields {
+                            let key = field.key();
+                            if let Some(keyed) = ravel_ui::properties::layer::layer_field_keyframed(
+                                layer,
+                                key,
+                                local_frame,
+                            ) {
+                                if let Some(slot) = self.render_meta.key_states.get_mut(key) {
+                                    *slot = keyed;
+                                } else {
+                                    self.render_meta.key_states.insert(key.to_string(), keyed);
+                                }
+                            } else {
+                                self.render_meta.key_states.remove(key);
+                            }
+                        }
+                    }
+                } else {
+                    self.render_meta.key_states.clear();
+                }
+            }
+            PropertiesTarget::Nodes { .. } => {
+                if let Some((nodes, driven, frame)) = &resolved_nodes {
+                    let node = nodes.first().expect("resolved nodes are non-empty");
+                    if need_structural {
+                        self.render_meta.key_states.retain(|key, _| {
+                            self.sections
+                                .iter()
+                                .flat_map(|s| &s.fields)
+                                .any(|f| f.key() == key)
+                        });
+                    }
+                    for section in &self.sections {
+                        for field in &section.fields {
+                            let key = field.key();
+                            let eligible = !driven.iter().any(|d| d.key == key)
+                                && ravel_core::registry::derived_param(&self.registry, node, key)
+                                    .is_none()
+                                && !ravel_core::registry::is_mode_parameter(
+                                    &self.registry,
+                                    &node.type_key,
+                                    key,
+                                );
+                            if eligible
+                                && let Some(keyed) = rows::node_param_keyed(node, key, Some(*frame))
+                            {
+                                if let Some(slot) = self.render_meta.key_states.get_mut(key) {
+                                    *slot = keyed;
+                                } else {
+                                    self.render_meta.key_states.insert(key.to_string(), keyed);
+                                }
+                            } else {
+                                self.render_meta.key_states.remove(key);
+                            }
+                        }
+                    }
+                } else {
+                    self.render_meta.key_states.clear();
+                }
+            }
+            PropertiesTarget::Composition { .. }
+            | PropertiesTarget::Layers { .. }
+            | PropertiesTarget::MediaAsset { .. }
+            | PropertiesTarget::Project
+            | PropertiesTarget::Empty => {
+                self.render_meta.key_states.clear();
+            }
+        }
+
+        if !need_structural {
+            return;
+        }
+        self.render_meta.structural_doc_rev = doc_rev;
+
+        // Per-parameter port toggle states for the first selected node.
+        self.render_meta.port_states.clear();
+        if let Some((nodes, driven, _)) = &resolved_nodes {
+            let node = nodes.first().expect("resolved nodes are non-empty");
+            if node.supports_param_ports() {
+                for p in &node.parameters {
+                    if p.value.port_data_type().is_none() {
+                        continue;
+                    }
+                    if ravel_core::composition::validate::is_identifier_parameter(
+                        &node.type_key,
+                        &p.key,
+                    ) && node.param_port_index(&p.key).is_none()
+                    {
+                        continue;
+                    }
+                    let state = if driven.iter().any(|d| d.key == p.key) {
+                        rows::PortToggleState::Connected
+                    } else if node.param_port_index(&p.key).is_some() {
+                        rows::PortToggleState::Exposed
+                    } else {
+                        rows::PortToggleState::Unexposed
+                    };
+                    self.render_meta.port_states.insert(p.key.clone(), state);
+                }
+            }
+        }
+
+        self.render_meta.exposed_states = self.exposed_states(&self.sections, cx);
+        self.render_meta.param_group_keys = match &resolved_nodes {
+            Some((nodes, ..)) => rows::param_group_keys(
+                nodes.first().expect("resolved nodes are non-empty"),
+                &self.registry,
+                &self.sections,
+            )
+            .into(),
+            None => vec![None; self.sections.len()].into(),
+        };
     }
 }
 

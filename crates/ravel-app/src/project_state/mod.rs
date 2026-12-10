@@ -418,6 +418,10 @@ impl ProjectState {
         self.document.read(cx).document()
     }
 
+    pub fn document_revision(&self, cx: &App) -> u64 {
+        self.document.read(cx).revision()
+    }
+
     pub fn project_path<'a>(&self, cx: &'a App) -> Option<&'a Path> {
         self.persistence.read(cx).project_path()
     }

@@ -135,6 +135,19 @@ pub struct ViewerPanel {
     field_opacity: f32,
     /// Session-local transparency preview background.
     background_mode: ViewerBackgroundMode,
+    /// Pre-rasterized checkerboard tile image (`CHECKER_TILE_PX × CHECKER_TILE_PX`),
+    /// allocated lazily when `ViewerBackgroundMode::Checkerboard` is active and
+    /// released via `cx.drop_image` on panel teardown.
+    checkerboard_tile: Option<Arc<RenderImage>>,
+    /// Cached selection bboxes and editable path overlay (`LOW-UI-03`).
+    selection_cache: overlay::SelectionOverlayCache,
+    /// Cached background-sampled field grid (`HIGH-45`).
+    field_cache: field::FieldGridCache,
+    /// In-flight background task sampling the active field overlay.
+    field_sample_task: Option<Task<()>>,
+    /// Last on-screen composition frame size observed during `prepaint` for
+    /// field grid resolution tracking.
+    last_field_frame_size: super::shared::CapturedCell<(f32, f32)>,
     /// The selection the last overlay evaluation was requested for.
     ///
     /// Overlay targets are collected while the request is assembled, so a
@@ -323,6 +336,7 @@ impl ViewerPanel {
             // the pointer has not moved, so nothing else re-resolves it.
             this.set_hovered_handle(None, cx);
             this.request_overlay_eval(cx);
+            this.schedule_field_sample(cx);
             cx.notify();
         });
 
@@ -365,6 +379,7 @@ impl ViewerPanel {
                 // lease must not be released on a timer until then.
                 cx.defer(move |_cx| drop(old));
             }
+            this.schedule_field_sample(cx);
             cx.notify();
         });
 
@@ -372,6 +387,9 @@ impl ViewerPanel {
         cx.on_release(|this: &mut Self, cx| {
             if let Some(old) = this.image.take() {
                 cx.drop_image(old, None);
+            }
+            if let Some(tile) = this.checkerboard_tile.take() {
+                cx.drop_image(tile, None);
             }
             this.gpu_frame.take();
             // A panel dropped mid-drag would otherwise leave the candidate
@@ -424,6 +442,11 @@ impl ViewerPanel {
             field_map: field::FieldColorMap::default(),
             field_opacity: field::DEFAULT_FIELD_OPACITY,
             background_mode: ViewerBackgroundMode::default(),
+            checkerboard_tile: None,
+            selection_cache: overlay::SelectionOverlayCache::default(),
+            field_cache: field::FieldGridCache::default(),
+            field_sample_task: None,
+            last_field_frame_size: super::shared::CapturedCell::new((0.0, 0.0)),
             requested_selection: None,
             last_comp_rev: initial_revs.comp,
             last_layers_rev: initial_revs.layers,
@@ -532,11 +555,120 @@ impl ViewerPanel {
         super::set_canvas_selection_and_publish(Some(network), nodes, cx);
     }
 
+    /// Switch the transparency preview background mode, lazily building the
+    /// tiled checkerboard `RenderImage` when checkerboard mode is entered.
+    fn set_background_mode(&mut self, mode: ViewerBackgroundMode, cx: &mut Context<Self>) {
+        if self.background_mode == mode {
+            return;
+        }
+        self.background_mode = mode;
+        if mode == ViewerBackgroundMode::Checkerboard && self.checkerboard_tile.is_none() {
+            self.checkerboard_tile = paint::build_checkerboard_tile();
+        }
+        cx.notify();
+    }
+
+    /// Switch the field overlay display mode and schedule or clear background
+    /// grid sampling accordingly.
+    pub(super) fn set_field_display(&mut self, mode: field::FieldDisplay, cx: &mut Context<Self>) {
+        if self.field_display == mode {
+            return;
+        }
+        self.field_display = mode;
+        if mode == field::FieldDisplay::Off {
+            self.field_sample_task = None;
+            self.field_cache.clear();
+        } else {
+            self.schedule_field_sample(cx);
+        }
+        cx.notify();
+    }
+
+    /// Schedule background sampling of the active field overlay when the
+    /// sampling premises (field, frame, resolution, transform, or screen grid
+    /// dimensions) differ from both the cached grid and any in-flight job.
+    ///
+    /// Hovering and panning leave every premise unchanged and return early
+    /// without spawning work.
+    pub(super) fn schedule_field_sample(&mut self, cx: &mut Context<Self>) {
+        if self.field_display == field::FieldDisplay::Off {
+            self.field_sample_task = None;
+            self.field_cache.clear_inflight();
+            return;
+        }
+        let Some(resolution) = self.composition_resolution else {
+            self.field_sample_task = None;
+            self.field_cache.clear_inflight();
+            return;
+        };
+        let panel_size = self.viewport_size.get();
+        if panel_size.0 <= 0.0 || panel_size.1 <= 0.0 {
+            return;
+        }
+        let rect = self.viewport.rect(panel_size, resolution);
+        let ctx = self.build_overlay_context(cx);
+        let Some(job) = field::prepare_field_sample(&ctx, (rect.width, rect.height)) else {
+            self.field_sample_task = None;
+            self.field_cache.clear_inflight();
+            return;
+        };
+        if !self.field_cache.needs_sample(&job.key) {
+            return;
+        }
+        let key = job.key.clone();
+        self.field_cache.mark_inflight(key.clone());
+        self.field_sample_task = Some(cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { job.run() })
+                .await;
+            let Some(grid) = result else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                if this.field_cache.accept(key, grid) {
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
+    }
+
     /// Snapshot the world the overlays are allowed to see. Read-only, and the
     /// same snapshot backs painting, labels and hit-testing.
     pub(super) fn overlay_context(&self, cx: &App) -> OverlayContext {
+        let mut ctx = self.build_overlay_context(cx);
+        let doc_rev = self
+            .project(cx)
+            .map(|project| project.read(cx).document_revision(cx))
+            .unwrap_or(0);
+        let revs = super::selection_revisions(cx);
+        ctx.cached_selection = self
+            .selection_cache
+            .peek(&ctx, doc_rev, revs.canvas, revs.layers);
+        ctx
+    }
+
+    /// Snapshot the world the overlays see for rendering, refreshing the
+    /// selection bbox / path overlay cache when premises changed.
+    pub(super) fn overlay_context_cached(&mut self, cx: &App) -> OverlayContext {
+        let mut ctx = self.build_overlay_context(cx);
+        let doc_rev = self
+            .project(cx)
+            .map(|project| project.read(cx).document_revision(cx))
+            .unwrap_or(0);
+        let revs = super::selection_revisions(cx);
+        ctx.cached_selection =
+            Some(
+                self.selection_cache
+                    .resolve(&ctx, doc_rev, revs.canvas, revs.layers),
+            );
+        ctx
+    }
+
+    fn build_overlay_context(&self, cx: &App) -> OverlayContext {
         let project = self.project(cx);
-        OverlayContext {
+        let mut ctx = OverlayContext {
             resolution: self.composition_resolution,
             // The very factor `ProjectState::viewer_eval_context` puts in the
             // request, so a sampled field reads the `res.*` the frame under it
@@ -651,7 +783,22 @@ impl ViewerPanel {
                         .unwrap_or_default()
                         .0,
                 }),
+            cached_selection: None,
+            cached_field_grid: None,
+            async_field_sampling: true,
+        };
+        if ctx.field_display != field::FieldDisplay::Off
+            && let Some(resolution) = self.composition_resolution
+        {
+            let panel_size = self.viewport_size.get();
+            if panel_size.0 > 0.0 && panel_size.1 > 0.0 {
+                let rect = self.viewport.rect(panel_size, resolution);
+                if let Some(job) = field::prepare_field_sample(&ctx, (rect.width, rect.height)) {
+                    ctx.cached_field_grid = self.field_cache.cached_grid_for(&job.key);
+                }
+            }
         }
+        ctx
     }
 
     /// Post a viewer evaluation when the selection changed.

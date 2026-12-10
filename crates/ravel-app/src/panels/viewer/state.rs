@@ -587,6 +587,7 @@ pub struct CompRect {
     pub h: f32,
 }
 
+#[derive(Clone, Debug)]
 pub(super) struct PathOverlay {
     /// Control points in composition space (the layer shell applied).
     pub(super) points: Vec<PathPoint>,

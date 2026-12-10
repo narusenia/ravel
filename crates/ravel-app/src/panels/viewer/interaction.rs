@@ -178,6 +178,7 @@ impl ViewerPanel {
         let panel = self.viewport_size.get();
         if let Some(rect) = drag.rect() {
             self.viewport.zoom_to_rect(rect, panel, resolution);
+            self.schedule_field_sample(cx);
             return;
         }
         let travel = if drag.zoom_out {
@@ -188,6 +189,7 @@ impl ViewerPanel {
         let requested = self.viewport.zoom(panel, resolution) * zoom_factor(travel);
         self.viewport
             .zoom_toward(requested, drag.start, panel, resolution);
+        self.schedule_field_sample(cx);
     }
 
     pub(super) fn select_mouse_down(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {

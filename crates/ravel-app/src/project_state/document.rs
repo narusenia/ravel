@@ -20,6 +20,7 @@ use std::sync::Arc;
 pub struct DocumentState {
     pub(super) store: DocumentStore,
     pub(super) registry: Arc<NodeRegistry>,
+    revision: u64,
 }
 
 impl DocumentState {
@@ -27,11 +28,18 @@ impl DocumentState {
         Self {
             store: DocumentStore::new(document),
             registry,
+            revision: 0,
         }
     }
 
     pub fn document(&self) -> &Document {
         self.store.document()
+    }
+
+    /// Monotonically advancing revision bumped on every live document change
+    /// (edits, undo/redo, reverts, replacements, and asset rederives).
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn registry(&self) -> &NodeRegistry {
@@ -51,17 +59,20 @@ impl DocumentState {
 
     pub(super) fn apply(&mut self, document: Document, cx: &mut Context<Self>) {
         self.store.apply(document);
+        self.revision = self.revision.wrapping_add(1);
         cx.notify();
     }
 
     pub(super) fn commit(&mut self, document: Document, cx: &mut Context<Self>) {
         self.store.commit(document);
+        self.revision = self.revision.wrapping_add(1);
         cx.notify();
     }
 
     pub(super) fn revert(&mut self, cx: &mut Context<Self>) -> bool {
         let changed = self.store.revert();
         if changed {
+            self.revision = self.revision.wrapping_add(1);
             cx.notify();
         }
         changed
@@ -70,6 +81,7 @@ impl DocumentState {
     pub(super) fn restore_snapshot(&mut self, snapshot: Document, cx: &mut Context<Self>) -> bool {
         let changed = self.store.restore_snapshot(snapshot);
         if changed {
+            self.revision = self.revision.wrapping_add(1);
             cx.notify();
         }
         changed
@@ -78,6 +90,7 @@ impl DocumentState {
     pub(super) fn undo(&mut self, cx: &mut Context<Self>) -> bool {
         let changed = self.store.undo();
         if changed {
+            self.revision = self.revision.wrapping_add(1);
             cx.notify();
         }
         changed
@@ -86,6 +99,7 @@ impl DocumentState {
     pub(super) fn redo(&mut self, cx: &mut Context<Self>) -> bool {
         let changed = self.store.redo();
         if changed {
+            self.revision = self.revision.wrapping_add(1);
             cx.notify();
         }
         changed
@@ -93,6 +107,7 @@ impl DocumentState {
 
     pub(super) fn replace(&mut self, document: Document, cx: &mut Context<Self>) {
         self.store = DocumentStore::new(document);
+        self.revision = self.revision.wrapping_add(1);
         cx.notify();
     }
 
@@ -103,6 +118,7 @@ impl DocumentState {
     ) -> bool {
         let changed = self.store.rederive(f);
         if changed {
+            self.revision = self.revision.wrapping_add(1);
             cx.notify();
         }
         changed

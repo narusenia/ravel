@@ -240,11 +240,11 @@ impl EvalSession {
         let Some(mut timings) = cx.try_global::<NodeEvalTimings>().cloned() else {
             return;
         };
-        let before = timings.0.len();
-        timings.0.retain(|id, _| self.live_nodes.contains(id));
-        if timings.0.len() != before {
-            cx.set_global(timings);
+        if !timings.0.keys().any(|id| !self.live_nodes.contains(id)) {
+            return;
         }
+        Arc::make_mut(&mut timings.0).retain(|id, _| self.live_nodes.contains(id));
+        cx.set_global(timings);
     }
 
     pub(super) fn compiled_root(
@@ -386,14 +386,19 @@ impl EvalSession {
                 .try_global::<NodeEvalTimings>()
                 .cloned()
                 .unwrap_or_default();
-            timings.0.extend(
-                update
-                    .timings
-                    .iter()
-                    .filter(|(id, _)| self.live_nodes.contains(id))
-                    .copied(),
-            );
-            cx.set_global(timings);
+            let has_change = update
+                .timings
+                .iter()
+                .any(|(id, dur)| self.live_nodes.contains(id) && timings.0.get(id) != Some(dur));
+            if has_change {
+                let map = Arc::make_mut(&mut timings.0);
+                for &(id, dur) in &update.timings {
+                    if self.live_nodes.contains(&id) {
+                        map.insert(id, dur);
+                    }
+                }
+                cx.set_global(timings);
+            }
         }
 
         let supersedes = self.published_provisional

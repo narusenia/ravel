@@ -781,11 +781,8 @@ fn graph_derived_caches_are_built_on_graph_change_not_on_render(cx: &mut TestApp
                 panel.render_cache.node_labels.contains_key(&blur),
                 "opening a network fills the caches"
             );
-            panel
-                .render_cache
-                .node_labels
-                .insert(blur, "POISON".to_string());
-            panel.render_cache.node_categories.remove(&blur);
+            Arc::make_mut(&mut panel.render_cache.node_labels).insert(blur, "POISON".to_string());
+            Arc::make_mut(&mut panel.render_cache.node_categories).remove(&blur);
         })
         .unwrap();
 
@@ -903,9 +900,7 @@ fn a_graph_change_re_resolves_the_load_readouts(cx: &mut TestAppContext) {
         .update(cx, |panel, _window, _cx| {
             // Stands in for a readout inherited from a previous graph:
             // nothing in the timings global backs it.
-            panel
-                .render_cache
-                .displayed_timings
+            Arc::make_mut(&mut panel.render_cache.displayed_timings)
                 .insert(blur, EvalReadout::of(std::time::Duration::from_millis(42)));
         })
         .unwrap();
@@ -952,7 +947,7 @@ fn a_bypassed_node_contributes_no_readout(cx: &mut TestAppContext) {
 
     cx.update(|cx| {
         let mut timings = crate::project_state::NodeEvalTimings::default();
-        timings.0.insert(blur, std::time::Duration::from_millis(12));
+        Arc::make_mut(&mut timings.0).insert(blur, std::time::Duration::from_millis(12));
         cx.set_global(timings);
     });
     window
@@ -985,7 +980,7 @@ fn a_bypassed_node_contributes_no_readout(cx: &mut TestAppContext) {
     // A new measurement for the bypassed node changes nothing visible.
     cx.update(|cx| {
         let mut timings = crate::project_state::NodeEvalTimings::default();
-        timings.0.insert(blur, std::time::Duration::from_millis(90));
+        Arc::make_mut(&mut timings.0).insert(blur, std::time::Duration::from_millis(90));
         cx.set_global(timings);
     });
     window
@@ -5073,6 +5068,113 @@ fn add_node_menu_uses_project_registry_templates(cx: &mut TestAppContext) {
                 found,
                 "Add Node menu must reflect ProjectState's shared registry"
             );
+        })
+        .unwrap();
+}
+
+/// `LOW-UI-02`: while the node editor is hidden behind another tab,
+/// `NodeEvalTimings` updates are deferred rather than collecting readouts and
+/// repainting; returning to the front catches up once.
+#[gpui::test]
+fn hidden_node_editor_skips_timings_updates_until_visible(cx: &mut TestAppContext) {
+    let (window, _project, _path, blur) = setup(cx);
+    let instance = window.read_with(cx, |panel, _| panel.instance).unwrap();
+
+    // Hide the node editor instance via VisiblePanels.
+    cx.update(|cx| cx.set_global(crate::panels::VisiblePanels(HashSet::new())));
+
+    cx.update(|cx| {
+        let mut timings = crate::project_state::NodeEvalTimings::default();
+        Arc::make_mut(&mut timings.0).insert(blur, std::time::Duration::from_millis(14));
+        cx.set_global(timings);
+    });
+
+    window
+        .update(cx, |panel, _window, _cx| {
+            assert!(
+                panel.render_cache.displayed_timings.is_empty(),
+                "hidden node editor must not collect timings on global update"
+            );
+            assert!(panel.timings_dirty_while_hidden);
+        })
+        .unwrap();
+
+    // Bring the node editor back into view: the deferred timings apply once.
+    cx.update(|cx| cx.set_global(crate::panels::VisiblePanels(HashSet::from([instance]))));
+
+    window
+        .update(cx, |panel, _window, _cx| {
+            assert!(
+                panel.render_cache.displayed_timings.contains_key(&blur),
+                "becoming visible must apply the deferred timings"
+            );
+            assert!(!panel.timings_dirty_while_hidden);
+        })
+        .unwrap();
+}
+
+/// When hidden behind another tab, an unrelated document edit (such as renaming
+/// the composition, which leaves the open network unchanged) combined with a
+/// new timing update must still apply the pending timings upon returning to
+/// view even though `refresh_from_document` skips rebuilding graph caches.
+#[gpui::test]
+fn hidden_node_editor_applies_pending_timings_after_unrelated_doc_edit(cx: &mut TestAppContext) {
+    let (window, project, path, blur) = setup(cx);
+    let instance = window.read_with(cx, |panel, _| panel.instance).unwrap();
+
+    // Match real app state where the open network is the selected layer in the
+    // active composition so `follow_layer_selection` keeps it open on return.
+    cx.update(|cx| {
+        crate::panels::set_active_composition_for_tests(Some(path.comp), cx);
+        crate::panels::set_layer_selection(vec![path.layer], cx);
+    });
+
+    cx.update(|cx| cx.set_global(crate::panels::VisiblePanels(HashSet::new())));
+
+    // Unrelated document edit: rename the composition without touching the
+    // open layer network.
+    project.update(cx, |project, cx| {
+        let doc = ravel_ui::document::update_composition(project.document(cx), path.comp, |comp| {
+            ravel_core::composition::Composition {
+                name: "Renamed".into(),
+                ..comp
+            }
+        })
+        .unwrap();
+        project.commit_document(
+            doc,
+            ravel_core::runtime::InvalidationHint::Params(Vec::new()),
+            cx,
+        );
+    });
+
+    // Publish new timings while still hidden.
+    cx.update(|cx| {
+        let mut timings = crate::project_state::NodeEvalTimings::default();
+        Arc::make_mut(&mut timings.0).insert(blur, std::time::Duration::from_millis(22));
+        cx.set_global(timings);
+    });
+
+    window
+        .read_with(cx, |panel, _| {
+            assert!(panel.doc_dirty_while_hidden);
+            assert!(panel.timings_dirty_while_hidden);
+            assert!(panel.render_cache.displayed_timings.is_empty());
+        })
+        .unwrap();
+
+    // Returning to view must sync AND apply the pending timings even though
+    // the network graph itself did not change.
+    cx.update(|cx| cx.set_global(crate::panels::VisiblePanels(HashSet::from([instance]))));
+
+    window
+        .read_with(cx, |panel, _| {
+            assert!(
+                panel.render_cache.displayed_timings.contains_key(&blur),
+                "pending timings must apply even when an unrelated doc edit skipped graph rebuild"
+            );
+            assert!(!panel.doc_dirty_while_hidden);
+            assert!(!panel.timings_dirty_while_hidden);
         })
         .unwrap();
 }

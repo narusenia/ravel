@@ -7,7 +7,6 @@
 use gpui::*;
 use gpui_component::Sizable;
 use gpui_component::accordion::Accordion;
-use gpui_component::select::SelectState;
 use ravel_core::animation::channel::{AnimationChannel, ChannelSource};
 use ravel_core::color::ColorSpace;
 use ravel_core::graph::{Node, ParameterValue};
@@ -15,20 +14,17 @@ use ravel_core::id::NodeId;
 use ravel_core::network::CustomPortType;
 use ravel_core::registry::NodeRegistry;
 use ravel_i18n::t;
-use ravel_ui::keyframes::layer_local_frame;
 use ravel_ui::properties::exposed::ExposedRow;
-use ravel_ui::properties::layer::layer_field_keyframed;
 use ravel_ui::properties::media_asset::SECTION_FILE;
 use ravel_ui::properties::{PropertyField, PropertySection, PropertyValue};
 use ravel_widgets::ActiveTokens as _;
 use ravel_widgets::{
-    Button, Checkbox, CheckboxState, ColorPicker, ColorPickerState, EditorState, ExpressionEditor,
-    Icon, Input, InputState, ParamCurveEditor, ParamCurveEditorState, ParamRampEditor,
-    ParamRampEditorState, ScrubInput, ScrubInputState, TooltipExt as _, UiIcon, curve_thumbnail,
-    ramp_thumbnail,
+    Button, Checkbox, CheckboxState, ColorPicker, ColorPickerState, ExpressionEditor, Icon, Input,
+    ParamCurveEditor, ParamCurveEditorState, ParamRampEditor, ParamRampEditorState, ScrubInput,
+    ScrubInputState, TooltipExt as _, UiIcon, curve_thumbnail, ramp_thumbnail,
 };
 
-use super::bindings::{ExposedWidgets, PortWidgets};
+use super::bindings::{ExposedBindings, FieldBindings, PortBindings};
 use super::expression::{expression_editor_body, expression_toggle_button};
 use super::{PropertiesGpuiPanel, PropertiesTarget, enum_row_label, field_label, read_only_value};
 use crate::assets::RavelIcon;
@@ -245,7 +241,7 @@ pub(super) fn custom_port_row(
     row: &ravel_ui::properties::PortRow,
     neighbours: (bool, bool),
     gutter: bool,
-    ports: &PortWidgets,
+    ports: &PortBindings,
     panel: &WeakEntity<PropertiesGpuiPanel>,
     muted: Hsla,
 ) -> Div {
@@ -311,7 +307,7 @@ pub(super) fn custom_port_row(
             div()
                 .flex_grow_1()
                 .min_w_0()
-                .child(Input::new(input).compact()),
+                .child(Input::new(&input.state).compact()),
         );
     }
     if let Some((_, select)) = type_select {
@@ -319,7 +315,7 @@ pub(super) fn custom_port_row(
             div()
                 .flex_shrink_0()
                 .w(px(104.0))
-                .child(gpui_component::select::Select::new(select).xsmall()),
+                .child(gpui_component::select::Select::new(&select.state).xsmall()),
         );
     }
     // The Properties group this port's parameter sits under (PGRP-4). Absent
@@ -329,7 +325,7 @@ pub(super) fn custom_port_row(
             div()
                 .flex_shrink_0()
                 .w(px(88.0))
-                .child(Input::new(input).compact().w_full()),
+                .child(Input::new(&input.state).compact().w_full()),
         );
     }
 
@@ -367,14 +363,15 @@ pub(super) fn relink_row(asset_id: ravel_core::id::AssetId) -> Div {
 }
 
 pub(super) fn add_port_row(
-    ports: &PortWidgets,
+    ports: &PortBindings,
     gutter: bool,
     panel: &WeakEntity<PropertiesGpuiPanel>,
     muted: Hsla,
 ) -> Div {
-    let Some((name, port_type)) = ports.add.as_ref() else {
+    let Some(add) = ports.add.as_ref() else {
         return div();
     };
+    let (name, port_type) = (&add.name, &add.port_type);
     let panel = panel.clone();
     div()
         .flex()
@@ -418,15 +415,23 @@ pub(super) fn add_port_row(
 pub(super) fn exposed_row(
     row: &ExposedRow,
     neighbours: (bool, bool),
-    widgets: &ExposedWidgets,
+    widgets: &ExposedBindings,
     panel: &WeakEntity<PropertiesGpuiPanel>,
     muted: Hsla,
     fg: Hsla,
     danger: Hsla,
 ) -> Div {
     let (can_move_up, can_move_down) = neighbours;
-    let name_input = widgets.names.iter().find(|(n, _)| n == &row.name);
-    let description_input = widgets.descriptions.iter().find(|(n, _)| n == &row.name);
+    let name_input = widgets
+        .names
+        .iter()
+        .find(|(n, _)| n == &row.name)
+        .map(|(_, b)| &b.state);
+    let description_input = widgets
+        .descriptions
+        .iter()
+        .find(|(n, _)| n == &row.name)
+        .map(|(_, b)| &b.state);
 
     let mut handles = div().flex().flex_shrink_0().items_center();
     for (offset, enabled, icon, tooltip_key) in [
@@ -482,7 +487,7 @@ pub(super) fn exposed_row(
 
     let mut head = div().flex().items_center().gap_1().px_1().py(px(1.0));
     head = head.child(handles);
-    if let Some((_, input)) = name_input {
+    if let Some(input) = name_input {
         head = head.child(
             div()
                 .flex_grow_1()
@@ -507,7 +512,7 @@ pub(super) fn exposed_row(
     head = head.child(remove);
 
     let mut body = div().flex().flex_col().child(head);
-    if let Some((_, input)) = description_input {
+    if let Some(input) = description_input {
         body = body.child(
             div()
                 .flex()
@@ -902,14 +907,10 @@ pub(super) fn row_resize_strip(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_field_row(
     field: &PropertyField,
-    scrubs: &[(String, Entity<ScrubInputState>)],
-    strings: &[(String, Entity<InputState>)],
-    field_expressions: &[(String, Entity<EditorState>, Option<String>)],
-    selects: &[(String, Entity<SelectState<Vec<SharedString>>>)],
-    colors: &[(String, Entity<ColorPickerState>)],
+    fields: &FieldBindings,
     expanded_rows: &std::collections::HashSet<String>,
-    ports: &PortWidgets,
-    declarations: &ExposedWidgets,
+    ports: &PortBindings,
+    declarations: &ExposedBindings,
     editor: &WeakEntity<PropertiesGpuiPanel>,
     node_ids: &[NodeId],
     muted: Hsla,
@@ -1035,7 +1036,11 @@ pub(super) fn build_field_row(
         }
 
         PropertyField::Float { key, .. } | PropertyField::Int { key, .. } => {
-            let scrub = scrubs.iter().find(|(k, _)| k == key).map(|(_, e)| e);
+            let scrub = fields
+                .scrubs
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, b)| &b.state);
             scrub_row(key, scrub, muted, fg)
         }
 
@@ -1069,8 +1074,16 @@ pub(super) fn build_field_row(
         }
 
         PropertyField::String { key, .. } => {
-            let input = strings.iter().find(|(k, _)| k == key).map(|(_, e)| e);
-            let expression = field_expressions.iter().find(|(k, _, _)| k == key);
+            let input = fields
+                .strings
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, b)| &b.state);
+            let expression = fields
+                .field_expressions
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, b)| b);
             let mut row = div()
                 .flex()
                 .flex_col()
@@ -1080,9 +1093,9 @@ pub(super) fn build_field_row(
             if let Some(input) = input {
                 row = row.child(Input::new(input).w_full());
             }
-            if let Some((_, state, error)) = expression {
-                row = row.child(ExpressionEditor::new(state).w_full());
-                if let Some(error) = error {
+            if let Some(binding) = expression {
+                row = row.child(ExpressionEditor::new(&binding.state).w_full());
+                if let Some(error) = binding.error.as_ref() {
                     // Quotes the author's own source, so it is not translated
                     // (the same message the parameter expression shows).
                     row = row.child(
@@ -1103,7 +1116,11 @@ pub(super) fn build_field_row(
             value,
             options,
         } => {
-            let select = selects.iter().find(|(k, _)| k == key);
+            let select = fields
+                .selects
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, b)| &b.state);
             let label = enum_row_label(options, value);
             let mut row = div().flex().flex_col().px_1().py(px(1.0)).child(
                 div()
@@ -1121,14 +1138,18 @@ pub(super) fn build_field_row(
                             .child(SharedString::from(label)),
                     ),
             );
-            if let Some((_, entity)) = select {
+            if let Some(entity) = select {
                 row = row.child(gpui_component::select::Select::new(entity).small().w_full());
             }
             row
         }
 
         PropertyField::Color { key, r, g, b, .. } => {
-            let picker = colors.iter().find(|(k, _)| k == key).map(|(_, e)| e);
+            let picker = fields
+                .colors
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, b)| &b.state);
             let mut row = div()
                 .flex()
                 .justify_between()
@@ -1160,7 +1181,13 @@ pub(super) fn build_field_row(
             let keys = vector_component_keys(key, components.len());
             let entities: Vec<&Entity<ScrubInputState>> = keys
                 .iter()
-                .filter_map(|ck| scrubs.iter().find(|(k, _)| k == ck).map(|(_, e)| e))
+                .filter_map(|ck| {
+                    fields
+                        .scrubs
+                        .iter()
+                        .find(|(k, _)| k == ck)
+                        .map(|(_, b)| &b.state)
+                })
                 .collect();
             // Rule 5 (operable at any width): the label elides, the value does
             // not. One `justify_between` line cannot honour both — the
@@ -1493,119 +1520,6 @@ impl PropertiesGpuiPanel {
                     .child(SharedString::from(message)),
             );
         } else {
-            let sections = self.sections.clone();
-            let scrub_entities: Vec<(String, Entity<ScrubInputState>)> = self
-                .fields
-                .scrubs
-                .iter()
-                .map(|(k, b)| (k.clone(), b.state.clone()))
-                .collect();
-            let string_entities: Vec<(String, Entity<InputState>)> = self
-                .fields
-                .strings
-                .iter()
-                .map(|(k, b)| (k.clone(), b.state.clone()))
-                .collect();
-            let field_expression_entities: Vec<(String, Entity<EditorState>, Option<String>)> =
-                self.fields
-                    .field_expressions
-                    .iter()
-                    .map(|(k, b)| (k.clone(), b.state.clone(), b.error.clone()))
-                    .collect();
-            let select_entities: Vec<(String, Entity<SelectState<Vec<SharedString>>>)> = self
-                .fields
-                .selects
-                .iter()
-                .map(|(k, b)| (k.clone(), b.state.clone()))
-                .collect();
-            let color_entities: Vec<(String, Entity<ColorPickerState>)> = self
-                .fields
-                .colors
-                .iter()
-                .map(|(k, b)| (k.clone(), b.state.clone()))
-                .collect();
-            // Curve rows: the editor entity, whether the row is open, and the
-            // height it was dragged to — all panel view state.
-            let curve_entities: Vec<(String, Entity<ParamCurveEditorState>, f32)> = self
-                .fields
-                .curves
-                .iter()
-                .map(|(k, b)| (k.clone(), b.state.clone(), self.row_height(k)))
-                .collect();
-            // Ramp rows: the editor entity, its picker, the height it was
-            // dragged to, and whether a stop is selected (the picker is only
-            // offered when there is something for it to edit).
-            type RampRowWidgets = (
-                String,
-                Entity<ParamRampEditorState>,
-                Entity<ColorPickerState>,
-                f32,
-                bool,
-            );
-            let ramp_entities: Vec<RampRowWidgets> = self
-                .fields
-                .ramps
-                .iter()
-                .map(|(k, b)| {
-                    (
-                        k.clone(),
-                        b.state.clone(),
-                        b.picker.clone(),
-                        self.row_height(k),
-                        b.state.read(cx).selected_stop().is_some(),
-                    )
-                })
-                .collect();
-            let expanded_rows = self.row_layout.expanded.clone();
-            let expression_entities: Vec<(String, usize, Entity<EditorState>)> = self
-                .expressions
-                .inputs
-                .iter()
-                .map(|(k, component, b)| (k.clone(), *component, b.state.clone()))
-                .collect();
-            let expression_rows = self.expressions.rows.clone();
-            let expression_drafts = self.expressions.drafts.clone();
-            let port_widgets = PortWidgets {
-                names: self
-                    .ports
-                    .names
-                    .iter()
-                    .map(|(k, b)| (k.clone(), b.state.clone()))
-                    .collect(),
-                types: self
-                    .ports
-                    .types
-                    .iter()
-                    .map(|(k, b)| (k.clone(), b.state.clone()))
-                    .collect(),
-                groups: self
-                    .ports
-                    .groups
-                    .iter()
-                    .map(|(k, b)| (k.clone(), b.state.clone()))
-                    .collect(),
-                add: self
-                    .ports
-                    .add
-                    .as_ref()
-                    .map(|add| (add.name.clone(), add.port_type.clone())),
-                error: self.ports.error.clone(),
-            };
-            let exposed_widgets = ExposedWidgets {
-                names: self
-                    .exposed
-                    .names
-                    .iter()
-                    .map(|(k, b)| (k.clone(), b.state.clone()))
-                    .collect(),
-                descriptions: self
-                    .exposed
-                    .descriptions
-                    .iter()
-                    .map(|(k, b)| (k.clone(), b.state.clone()))
-                    .collect(),
-                error: self.exposed.error.clone(),
-            };
             let muted = cx.tokens().colors.muted_foreground;
             let fg = cx.tokens().colors.foreground;
             let danger = cx.tokens().colors.danger;
@@ -1616,17 +1530,13 @@ impl PropertiesGpuiPanel {
             // keyed / exposed states stand out from the muted chrome.
             let active = cx.tokens().colors.primary;
             let editor = cx.entity().downgrade();
-            let node_ids = match &self.target {
-                PropertiesTarget::Nodes { ids, .. } => ids.clone(),
-                _ => Vec::new(),
+            let node_ids: &[NodeId] = match &self.target {
+                PropertiesTarget::Nodes { ids, .. } => ids.as_slice(),
+                _ => &[],
             };
 
-            // Keyframe state (◆/◇) per animatable field key
-            // (REQ-LAYER-004), read from the live document: layer fields
-            // ask the resolved layer, node fields the resolved first node,
-            // both at the playhead's layer-local frame.
             let key_target: Option<KeyTarget> = match &self.target {
-                PropertiesTarget::Layer { .. } => Some(KeyTarget::Layer(cx.entity().downgrade())),
+                PropertiesTarget::Layer { .. } => Some(KeyTarget::Layer(editor.clone())),
                 PropertiesTarget::Nodes { ids, .. } => ids.first().copied().map(KeyTarget::Node),
                 // Composition settings cannot be animated, and a multi-layer
                 // selection is read-only, so neither offers a keyframe toggle.
@@ -1636,135 +1546,9 @@ impl PropertiesGpuiPanel {
                 | PropertiesTarget::Project
                 | PropertiesTarget::Empty => None,
             };
-            let resolved_layer = match &self.target {
-                PropertiesTarget::Layer { .. } => self.resolved_layer(cx),
-                _ => None,
-            };
-            let resolved_nodes = match &self.target {
-                PropertiesTarget::Nodes { .. } => self.resolved_nodes(cx),
-                _ => None,
-            };
-            let key_states: std::collections::HashMap<String, bool> = match &self.target {
-                PropertiesTarget::Layer { .. } => match &resolved_layer {
-                    Some((_, layer, frame)) => {
-                        let local_frame = layer_local_frame(layer, *frame);
-                        sections
-                            .iter()
-                            .flat_map(|section| &section.fields)
-                            .filter_map(|field| {
-                                layer_field_keyframed(layer, field.key(), local_frame)
-                                    .map(|keyed| (field.key().to_string(), keyed))
-                            })
-                            .collect()
-                    }
-                    None => std::collections::HashMap::new(),
-                },
-                PropertiesTarget::Nodes { .. } => match &resolved_nodes {
-                    // Driven parameters render read-only; their stored
-                    // keyframes are inert, so the key toggle is hidden. A
-                    // parameter the node resolves itself (`sizing = "auto"`)
-                    // is inert for the same reason and hides it too — the row
-                    // is read-only, and a diamond beside it would add keys to
-                    // a value nothing reads (UX invariant 6). The mode that
-                    // decides that is itself not keyable: an animated mode
-                    // decides nothing (`registry::mode_param`), so offering to
-                    // animate it would promise a switch that never happens.
-                    Some((nodes, driven, frame)) => {
-                        let node = nodes.first().expect("resolved nodes are non-empty");
-                        sections
-                            .iter()
-                            .flat_map(|section| &section.fields)
-                            .filter(|field| !driven.iter().any(|d| d.key == field.key()))
-                            .filter(|field| {
-                                ravel_core::registry::derived_param(
-                                    &self.registry,
-                                    node,
-                                    field.key(),
-                                )
-                                .is_none()
-                                    && !ravel_core::registry::is_mode_parameter(
-                                        &self.registry,
-                                        &node.type_key,
-                                        field.key(),
-                                    )
-                            })
-                            .filter_map(|field| {
-                                node_param_keyed(node, field.key(), Some(*frame))
-                                    .map(|keyed| (field.key().to_string(), keyed))
-                            })
-                            .collect()
-                    }
-                    None => std::collections::HashMap::new(),
-                },
-                PropertiesTarget::Composition { .. }
-                | PropertiesTarget::Layers { .. }
-                | PropertiesTarget::MediaAsset { .. }
-                | PropertiesTarget::Project
-                | PropertiesTarget::Empty => std::collections::HashMap::new(),
-            };
-
-            // Per-parameter port toggle states for the first selected node
-            // (param-input-ports-plan Phase 4).
-            let port_states: std::collections::HashMap<String, PortToggleState> =
-                match &resolved_nodes {
-                    Some((nodes, driven, _)) => {
-                        let node = nodes.first().expect("resolved nodes are non-empty");
-                        if node.supports_param_ports() {
-                            node.parameters
-                                .iter()
-                                .filter(|p| p.value.port_data_type().is_some())
-                                // An identifier parameter cannot be exposed as
-                                // a port (a wire would make the reference a
-                                // function of the frame), so it carries no
-                                // toggle — unless a port already exists, where
-                                // the toggle is the only way to remove it. Same
-                                // split as `toggle_param_port`, which refuses
-                                // the exposing half and nothing else.
-                                .filter(|p| {
-                                    !ravel_core::composition::validate::is_identifier_parameter(
-                                        &node.type_key,
-                                        &p.key,
-                                    ) || node.param_port_index(&p.key).is_some()
-                                })
-                                .map(|p| {
-                                    let state = if driven.iter().any(|d| d.key == p.key) {
-                                        PortToggleState::Connected
-                                    } else if node.param_port_index(&p.key).is_some() {
-                                        PortToggleState::Exposed
-                                    } else {
-                                        PortToggleState::Unexposed
-                                    };
-                                    (p.key.clone(), state)
-                                })
-                                .collect()
-                        } else {
-                            std::collections::HashMap::new()
-                        }
-                    }
-                    None => std::collections::HashMap::new(),
-                };
             let port_node = match &self.target {
                 PropertiesTarget::Nodes { ids, .. } => ids.first().copied(),
                 _ => None,
-            };
-
-            // Which of the first selected node's parameters can be, or already
-            // are, part of the project's external contract (REQ-PROJ-006).
-            // Both answers come from the core: `seed_value` decides what can be
-            // declared, `bound_to` what already is. The panel only draws them.
-            let exposed_states = self.exposed_states(&sections, cx);
-
-            // Which sections are node-parameter groups the user may fold away,
-            // and under which `(type_key, group)` the fold is remembered
-            // (PGRP-3). `None` for every other section — the info and ports
-            // sections stay open, as they always were.
-            let param_group_keys = match &resolved_nodes {
-                Some((nodes, ..)) => param_group_keys(
-                    nodes.first().expect("resolved nodes are non-empty"),
-                    &self.registry,
-                    &sections,
-                ),
-                None => vec![None; sections.len()],
             };
 
             // The asset the Relink button acts on, `None` for every other
@@ -1775,11 +1559,15 @@ impl PropertiesGpuiPanel {
                 _ => None,
             };
 
+            let key_states = &self.render_meta.key_states;
+            let port_states = &self.render_meta.port_states;
+            let exposed_states = &self.render_meta.exposed_states;
+            let param_group_keys = &self.render_meta.param_group_keys;
+
             let mut accordion = Accordion::new("properties-accordion")
                 .multiple(true)
                 .small();
-            for (index, section) in sections.into_iter().enumerate() {
-                let fields = section.fields.clone();
+            for (index, section) in self.sections.iter().enumerate() {
                 let relink = relink_asset.filter(|_| section.title == SECTION_FILE);
                 let title: SharedString = ravel_i18n::translate(&section.title).into();
                 // A section with no fold identity is always open.
@@ -1789,168 +1577,165 @@ impl PropertiesGpuiPanel {
                     .is_some_and(|(type_key, group)| {
                         crate::panels::is_param_group_collapsed(type_key, group, cx)
                     });
-                let scrubs = scrub_entities.clone();
-                let strings = string_entities.clone();
-                let field_expressions = field_expression_entities.clone();
-                let selects = select_entities.clone();
-                let colors = color_entities.clone();
-                let curves = curve_entities.clone();
-                let ramps = ramp_entities.clone();
-                let expanded_rows = expanded_rows.clone();
-                let ports = port_widgets.clone();
-                let declarations = exposed_widgets.clone();
-                let editor = editor.clone();
-                let node_ids = node_ids.clone();
-                let key_target = key_target.clone();
-                let key_states = key_states.clone();
-                let port_states = port_states.clone();
-                let exposed_states = exposed_states.clone();
-                let expression_entities = expression_entities.clone();
-                let expression_rows = expression_rows.clone();
-                let expression_drafts = expression_drafts.clone();
-                let mono_family = mono_family.clone();
 
-                accordion = accordion.item(move |item| {
-                    let mut container = div().flex().flex_col().w_full();
-                    for field in &fields {
-                        let row = build_field_row(
-                            field,
-                            &scrubs,
-                            &strings,
-                            &field_expressions,
-                            &selects,
-                            &colors,
-                            &expanded_rows,
-                            &ports,
-                            &declarations,
-                            &editor,
-                            &node_ids,
-                            muted,
-                            fg,
-                            danger,
-                        );
-                        // The inline curve editor sits directly under its own
-                        // row, so several open editors stay readable and each
-                        // one stays next to the parameter it edits.
-                        let curve_body = match field {
-                            PropertyField::Curve { key, .. } if expanded_rows.contains(key) => {
-                                curves.iter().find(|(k, _, _)| k == key).map(
-                                    |(key, state, height)| {
-                                        curve_editor_body(key, state, *height, &editor, muted)
-                                    },
-                                )
-                            }
-                            // A ramp row expands the same way, into the same
-                            // slot, from the same shared expansion state.
-                            PropertyField::Ramp { key, .. } if expanded_rows.contains(key) => ramps
-                                .iter()
-                                .find(|(k, ..)| k == key)
-                                .map(|(key, state, picker, height, selected)| {
-                                    ramp_editor_body(
-                                        key, state, picker, *height, *selected, &editor, muted,
-                                    )
-                                }),
-                            _ => None,
-                        };
-                        let key_button = match (&key_target, key_states.get(field.key())) {
-                            (Some(target), Some(keyed)) => Some(key_toggle_button(
-                                field.key(),
-                                *keyed,
-                                target,
-                                active,
-                                muted,
-                            )),
-                            _ => None,
-                        };
-                        let expression_row = expression_rows
-                            .iter()
-                            .find(|(k, _)| k == field.key())
-                            .map(|(_, row)| row);
-                        // The editor sits directly under its own row, like the
-                        // inline curve editor, so a vector's components stay
-                        // next to the values they drive.
-                        let expression_body = match (port_node, expression_row) {
-                            (Some(_), Some(row)) if row.is_attached() => {
-                                Some(expression_editor_body(
-                                    field.key(),
-                                    row,
-                                    &expression_entities,
-                                    &expression_drafts,
-                                    mono_family.clone(),
-                                    muted,
-                                    danger,
-                                ))
-                            }
-                            _ => None,
-                        };
-                        let expression_button = match (port_node, expression_row) {
-                            (Some(node_id), Some(row)) => Some(expression_toggle_button(
-                                field.key(),
-                                row.is_attached(),
-                                row.attachable,
-                                node_id,
-                                active,
-                                muted,
-                                disabled,
-                            )),
-                            _ => None,
-                        };
-                        let port_button = match (port_node, port_states.get(field.key())) {
-                            (Some(node_id), Some(state)) => Some(port_toggle_button(
-                                field.key(),
-                                *state,
-                                node_id,
-                                active,
-                                muted,
-                            )),
-                            _ => None,
-                        };
-                        let exposed_button = match (port_node, exposed_states.get(field.key())) {
-                            (Some(node_id), Some(declared)) => Some(exposed_toggle_button(
-                                field.key(),
-                                *declared,
-                                node_id,
-                                &editor,
-                                active,
-                                muted,
-                            )),
-                            _ => None,
-                        };
-                        if key_button.is_none()
-                            && port_button.is_none()
-                            && exposed_button.is_none()
-                            && expression_button.is_none()
+                // Build the section body while borrowing `self` directly so no
+                // section list or binding tables need to be cloned per render
+                // or per section (`HIGH-46`).
+                let mut container = div().flex().flex_col().w_full();
+                for field in &section.fields {
+                    let row = build_field_row(
+                        field,
+                        &self.fields,
+                        &self.row_layout.expanded,
+                        &self.ports,
+                        &self.exposed,
+                        &editor,
+                        node_ids,
+                        muted,
+                        fg,
+                        danger,
+                    );
+                    // The inline curve editor sits directly under its own
+                    // row, so several open editors stay readable and each
+                    // one stays next to the parameter it edits.
+                    let curve_body = match field {
+                        PropertyField::Curve { key, .. }
+                            if self.row_layout.expanded.contains(key) =>
                         {
-                            container = container.child(row);
-                        } else {
-                            let mut wrapper = div().flex().items_center();
-                            if let Some(button) = exposed_button {
-                                wrapper = wrapper.child(button);
-                            }
-                            if let Some(button) = port_button {
-                                wrapper = wrapper.child(button);
-                            }
-                            if let Some(button) = key_button {
-                                wrapper = wrapper.child(button);
-                            }
-                            if let Some(button) = expression_button {
-                                wrapper = wrapper.child(button);
-                            }
-                            container = container
-                                .child(wrapper.child(div().flex_grow_1().min_w_0().child(row)));
+                            self.fields.curves.iter().find(|(k, _)| k == key).map(
+                                |(key, binding)| {
+                                    curve_editor_body(
+                                        key,
+                                        &binding.state,
+                                        self.row_height(key),
+                                        &editor,
+                                        muted,
+                                    )
+                                },
+                            )
                         }
-                        if let Some(body) = curve_body {
-                            container = container.child(body);
+                        // A ramp row expands the same way, into the same
+                        // slot, from the same shared expansion state.
+                        PropertyField::Ramp { key, .. }
+                            if self.row_layout.expanded.contains(key) =>
+                        {
+                            self.fields.ramps.iter().find(|(k, _)| k == key).map(
+                                |(key, binding)| {
+                                    let selected = binding.state.read(cx).selected_stop().is_some();
+                                    ramp_editor_body(
+                                        key,
+                                        &binding.state,
+                                        &binding.picker,
+                                        self.row_height(key),
+                                        selected,
+                                        &editor,
+                                        muted,
+                                    )
+                                },
+                            )
                         }
-                        if let Some(body) = expression_body {
-                            container = container.child(body);
+                        _ => None,
+                    };
+                    let key_button = match (&key_target, key_states.get(field.key())) {
+                        (Some(target), Some(keyed)) => Some(key_toggle_button(
+                            field.key(),
+                            *keyed,
+                            target,
+                            active,
+                            muted,
+                        )),
+                        _ => None,
+                    };
+                    let expression_row = self
+                        .expressions
+                        .rows
+                        .iter()
+                        .find(|(k, _)| k == field.key())
+                        .map(|(_, row)| row);
+                    // The editor sits directly under its own row, like the
+                    // inline curve editor, so a vector's components stay
+                    // next to the values they drive.
+                    let expression_body = match (port_node, expression_row) {
+                        (Some(_), Some(row)) if row.is_attached() => Some(expression_editor_body(
+                            field.key(),
+                            row,
+                            &self.expressions.inputs,
+                            &self.expressions.drafts,
+                            mono_family.clone(),
+                            muted,
+                            danger,
+                        )),
+                        _ => None,
+                    };
+                    let expression_button = match (port_node, expression_row) {
+                        (Some(node_id), Some(row)) => Some(expression_toggle_button(
+                            field.key(),
+                            row.is_attached(),
+                            row.attachable,
+                            node_id,
+                            active,
+                            muted,
+                            disabled,
+                        )),
+                        _ => None,
+                    };
+                    let port_button = match (port_node, port_states.get(field.key())) {
+                        (Some(node_id), Some(state)) => Some(port_toggle_button(
+                            field.key(),
+                            *state,
+                            node_id,
+                            active,
+                            muted,
+                        )),
+                        _ => None,
+                    };
+                    let exposed_button = match (port_node, exposed_states.get(field.key())) {
+                        (Some(node_id), Some(declared)) => Some(exposed_toggle_button(
+                            field.key(),
+                            *declared,
+                            node_id,
+                            &editor,
+                            active,
+                            muted,
+                        )),
+                        _ => None,
+                    };
+                    if key_button.is_none()
+                        && port_button.is_none()
+                        && exposed_button.is_none()
+                        && expression_button.is_none()
+                    {
+                        container = container.child(row);
+                    } else {
+                        let mut wrapper = div().flex().items_center();
+                        if let Some(button) = exposed_button {
+                            wrapper = wrapper.child(button);
                         }
+                        if let Some(button) = port_button {
+                            wrapper = wrapper.child(button);
+                        }
+                        if let Some(button) = key_button {
+                            wrapper = wrapper.child(button);
+                        }
+                        if let Some(button) = expression_button {
+                            wrapper = wrapper.child(button);
+                        }
+                        container = container
+                            .child(wrapper.child(div().flex_grow_1().min_w_0().child(row)));
                     }
-                    if let Some(asset_id) = relink {
-                        container = container.child(relink_row(asset_id));
+                    if let Some(body) = curve_body {
+                        container = container.child(body);
                     }
-                    item.title(title.clone()).open(open).child(container)
-                });
+                    if let Some(body) = expression_body {
+                        container = container.child(body);
+                    }
+                }
+                if let Some(asset_id) = relink {
+                    container = container.child(relink_row(asset_id));
+                }
+
+                accordion =
+                    accordion.item(move |item| item.title(title).open(open).child(container));
             }
             // The Accordion reports the whole open set rather than the header
             // that moved, and it fires on any click that bubbles out of the
@@ -1958,7 +1743,7 @@ impl PropertiesGpuiPanel {
             // through `set_param_group_collapsed`, which returns whether it
             // changed anything, and only a real change repaints.
             accordion = accordion.on_toggle_click({
-                let keys = param_group_keys.clone();
+                let keys = std::sync::Arc::clone(&self.render_meta.param_group_keys);
                 let editor = editor.clone();
                 move |open, _window, cx| {
                     editor

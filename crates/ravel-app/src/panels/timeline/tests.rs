@@ -4735,3 +4735,43 @@ fn row_layout_iterator_keeps_height_hit_test_and_rubber_band_in_sync_across_row_
         })
         .unwrap();
 }
+
+/// One full timeline render computes `layer_blocks` exactly once and shares
+/// the result across headers and the layer/curve canvas (`MED-UI-09`).
+#[gpui::test]
+fn render_calls_layer_blocks_once_per_frame(cx: &mut TestAppContext) {
+    let (window, _project, _comp_id, _a, _b) = setup(cx);
+    cx.run_until_parked();
+
+    // Bars mode: one full render + paint must call `layer_blocks` exactly once.
+    rows::reset_layer_blocks_calls();
+    window
+        .update(cx, |panel, window, cx| {
+            panel.state.set_view_mode(TimelineViewMode::Bars);
+            window.refresh();
+            let _ = cx;
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(
+        rows::layer_blocks_calls(),
+        1,
+        "Bars mode render must compute layer_blocks exactly once"
+    );
+
+    // Graph mode: one full render + paint must also call `layer_blocks` once.
+    rows::reset_layer_blocks_calls();
+    window
+        .update(cx, |panel, window, cx| {
+            panel.state.set_view_mode(TimelineViewMode::Graph);
+            window.refresh();
+            let _ = cx;
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(
+        rows::layer_blocks_calls(),
+        1,
+        "Graph mode render must compute layer_blocks exactly once"
+    );
+}

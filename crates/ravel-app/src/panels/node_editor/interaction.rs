@@ -395,7 +395,7 @@ impl NodeEditorPanel {
             if !event.modifiers.shift && !sel.contains(&node_id) {
                 sel.clear();
             }
-            self.selected_edges.clear();
+            self.selected_edges = Arc::default();
             sel.insert(node_id);
             self.set_selected_nodes(sel.clone(), cx);
             self.notify_properties_selection(cx);
@@ -431,10 +431,10 @@ impl NodeEditorPanel {
             self.flow_direction,
         ) {
             if !event.modifiers.shift {
-                self.selected_edges.clear();
+                self.selected_edges = Arc::default();
                 self.clear_selected_nodes(cx);
             }
-            self.selected_edges.insert(edge_id);
+            Arc::make_mut(&mut self.selected_edges).insert(edge_id);
             self.notify_properties_selection(cx);
         } else if event.modifiers.shift {
             self.drag = DragMode::SelectBox {
@@ -443,7 +443,7 @@ impl NodeEditorPanel {
             };
         } else {
             self.clear_selected_nodes(cx);
-            self.selected_edges.clear();
+            self.selected_edges = Arc::default();
             self.notify_properties_selection(cx);
             self.drag = DragMode::Pan {
                 start_mouse: (lx, ly),
@@ -486,6 +486,7 @@ impl NodeEditorPanel {
                     graph = graph.replace_node(Arc::new(updated));
                 }
                 self.graph = graph;
+                self.refresh_z_order();
             }
             DragMode::Pan { .. } | DragMode::Connect { .. } | DragMode::SelectBox { .. } => {}
         }
@@ -566,7 +567,8 @@ impl NodeEditorPanel {
                         graph = graph.replace_node(Arc::new(updated));
                     }
                 }
-                if moved && !was_moved {
+                let raised = moved && !was_moved;
+                if raised {
                     // The gesture has become a move: raise the dragged nodes
                     // above the rest, so the raise lands in the same undo step
                     // as the positions it belongs to (`LOW-APP-02`). The
@@ -575,6 +577,9 @@ impl NodeEditorPanel {
                     graph = Self::raised_to_front(&graph, &ids);
                 }
                 self.graph = graph;
+                if raised {
+                    self.refresh_z_order();
+                }
                 if moved {
                     self.drag = DragMode::MoveNodes {
                         origin_mouse,

@@ -3,13 +3,17 @@
 
 //! Canvas painting, toolbars, and overlay rendering for [`super::ViewerPanel`].
 
+use std::sync::Arc;
+
 use gpui::*;
+use image::{Frame as ImageFrame, ImageBuffer, Rgba as ImageRgba};
 use ravel_core::color::DisplayChannel;
 use ravel_gpu::GpuFrameBuffer;
 use ravel_i18n::t;
 use ravel_ui::panels::viewer::{PixelReadoutFormat, ViewerResolution, display_channel_label_key};
 use ravel_widgets::ActiveTokens as _;
 use ravel_widgets::{Button, Icon, MenuButton as _, MenuItem};
+use smallvec::SmallVec;
 
 use super::interaction::comp_to_screen;
 use super::overlay::{self, LabelPlacement, OverlayLabel, OverlayPainter, OverlayRegistry};
@@ -73,7 +77,7 @@ impl ViewerPanel {
         row
     }
 
-    fn toolbar(&self, cx: &mut Context<Self>) -> Div {
+    fn toolbar(&self, arrow_names: Vec<String>, cx: &mut Context<Self>) -> Div {
         let zoom_label = SharedString::from(format!("{:.0}%", self.zoom_percent()));
         let entity = cx.entity().downgrade();
         let background_entity = entity.clone();
@@ -115,9 +119,6 @@ impl ViewerPanel {
         let attr_entity = entity.clone();
         let arrow_attr = self.geometry_arrow_attr.clone();
         let (show_indices, show_groups) = (self.show_geometry_indices, self.show_geometry_groups);
-        // What the picker can offer comes from the geometry the overlays draw,
-        // so an attribute is listed exactly while it exists.
-        let arrow_names = overlay::drawn_vector_attributes(&self.overlay_context(cx));
         div()
             .flex()
             .items_center()
@@ -141,6 +142,7 @@ impl ViewerPanel {
                                         entity
                                             .update(cx, |this, cx| {
                                                 this.set_zoom_percent(percent);
+                                                this.schedule_field_sample(cx);
                                                 cx.notify();
                                             })
                                             .ok();
@@ -158,6 +160,7 @@ impl ViewerPanel {
                     .tooltip(t!("viewer.fit"))
                     .on_click(cx.listener(|this, _event, _window, cx| {
                         this.zoom_to_fit();
+                        this.schedule_field_sample(cx);
                         cx.notify();
                     })),
             )
@@ -169,6 +172,7 @@ impl ViewerPanel {
                     .tooltip(t!("viewer.actual_size"))
                     .on_click(cx.listener(|this, _event, _window, cx| {
                         this.set_zoom_percent(100.0);
+                        this.schedule_field_sample(cx);
                         cx.notify();
                     })),
             )
@@ -224,10 +228,7 @@ impl ViewerPanel {
                                     .on_click(move |_, _window, cx| {
                                         entity
                                             .update(cx, |this, cx| {
-                                                if this.background_mode != mode {
-                                                    this.background_mode = mode;
-                                                    cx.notify();
-                                                }
+                                                this.set_background_mode(mode, cx);
                                             })
                                             .ok();
                                     }),
@@ -514,10 +515,7 @@ impl ViewerPanel {
                                     .on_click(move |_, _window, cx| {
                                         entity
                                             .update(cx, |this, cx| {
-                                                if this.field_display != mode {
-                                                    this.field_display = mode;
-                                                    cx.notify();
-                                                }
+                                                this.set_field_display(mode, cx);
                                             })
                                             .ok();
                                     }),
@@ -585,6 +583,7 @@ impl ViewerPanel {
         let viewport_origin = self.viewport_origin.clone();
         let viewport_size = self.viewport_size.clone();
         let background_mode = self.background_mode;
+        let checkerboard_tile = self.checkerboard_tile.clone();
         let pointer_cursor = self.pointer_hint.cursor();
         // The rectangle the Zoom drag has swept so far, in panel-local pixels.
         // Without the band the gesture is invisible until the view jumps.
@@ -624,17 +623,38 @@ impl ViewerPanel {
                 cx.tokens().colors.muted_foreground,
             )
         });
-        // One snapshot feeds paint, labels and hit-testing, so an overlay can
-        // never see a different world than the pointer does.
-        let overlay_context = self.overlay_context(cx);
+        // One snapshot feeds paint, labels, toolbar attribute list, and
+        // hit-testing, so an overlay can never see a different world than the
+        // pointer does.
+        let overlay_context = self.overlay_context_cached(cx);
+        let arrow_names = overlay::drawn_vector_attributes(&overlay_context);
         let overlays = OverlayRegistry::builtin();
         let labels = overlays.labels(&overlay_context);
 
+        let field_display = self.field_display;
+        let last_field_frame_size = self.last_field_frame_size.clone();
+        let field_panel = cx.entity().downgrade();
         let content = div().relative().size_full().overflow_hidden().child(
             canvas(
-                move |bounds: Bounds<Pixels>, _window, _cx| {
+                move |bounds: Bounds<Pixels>, _window, cx| {
+                    let panel_size = (bounds.size.width.into(), bounds.size.height.into());
                     viewport_origin.set((bounds.origin.x.into(), bounds.origin.y.into()));
-                    viewport_size.set((bounds.size.width.into(), bounds.size.height.into()));
+                    viewport_size.set(panel_size);
+                    if field_display != field::FieldDisplay::Off
+                        && let Some(resolution) = composition_resolution
+                    {
+                        let rect = viewport.rect(panel_size, resolution);
+                        let frame_size = (rect.width, rect.height);
+                        if last_field_frame_size.get() != frame_size {
+                            last_field_frame_size.set(frame_size);
+                            let field_panel = field_panel.clone();
+                            cx.defer(move |cx| {
+                                field_panel
+                                    .update(cx, |this, cx| this.schedule_field_sample(cx))
+                                    .ok();
+                            });
+                        }
+                    }
                 },
                 move |bounds: Bounds<Pixels>, _, window, cx| {
                     let Some(resolution) = composition_resolution else {
@@ -651,7 +671,9 @@ impl ViewerPanel {
                             window.paint_quad(fill(frame_bounds, composition_background));
                         }
                         ViewerBackgroundMode::Checkerboard => {
-                            paint_checkerboard(window, frame_bounds, bounds);
+                            if let Some(tile) = checkerboard_tile.as_ref() {
+                                paint_checkerboard(window, frame_bounds, bounds, tile);
+                            }
                         }
                         ViewerBackgroundMode::Solid => {
                             window.paint_quad(fill(frame_bounds, gpui::black()));
@@ -949,6 +971,7 @@ impl ViewerPanel {
                     this.viewport_size.get(),
                     resolution,
                 );
+                this.schedule_field_sample(cx);
                 cx.notify();
             }))
             .child(content);
@@ -1010,7 +1033,7 @@ impl ViewerPanel {
             }))
             .child(self.tool_toolbar(cx))
             .child(content)
-            .child(self.toolbar(cx))
+            .child(self.toolbar(arrow_names, cx))
     }
 }
 
@@ -1069,19 +1092,72 @@ pub(super) fn overlay_line_color() -> Hsla {
 
 pub(super) const CHECKER_CELL_PX: f32 = 12.0;
 
+/// Number of checkerboard cells per tile edge. Must be even so adjacent tiles
+/// preserve the alternating light/dark parity across tile boundaries.
+pub(super) const CHECKER_TILE_CELLS: usize = 24;
+
+/// Screen-space side length of one pre-rasterized checkerboard tile
+/// (`24 × 12 = 288 px`). Covers a 1080p frame in 28 textured quads instead of
+/// 14,400 per-cell quads while keeping every cell fixed at 12 screen pixels.
+pub(super) const CHECKER_TILE_PX: f32 = CHECKER_CELL_PX * CHECKER_TILE_CELLS as f32;
+
+fn hsla_to_bgra(color: Hsla) -> [u8; 4] {
+    let linear = crate::panels::shared::linear_rgba_from_hsla(color);
+    let [r, g, b, a] = ravel_core::color::to_display_rgba8(linear);
+    [b, g, r, a]
+}
+
+/// Build the raw straight-alpha BGRA pixels for one
+/// `CHECKER_TILE_PX × CHECKER_TILE_PX` checkerboard tile.
+pub(super) fn build_checkerboard_tile_pixels() -> (u32, Vec<u8>) {
+    let cell = CHECKER_CELL_PX as usize;
+    let side = cell * CHECKER_TILE_CELLS;
+    let colors = [
+        hsla_to_bgra(overlay_colors::CHECKER_CELLS[0]),
+        hsla_to_bgra(overlay_colors::CHECKER_CELLS[1]),
+    ];
+    let mut bytes = vec![0u8; side * side * 4];
+    for y in 0..side {
+        let cell_row = y / cell;
+        let row_offset = y * side * 4;
+        for x in 0..side {
+            let cell_col = x / cell;
+            let light = (cell_row + cell_col).is_multiple_of(2);
+            let px_offset = row_offset + x * 4;
+            bytes[px_offset..px_offset + 4].copy_from_slice(&colors[usize::from(light)]);
+        }
+    }
+    (side as u32, bytes)
+}
+
+/// Rasterize one repeatable checkerboard tile into a GPUI [`RenderImage`].
+pub(super) fn build_checkerboard_tile() -> Option<Arc<RenderImage>> {
+    let (side, bytes) = build_checkerboard_tile_pixels();
+    let buffer = ImageBuffer::<ImageRgba<u8>, _>::from_raw(side, side, bytes)?;
+    Some(Arc::new(RenderImage::new(SmallVec::from_elem(
+        ImageFrame::new(buffer),
+        1,
+    ))))
+}
+
+/// Compute the visible `CHECKER_TILE_PX × CHECKER_TILE_PX` tile positions
+/// needed to cover the visible portion of a `(width, height)` frame.
 pub(super) fn checkerboard_tiles(
     width: f32,
     height: f32,
     visible: (f32, f32, f32, f32),
-) -> Vec<(f32, f32, f32, f32, bool)> {
+) -> Vec<(f32, f32, f32, f32)> {
     let left = visible.0.clamp(0.0, width);
     let top = visible.1.clamp(0.0, height);
     let right = visible.2.clamp(left, width);
     let bottom = visible.3.clamp(top, height);
-    let first_column = (left / CHECKER_CELL_PX).floor() as usize;
-    let first_row = (top / CHECKER_CELL_PX).floor() as usize;
-    let end_column = (right / CHECKER_CELL_PX).ceil() as usize;
-    let end_row = (bottom / CHECKER_CELL_PX).ceil() as usize;
+    if right <= left || bottom <= top {
+        return Vec::new();
+    }
+    let first_column = (left / CHECKER_TILE_PX).floor() as usize;
+    let first_row = (top / CHECKER_TILE_PX).floor() as usize;
+    let end_column = (right / CHECKER_TILE_PX).ceil() as usize;
+    let end_row = (bottom / CHECKER_TILE_PX).ceil() as usize;
     let mut tiles = Vec::with_capacity(
         end_column
             .saturating_sub(first_column)
@@ -1089,21 +1165,24 @@ pub(super) fn checkerboard_tiles(
     );
     for row in first_row..end_row {
         for column in first_column..end_column {
-            let x = column as f32 * CHECKER_CELL_PX;
-            let y = row as f32 * CHECKER_CELL_PX;
-            tiles.push((
-                x,
-                y,
-                CHECKER_CELL_PX.min(width - x),
-                CHECKER_CELL_PX.min(height - y),
-                (row + column) % 2 == 0,
-            ));
+            let x = column as f32 * CHECKER_TILE_PX;
+            let y = row as f32 * CHECKER_TILE_PX;
+            tiles.push((x, y, CHECKER_TILE_PX, CHECKER_TILE_PX));
         }
     }
     tiles
 }
 
-pub(super) fn paint_checkerboard(window: &mut Window, frame: Bounds<Pixels>, clip: Bounds<Pixels>) {
+pub(super) fn paint_checkerboard(
+    window: &mut Window,
+    frame: Bounds<Pixels>,
+    clip: Bounds<Pixels>,
+    tile: &Arc<RenderImage>,
+) {
+    let clip_frame = frame.intersect(&clip);
+    if clip_frame.size.width <= Pixels::ZERO || clip_frame.size.height <= Pixels::ZERO {
+        return;
+    }
     let width: f32 = frame.size.width.into();
     let height: f32 = frame.size.height.into();
     let frame_x: f32 = frame.origin.x.into();
@@ -1118,16 +1197,24 @@ pub(super) fn paint_checkerboard(window: &mut Window, frame: Bounds<Pixels>, cli
         clip_x + clip_width - frame_x,
         clip_y + clip_height - frame_y,
     );
-    let colors = overlay_colors::CHECKER_CELLS;
-    for (x, y, width, height, light) in checkerboard_tiles(width, height, visible) {
-        window.paint_quad(fill(
-            Bounds {
+    window.with_content_mask(Some(ContentMask { bounds: clip_frame }), |window| {
+        for (x, y, tile_w, tile_h) in checkerboard_tiles(width, height, visible) {
+            let tile_bounds = Bounds {
                 origin: point(frame.origin.x + px(x), frame.origin.y + px(y)),
-                size: size(px(width), px(height)),
-            },
-            colors[usize::from(light)],
-        ));
-    }
+                size: size(px(tile_w), px(tile_h)),
+            };
+            if let Err(err) = window.paint_image(
+                tile_bounds,
+                tile_bounds,
+                Corners::default(),
+                Arc::clone(tile),
+                0,
+                false,
+            ) {
+                tracing::error!(%err, "failed to paint checkerboard tile");
+            }
+        }
+    });
 }
 
 /// Paint a worker-owned display texture through the fork's generic surface

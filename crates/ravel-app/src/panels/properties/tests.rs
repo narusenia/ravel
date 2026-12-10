@@ -5755,3 +5755,112 @@ fn properties_panel_uses_project_registry_param_ranges(cx: &mut TestAppContext) 
         })
         .unwrap();
 }
+
+/// Advancing playback updates `key_states` in place without reallocating its
+/// map or rebuilding structural metadata (`param_group_keys`).
+#[gpui::test]
+fn playback_refresh_updates_key_states_in_place_without_rebuilding_structural_meta(
+    cx: &mut TestAppContext,
+) {
+    use ravel_core::animation::{AnimationChannel, Interpolation, KeyframeCurve};
+    use ravel_core::composition::{Composition, Document, Layer};
+    use ravel_core::graph::{Graph, Node};
+    use ravel_core::id::{CompId, LayerId};
+    use ravel_core::types::FrameRate;
+
+    let mut curve = KeyframeCurve::new();
+    curve.insert(0, 10.0, Interpolation::Linear);
+    curve.insert(10, 50.0, Interpolation::Linear);
+
+    let mut registry = NodeRegistry::new();
+    register_builtins(&mut registry);
+    let mut node = Node::new(NodeId::next(), "shape.rect");
+    node = node
+        .with_param(
+            "width",
+            ParameterValue::Channel(AnimationChannel::keyframes(curve)),
+        )
+        .with_param("height", ParameterValue::Float(100.0));
+    let node_id = node.id;
+
+    let graph = Graph::new().add_node(node).unwrap();
+    let layer_id = LayerId::next();
+    let comp_id = CompId::next();
+    let mut comp = Composition::new(comp_id, "Comp", (1920, 1080), FrameRate::new(30, 1), 300);
+    comp.layers
+        .push_back(Layer::new(layer_id, "Layer", graph).with_time(0, 0, 300));
+    let doc = Document::default().with_composition(comp);
+    let path = ravel_ui::document::NetworkPath::layer(comp_id, layer_id);
+
+    let (project, instance) = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::project_state::disable_background_eval_for_tests();
+        let project = cx.new(ProjectState::new);
+        project.update(cx, |state, cx| {
+            state.commit_document(doc, InvalidationHint::Structural, cx)
+        });
+        cx.set_global(crate::project_state::ProjectStateHandle(
+            project.downgrade(),
+        ));
+        let instance = ravel_ui::layout::PanelInstanceId(901);
+        cx.set_global(crate::panels::VisiblePanels(
+            std::collections::HashSet::from([instance]),
+        ));
+        cx.set_global(crate::panels::PlaybackPosition {
+            frame: 0,
+            fps: FrameRate::new(30, 1),
+        });
+        crate::panels::set_properties_target(
+            PropertiesTarget::Nodes {
+                network: path.clone(),
+                ids: vec![node_id],
+            },
+            cx,
+        );
+        (project, instance)
+    });
+    let _ = project;
+
+    let window = cx.add_window(|window, cx| PropertiesGpuiPanel::new(instance, window, cx));
+    cx.run_until_parked();
+
+    let (initial_cap, initial_groups, initial_keyed) = window
+        .update(cx, |panel, window, cx| {
+            panel.rebuild_widgets(window, cx);
+            (
+                panel.render_meta.key_states.capacity(),
+                Arc::clone(&panel.render_meta.param_group_keys),
+                panel.render_meta.key_states.get("width").copied(),
+            )
+        })
+        .unwrap();
+    assert_eq!(initial_keyed, Some(true), "frame 0 has a keyframe on width");
+
+    // Advance playhead across frames without mutating the document.
+    for frame in [5u64, 10, 15, 0] {
+        cx.update(|cx| {
+            cx.set_global(crate::panels::PlaybackPosition {
+                frame,
+                fps: FrameRate::new(30, 1),
+            });
+        });
+        cx.run_until_parked();
+        window
+            .read_with(cx, |panel, _| {
+                assert_eq!(
+                    panel.render_meta.key_states.capacity(),
+                    initial_cap,
+                    "key_states must update in place without reallocating"
+                );
+                assert!(
+                    Arc::ptr_eq(&panel.render_meta.param_group_keys, &initial_groups),
+                    "structural metadata must not rebuild when only the frame moved"
+                );
+                assert_eq!(
+                    panel.render_meta.key_states.get("width").copied(),
+                    Some(frame == 0 || frame == 10),
+                );
+            })
+            .unwrap();
+    }
+}

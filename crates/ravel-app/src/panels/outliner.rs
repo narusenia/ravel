@@ -84,8 +84,12 @@ pub struct OutlinerGpuiPanel {
     /// The app-wide document state; `None` only when the panel outlives it.
     project: Option<Entity<ProjectState>>,
     /// The flattened tree, rebuilt from the document whenever it or the
-    /// expansion state changes (never inside `render()`).
-    rows: Vec<OutlinerRow>,
+    /// expansion state changes (never inside `render()`). Shared via `Arc` so
+    /// virtualized list rendering never clones the full row vector.
+    rows: std::sync::Arc<[OutlinerRow]>,
+    scroll_handle: UniformListScrollHandle,
+    #[cfg(test)]
+    last_rendered_rows: std::cell::Cell<usize>,
     /// In-flight layer reorder, `None` outside a drag.
     layer_drag: Option<LayerDrag>,
     /// In-flight inline rename, `None` when no row is being renamed.
@@ -170,7 +174,10 @@ impl OutlinerGpuiPanel {
         let mut panel = Self {
             state: OutlinerPanel::new(),
             project,
-            rows: Vec::new(),
+            rows: std::sync::Arc::from([]),
+            scroll_handle: UniformListScrollHandle::new(),
+            #[cfg(test)]
+            last_rendered_rows: std::cell::Cell::new(0),
             layer_drag: None,
             rename: None,
             focus_handle,
@@ -225,8 +232,8 @@ impl OutlinerGpuiPanel {
         // this tree stays put. Comparing the rows we just built is cheaper than
         // the repaint it saves, and the things that are *not* rows (selection
         // highlighting) repaint from their own observers.
-        let unchanged = self.rows == rows;
-        self.rows = rows;
+        let unchanged = self.rows.as_ref() == rows.as_slice();
+        self.rows = rows.into();
         // An inline rename whose layer is gone (deleted, undone) has no row to
         // render into: drop it instead of keeping an invisible editor whose
         // blur would try to name a layer that no longer exists.
@@ -823,6 +830,8 @@ impl OutlinerGpuiPanel {
 
         let mut content = div()
             .id(SharedString::from(format!("outliner-row-{index}")))
+            .w_full()
+            .min_w_0()
             .h(px(ROW_HEIGHT))
             // Rows must not shrink: a shrinkable row lets the flex container
             // squash the whole list into the panel height instead of
@@ -1236,14 +1245,17 @@ impl Render for OutlinerGpuiPanel {
             .id("outliner-tree")
             .debug_selector(|| "outliner-panel".into())
             .flex_grow_1()
+            .min_h_0()
             .flex()
             .flex_col()
-            .overflow_y_scroll()
+            .overflow_hidden()
             .cursor(outliner_row_cursor(self.layer_drag.is_some()));
 
         // Composition 0 is a legitimate state, not an error: the panel says so
         // and the header's New button is the way out of it.
         if self.rows.is_empty() {
+            #[cfg(test)]
+            self.last_rendered_rows.set(0);
             tree = tree.child(
                 div()
                     .size_full()
@@ -1255,10 +1267,25 @@ impl Render for OutlinerGpuiPanel {
                     .child(SharedString::from(t!("outliner.empty"))),
             );
         } else {
-            let rows = self.rows.clone();
-            for (index, row) in rows.iter().enumerate() {
-                tree = tree.child(self.render_row(index, row, cx));
-            }
+            tree = tree.child(
+                uniform_list(
+                    "outliner-rows",
+                    self.rows.len(),
+                    cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
+                        #[cfg(test)]
+                        this.last_rendered_rows.set(range.len());
+                        let rows = std::sync::Arc::clone(&this.rows);
+                        range
+                            .filter_map(|index| {
+                                rows.get(index).map(|row| this.render_row(index, row, cx))
+                            })
+                            .collect()
+                    }),
+                )
+                .size_full()
+                .with_horizontal_sizing_behavior(gpui::ListHorizontalSizingBehavior::FitList)
+                .track_scroll(&self.scroll_handle),
+            );
         }
 
         div()
@@ -2291,22 +2318,34 @@ mod tests {
             "a row must not shrink, or the tree never overflows and cannot scroll",
         );
 
-        // The overflow is genuinely scrollable: a wheel event over the tree
-        // moves the rows up.
+        // The overflow is genuinely scrollable: a partial-row wheel event moves
+        // the first row up while keeping it visible, and scrolling past it
+        // culls it from the virtualized viewport.
+        visual.simulate_event(gpui::ScrollWheelEvent {
+            position: panel.center(),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-12.0))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let scrolled = visual
+            .debug_bounds("outliner-row-first")
+            .expect("first row bounds after partial scroll");
+        assert!(
+            scrolled.origin.y < row.origin.y,
+            "the wheel must scroll the tree: first row moved from {:?} to {:?}",
+            row.origin,
+            scrolled.origin,
+        );
+
         visual.simulate_event(gpui::ScrollWheelEvent {
             position: panel.center(),
             delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-60.0))),
             ..Default::default()
         });
         cx.run_until_parked();
-        let scrolled = visual
-            .debug_bounds("outliner-row-first")
-            .expect("first row bounds after scrolling");
         assert!(
-            scrolled.origin.y < row.origin.y,
-            "the wheel must scroll the tree: first row moved from {:?} to {:?}",
-            row.origin,
-            scrolled.origin,
+            visual.debug_bounds("outliner-row-first").is_none(),
+            "scrolling past the first row must cull it from the virtualized list",
         );
     }
 
@@ -2424,6 +2463,78 @@ mod tests {
         assert_eq!(
             read_value(cx),
             Some(ravel_core::graph::ParameterValue::Float(1.0))
+        );
+    }
+
+    /// With 1,000+ rows in the tree, `OutlinerGpuiPanel` constructs elements
+    /// only for the visible viewport rather than every row (`LOW-UI-06`).
+    #[gpui::test]
+    fn outliner_virtualizes_thousand_rows_proportional_to_viewport(cx: &mut TestAppContext) {
+        let f = setup(cx);
+        f.project.update(cx, |project, cx| {
+            let mut doc = project.document(cx).clone();
+            let comp = doc.get_composition(f.root).expect("root comp").clone();
+            let mut next_comp = (*comp).clone();
+            for i in 0..1_000 {
+                next_comp.layers.push_back(
+                    Layer::new(LayerId::next(), format!("Layer {i}"), Graph::new())
+                        .with_time(0, 0, 100),
+                );
+            }
+            doc = doc.with_composition(next_comp);
+            project.commit_document(doc, InvalidationHint::Structural, cx);
+        });
+        cx.run_until_parked();
+
+        let total_rows = f.window.read_with(cx, |panel, _| panel.rows.len()).unwrap();
+        assert!(
+            total_rows >= 1_000,
+            "fixture must hold at least 1,000 rows (got {total_rows})"
+        );
+
+        let mut visual = gpui::VisualTestContext::from_window(f.window.into(), cx);
+        visual.simulate_resize(gpui::size(px(240.0), px(240.0)));
+        cx.run_until_parked();
+        let small_panel_h: f32 = visual
+            .debug_bounds("outliner-panel")
+            .expect("small tree bounds")
+            .size
+            .height
+            .into();
+        let small_rendered = f
+            .window
+            .read_with(cx, |panel, _| panel.last_rendered_rows.get())
+            .unwrap();
+        let small_expected = (small_panel_h / ROW_HEIGHT).ceil() as usize;
+        assert!(
+            small_rendered >= small_expected && small_rendered <= small_expected + 2,
+            "small viewport ({small_panel_h}px) rendered {small_rendered} rows, expected ~{small_expected}"
+        );
+
+        visual.simulate_resize(gpui::size(px(240.0), px(480.0)));
+        cx.run_until_parked();
+        let large_panel_h: f32 = visual
+            .debug_bounds("outliner-panel")
+            .expect("large tree bounds")
+            .size
+            .height
+            .into();
+        let large_rendered = f
+            .window
+            .read_with(cx, |panel, _| panel.last_rendered_rows.get())
+            .unwrap();
+        let large_expected = (large_panel_h / ROW_HEIGHT).ceil() as usize;
+        assert!(
+            large_rendered >= large_expected && large_rendered <= large_expected + 2,
+            "large viewport ({large_panel_h}px) rendered {large_rendered} rows, expected ~{large_expected}"
+        );
+        assert!(
+            large_rendered > small_rendered,
+            "rendered element count must scale with viewport height ({small_rendered} -> {large_rendered})"
+        );
+        assert!(
+            large_rendered * 10 < total_rows,
+            "rendered element count ({large_rendered}) must stay orders of magnitude below total rows ({total_rows})"
         );
     }
 }

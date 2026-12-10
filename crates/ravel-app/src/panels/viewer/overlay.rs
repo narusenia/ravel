@@ -158,12 +158,292 @@ pub type EvalResultKey = (Vec<PathSegment>, NodeId);
 
 #[derive(Clone, Default)]
 pub struct EvalResults {
-    pub(crate) values: HashMap<EvalResultKey, Arc<dyn NodeData>>,
+    pub(crate) values: Arc<HashMap<EvalResultKey, Arc<dyn NodeData>>>,
 }
 
 impl EvalResults {
     pub(crate) fn new(values: HashMap<EvalResultKey, Arc<dyn NodeData>>) -> Self {
-        Self { values }
+        Self {
+            values: Arc::new(values),
+        }
+    }
+}
+
+/// Precomputed selection bounding boxes and editable path overlay shared across
+/// `labels()`, `paint()`, and playback frames when the selection, document, and
+/// evaluated geometry are unchanged.
+#[derive(Clone, Debug, Default)]
+pub struct CachedSelectionOverlays {
+    pub(super) node_rects: Arc<[CompRect]>,
+    pub(super) layer_rects: Arc<[CompRect]>,
+    pub(super) path_overlay: Option<Arc<super::PathOverlay>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SelectionOverlayStaticKey {
+    document_rev: u64,
+    resolution: Option<(u32, u32)>,
+    fps: Option<(u32, u32)>,
+    canvas_rev: u64,
+    layers_rev: u64,
+    tool_shows_path: bool,
+}
+
+struct SelectionOverlayCacheEntry {
+    key: SelectionOverlayStaticKey,
+    frame: Option<u64>,
+    time_varying_shell: bool,
+    results_map: Arc<HashMap<EvalResultKey, Arc<dyn NodeData>>>,
+    wanted_paths: Vec<Vec<PathSegment>>,
+    geometry_refs: Vec<(EvalResultKey, Arc<dyn NodeData>)>,
+    overlays: Arc<CachedSelectionOverlays>,
+}
+
+/// Panel-owned cache for [`selection_comp_rects`],
+/// [`layer_selection_comp_rects`], and [`selected_path_overlay`].
+///
+/// Keyed by `(document_rev, resolution, fps, canvas_rev, layers_rev,
+/// tool_shows_path)` plus the evaluated geometry `Arc` identities in the
+/// selected scopes, and additionally by playhead `frame` whenever any selected
+/// layer (or ancestor in its parent chain) has a time-varying transform.
+/// Static shells reuse cached overlays across playback frames without
+/// recomputing world matrices or bounding boxes.
+#[derive(Default)]
+pub(super) struct SelectionOverlayCache {
+    entry: Option<SelectionOverlayCacheEntry>,
+    #[cfg(test)]
+    recomputations: usize,
+}
+
+impl SelectionOverlayCache {
+    fn static_key(
+        ctx: &OverlayContext,
+        document_rev: u64,
+        canvas_rev: u64,
+        layers_rev: u64,
+    ) -> SelectionOverlayStaticKey {
+        SelectionOverlayStaticKey {
+            document_rev,
+            resolution: ctx.resolution,
+            fps: ctx.playback.map(|p| (p.fps.num, p.fps.den)),
+            canvas_rev,
+            layers_rev,
+            tool_shows_path: matches!(ctx.tool, Some(ToolKind::Select | ToolKind::Pen)),
+        }
+    }
+
+    fn matches(
+        entry: &SelectionOverlayCacheEntry,
+        ctx: &OverlayContext,
+        key: SelectionOverlayStaticKey,
+    ) -> bool {
+        if entry.key != key {
+            return false;
+        }
+        let frame = ctx.playback.map(|p| p.frame);
+        if entry.time_varying_shell && entry.frame != frame {
+            return false;
+        }
+        if Arc::ptr_eq(&entry.results_map, &ctx.results.values) {
+            return true;
+        }
+        if entry.wanted_paths.is_empty() {
+            return true;
+        }
+        let mut matched_count = 0usize;
+        for (k, _) in ctx.results.values.iter() {
+            if entry.wanted_paths.contains(&k.0) {
+                matched_count += 1;
+            }
+        }
+        if matched_count != entry.geometry_refs.len() {
+            return false;
+        }
+        entry.geometry_refs.iter().all(|(k, cached_val)| {
+            ctx.results
+                .values
+                .get(k)
+                .is_some_and(|current| Arc::ptr_eq(cached_val, current))
+        })
+    }
+
+    /// Return the cached overlays without mutating when the current snapshot
+    /// already matches the cached premises.
+    pub(super) fn peek(
+        &self,
+        ctx: &OverlayContext,
+        document_rev: u64,
+        canvas_rev: u64,
+        layers_rev: u64,
+    ) -> Option<Arc<CachedSelectionOverlays>> {
+        let entry = self.entry.as_ref()?;
+        let key = Self::static_key(ctx, document_rev, canvas_rev, layers_rev);
+        Self::matches(entry, ctx, key).then(|| Arc::clone(&entry.overlays))
+    }
+
+    /// Resolve the selection overlays for `ctx`, reusing the cached entry when
+    /// all premises still hold and recomputing otherwise.
+    pub(super) fn resolve(
+        &mut self,
+        ctx: &OverlayContext,
+        document_rev: u64,
+        canvas_rev: u64,
+        layers_rev: u64,
+    ) -> Arc<CachedSelectionOverlays> {
+        let key = Self::static_key(ctx, document_rev, canvas_rev, layers_rev);
+        if let Some(entry) = self.entry.as_ref()
+            && Self::matches(entry, ctx, key)
+        {
+            return Arc::clone(&entry.overlays);
+        }
+
+        let computed = compute_selection_overlays(ctx);
+        let overlays = Arc::new(computed.overlays);
+        self.entry = Some(SelectionOverlayCacheEntry {
+            key,
+            frame: ctx.playback.map(|p| p.frame),
+            time_varying_shell: computed.time_varying_shell,
+            results_map: Arc::clone(&ctx.results.values),
+            wanted_paths: computed.wanted_paths,
+            geometry_refs: computed.geometry_refs,
+            overlays: Arc::clone(&overlays),
+        });
+        #[cfg(test)]
+        {
+            self.recomputations += 1;
+        }
+        overlays
+    }
+
+    #[cfg(test)]
+    pub(super) fn recomputations(&self) -> usize {
+        self.recomputations
+    }
+}
+
+fn channel_is_time_varying(source: &ravel_core::animation::ChannelSource) -> bool {
+    use ravel_core::animation::ChannelSource;
+    match source {
+        ChannelSource::Constant(_) => false,
+        ChannelSource::Keyframes(curve) => curve.len() > 1,
+        ChannelSource::Expression(expr) => expr.is_time_varying(),
+        ChannelSource::NodeOutput(_, _) | ChannelSource::AudioReactive(_) => true,
+        ChannelSource::Blend(a, b, _, _) => {
+            channel_is_time_varying(a) || channel_is_time_varying(b)
+        }
+    }
+}
+
+fn layer_shell_is_time_varying(document: &Document, comp: CompId, layer: LayerId) -> bool {
+    let Some(composition) = document.get_composition(comp) else {
+        return false;
+    };
+    let mut visited = std::collections::HashSet::new();
+    let mut current = Some(layer);
+    while let Some(id) = current {
+        if !visited.insert(id) {
+            break;
+        }
+        let Some(layer) = composition.get_layer(id) else {
+            break;
+        };
+        let t = &layer.transform;
+        let channels = [
+            &t.anchor_point[0].source,
+            &t.anchor_point[1].source,
+            &t.position[0].source,
+            &t.position[1].source,
+            &t.scale[0].source,
+            &t.scale[1].source,
+            &t.rotation.source,
+        ];
+        if channels.into_iter().any(channel_is_time_varying) {
+            return true;
+        }
+        current = layer.parent;
+    }
+    false
+}
+
+struct ComputedSelectionOverlays {
+    overlays: CachedSelectionOverlays,
+    time_varying_shell: bool,
+    wanted_paths: Vec<Vec<PathSegment>>,
+    geometry_refs: Vec<(EvalResultKey, Arc<dyn NodeData>)>,
+}
+
+fn compute_selection_overlays(ctx: &OverlayContext) -> ComputedSelectionOverlays {
+    let mut wanted_paths: Vec<Vec<PathSegment>> = Vec::new();
+    let mut time_varying_shell = false;
+    if let Some(selection) = ctx.selection.as_ref()
+        && let Some(path) = selection.path.as_ref()
+    {
+        wanted_paths.push(path.segments());
+        if let Some(doc) = ctx.document.as_ref()
+            && layer_shell_is_time_varying(doc, path.comp, path.layer)
+        {
+            time_varying_shell = true;
+        }
+    }
+    if let Some(comp) = ctx.layer_selection.comp() {
+        for &layer in ctx.layer_selection.layers() {
+            let segs = NetworkPath::layer(comp, layer).segments();
+            if !wanted_paths.contains(&segs) {
+                wanted_paths.push(segs);
+            }
+            if let Some(doc) = ctx.document.as_ref()
+                && !time_varying_shell
+                && layer_shell_is_time_varying(doc, comp, layer)
+            {
+                time_varying_shell = true;
+            }
+        }
+    }
+
+    let geometry_refs: Vec<(EvalResultKey, Arc<dyn NodeData>)> = if wanted_paths.is_empty() {
+        Vec::new()
+    } else {
+        ctx.results
+            .values
+            .iter()
+            .filter(|((segs, _), _)| wanted_paths.iter().any(|w| w == segs))
+            .map(|(k, v)| (k.clone(), Arc::clone(v)))
+            .collect()
+    };
+
+    let (node_rects, layer_rects, path_overlay) = if let Some((document, resolution, playback)) =
+        ctx.resolved()
+    {
+        let node_rects = selection_comp_rects(ctx).into();
+        let layer_rects = if ctx.layer_selection.layers().len() >= 2 {
+            layer_selection_comp_rects(ctx).into()
+        } else {
+            Arc::from([])
+        };
+        let path_overlay = if matches!(ctx.tool, Some(ToolKind::Select | ToolKind::Pen)) {
+            ctx.selection
+                .as_ref()
+                .and_then(|sel| {
+                    selected_path_overlay(sel, document, playback.frame, playback.fps, resolution)
+                })
+                .map(Arc::new)
+        } else {
+            None
+        };
+        (node_rects, layer_rects, path_overlay)
+    } else {
+        (Arc::from([]), Arc::from([]), None)
+    };
+
+    ComputedSelectionOverlays {
+        overlays: CachedSelectionOverlays {
+            node_rects,
+            layer_rects,
+            path_overlay,
+        },
+        time_varying_shell,
+        wanted_paths,
+        geometry_refs,
     }
 }
 
@@ -354,6 +634,17 @@ pub struct OverlayContext {
     /// through the same accessor, so the two never disagree about what is
     /// cached.
     pub cached_frames: Vec<Range<u64>>,
+    /// Precomputed selection bboxes and editable path overlay when supplied by
+    /// [`super::ViewerPanel`]'s cache; `None` falls back to direct computation
+    /// (e.g. in unit tests that construct an `OverlayContext` directly).
+    pub cached_selection: Option<Arc<CachedSelectionOverlays>>,
+    /// Pre-sampled field grid from [`super::ViewerPanel`]'s background
+    /// sampling cache.
+    pub cached_field_grid: Option<Arc<super::field::FieldGrid>>,
+    /// When `true`, [`super::field::FieldOverlay::paint`] never runs
+    /// `sample_grid` synchronously on the UI thread if `cached_field_grid` is
+    /// absent (it waits for the background task to land).
+    pub async_field_sampling: bool,
 }
 
 /// Everything the pixel readout reads (`INSP-3`).
@@ -1407,6 +1698,18 @@ impl GeometryOverlay {
     }
 
     fn rects(&self, ctx: &OverlayContext) -> Vec<CompRect> {
+        if let Some(cached) = ctx.cached_selection.as_ref() {
+            return match self.scope {
+                BboxScope::Node => cached.node_rects.to_vec(),
+                BboxScope::Layer => {
+                    if ctx.layer_selection.layers().len() < 2 {
+                        Vec::new()
+                    } else {
+                        cached.layer_rects.to_vec()
+                    }
+                }
+            };
+        }
         if ctx.resolved().is_none() {
             return Vec::new();
         }
@@ -1583,6 +1886,9 @@ impl PathEditOverlay {
     fn overlay(&self, ctx: &OverlayContext) -> Option<super::PathOverlay> {
         if !matches!(ctx.tool, Some(ToolKind::Select | ToolKind::Pen)) {
             return None;
+        }
+        if let Some(cached) = ctx.cached_selection.as_ref() {
+            return cached.path_overlay.as_deref().cloned();
         }
         let (document, resolution, playback) = ctx.resolved()?;
         selected_path_overlay(
@@ -3186,6 +3492,9 @@ mod tests {
             // templates is tested against the same snapshot it always was;
             // `param_context` supplies the real one.
             registry: None,
+            cached_selection: None,
+            cached_field_grid: None,
+            async_field_sampling: false,
         }
     }
 

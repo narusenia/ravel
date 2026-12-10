@@ -20,16 +20,54 @@ use std::collections::HashMap;
 
 #[test]
 fn checkerboard_cells_stay_screen_space_sized_across_zoomed_frames() {
-    for (width, height) in [(320.0, 180.0), (1280.0, 720.0)] {
+    // Tile pixels encode fixed 12 px cells with alternating parity across the
+    // whole tile and across tile boundaries (even cell count per tile edge).
+    assert_eq!(CHECKER_TILE_CELLS % 2, 0);
+    let (side, pixels) = build_checkerboard_tile_pixels();
+    assert_eq!(side, CHECKER_TILE_PX as u32);
+    let cell = CHECKER_CELL_PX as usize;
+    let px_at = |x: usize, y: usize| -> [u8; 4] {
+        let off = (y * side as usize + x) * 4;
+        [
+            pixels[off],
+            pixels[off + 1],
+            pixels[off + 2],
+            pixels[off + 3],
+        ]
+    };
+    let light = px_at(0, 0);
+    let dark = px_at(cell, 0);
+    assert_ne!(light, dark, "adjacent cells must alternate color");
+    // Same color across the whole first 12 px cell, then flip at x = 12.
+    assert_eq!(px_at(cell - 1, 0), light);
+    assert_eq!(px_at(0, cell - 1), light);
+    assert_eq!(px_at(0, cell), dark);
+    assert_eq!(px_at(cell, cell), light);
+    // Tile edge wraps back to opposite parity so tiling is seamless.
+    assert_eq!(px_at(side as usize - 1, 0), dark);
+
+    // Every emitted tile has the fixed screen-space tile extent regardless of
+    // frame size.
+    for (width, height) in [(320.0, 180.0), (1280.0, 720.0), (1920.0, 1080.0)] {
         let tiles = checkerboard_tiles(width, height, (0.0, 0.0, width, height));
-        assert!(tiles.iter().any(|(_, _, w, h, _)| {
-            (*w - CHECKER_CELL_PX).abs() < f32::EPSILON
-                && (*h - CHECKER_CELL_PX).abs() < f32::EPSILON
-        }));
-        assert!(tiles.iter().all(|(_, _, w, h, _)| {
-            *w > 0.0 && *w <= CHECKER_CELL_PX && *h > 0.0 && *h <= CHECKER_CELL_PX
+        assert!(!tiles.is_empty());
+        assert!(tiles.iter().all(|(_, _, w, h)| {
+            (*w - CHECKER_TILE_PX).abs() < f32::EPSILON
+                && (*h - CHECKER_TILE_PX).abs() < f32::EPSILON
         }));
     }
+
+    // 1080p per-cell painting used to emit 160 × 90 = 14,400 quads; tiled
+    // rendering reduces that by more than two orders of magnitude.
+    let fhd_tiles = checkerboard_tiles(1920.0, 1080.0, (0.0, 0.0, 1920.0, 1080.0));
+    let per_cell_quads =
+        (1920.0 / CHECKER_CELL_PX).ceil() as usize * (1080.0 / CHECKER_CELL_PX).ceil() as usize;
+    assert_eq!(per_cell_quads, 14_400);
+    assert!(
+        fhd_tiles.len() * 100 < per_cell_quads,
+        "1080p checkerboard should emit orders of magnitude fewer quads than 14,400 (got {})",
+        fhd_tiles.len()
+    );
 
     let visible = checkerboard_tiles(
         1920.0 * 32.0,
@@ -37,9 +75,93 @@ fn checkerboard_cells_stay_screen_space_sized_across_zoomed_frames() {
         (30_000.0, 17_000.0, 31_000.0, 17_800.0),
     );
     assert!(
-        visible.len() < 6_000,
-        "painting work is bounded by the visible panel, not zoomed frame area"
+        visible.len() < 100,
+        "painting work is bounded by the visible panel, not zoomed frame area (got {})",
+        visible.len()
     );
+}
+
+#[test]
+fn selection_overlay_cache_skips_recomputation_during_static_playback() {
+    let rect = square_node((100.0, 200.0), 80.0);
+    let node_id = rect.id;
+    let graph = Graph::new().add_node(rect).unwrap();
+    let (mut ctx, path) = geometry_context(graph.clone(), &[node_id]);
+
+    let mut cache = overlay::SelectionOverlayCache::default();
+    let first = cache.resolve(&ctx, 1, 1, 1);
+    assert_eq!(cache.recomputations(), 1);
+    assert_eq!(first.node_rects.len(), 1);
+
+    // Advance playback across frames with a fresh EvalResults map holding the
+    // same evaluated geometry Arc (static node + static layer shell).
+    let shared_entries: HashMap<_, _> = ctx
+        .results
+        .values
+        .iter()
+        .map(|(k, v)| (k.clone(), Arc::clone(v)))
+        .collect();
+    for frame in 1..=10 {
+        ctx.playback = Some(super::super::PlaybackPosition {
+            frame,
+            fps: FrameRate::new(30, 1),
+        });
+        ctx.results = overlay::EvalResults::new(shared_entries.clone());
+        let cached = cache.resolve(&ctx, 1, 1, 1);
+        assert!(Arc::ptr_eq(&first, &cached));
+    }
+    assert_eq!(
+        cache.recomputations(),
+        1,
+        "bbox calculation must not re-run during playback when selection and geometry are unchanged"
+    );
+
+    // A document revision bump invalidates the cache.
+    let _ = cache.resolve(&ctx, 2, 1, 1);
+    assert_eq!(cache.recomputations(), 2);
+
+    // A selection revision bump invalidates the cache.
+    let _ = cache.resolve(&ctx, 2, 2, 1);
+    assert_eq!(cache.recomputations(), 3);
+
+    // A fresh geometry Arc at the same frame invalidates the cache.
+    ctx.results = evaluated_results(&graph, &path);
+    let _ = cache.resolve(&ctx, 2, 2, 1);
+    assert_eq!(cache.recomputations(), 4);
+
+    // A layer with keyframed transform position IS time-varying, so advancing
+    // frames recomputes while repainting the same frame still hits the cache.
+    let mut doc = ctx.document.clone().unwrap();
+    let old_comp = doc.get_composition(path.comp).unwrap();
+    let mut layer = old_comp.get_layer(path.layer).unwrap().clone();
+    let mut curve = ravel_core::animation::KeyframeCurve::new();
+    curve.insert(0, 0.0, ravel_core::animation::Interpolation::Linear);
+    curve.insert(30, 300.0, ravel_core::animation::Interpolation::Linear);
+    layer.transform.position[0] = ravel_core::animation::AnimationChannel::keyframes(curve);
+    let mut comp = Composition::new(
+        old_comp.id,
+        old_comp.name.clone(),
+        old_comp.resolution,
+        old_comp.frame_rate,
+        old_comp.duration_frames,
+    );
+    comp.layers.push_back(layer);
+    doc = doc.with_composition(comp);
+    ctx.document = Some(doc);
+
+    let frame10 = cache.resolve(&ctx, 3, 2, 1);
+    assert_eq!(cache.recomputations(), 5);
+    let frame10_again = cache.resolve(&ctx, 3, 2, 1);
+    assert!(Arc::ptr_eq(&frame10, &frame10_again));
+    assert_eq!(cache.recomputations(), 5);
+
+    ctx.playback = Some(super::super::PlaybackPosition {
+        frame: 15,
+        fps: FrameRate::new(30, 1),
+    });
+    let frame15 = cache.resolve(&ctx, 3, 2, 1);
+    assert_eq!(cache.recomputations(), 6);
+    assert_ne!(frame10.node_rects[0].x, frame15.node_rects[0].x);
 }
 
 fn shape_node(type_key: &str, params: &[(&str, ParameterValue)]) -> Node {
@@ -187,7 +309,12 @@ fn publish_geometry_results(project: &Entity<ProjectState>, cx: &mut TestAppCont
     for comp in document.compositions.values() {
         for layer in &comp.layers {
             let network = NetworkPath::layer(comp.id, layer.id);
-            values.extend(evaluated_results(&layer.network, &network).values);
+            values.extend(
+                evaluated_results(&layer.network, &network)
+                    .values
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Arc::clone(v))),
+            );
         }
     }
     cx.update(|cx| cx.set_global(overlay::EvalResults::new(values)));
@@ -2166,7 +2293,12 @@ fn snap_context() -> (OverlayContext, CompId, Vec<LayerId>) {
     let mut values = HashMap::new();
     for layer in &comp.layers {
         let network = NetworkPath::layer(comp.id, layer.id);
-        values.extend(evaluated_results(&layer.network, &network).values);
+        values.extend(
+            evaluated_results(&layer.network, &network)
+                .values
+                .iter()
+                .map(|(k, v)| (k.clone(), Arc::clone(v))),
+        );
     }
     let comp_id = comp.id;
     let ctx = OverlayContext {
@@ -6282,7 +6414,12 @@ fn stacked_layers_context(centers: &[(f32, f32)]) -> (OverlayContext, CompId, Ve
     let mut values = HashMap::new();
     for layer in &layers {
         let path = NetworkPath::layer(comp.id, layer.id);
-        values.extend(evaluated_results(&layer.network, &path).values);
+        values.extend(
+            evaluated_results(&layer.network, &path)
+                .values
+                .iter()
+                .map(|(k, v)| (k.clone(), Arc::clone(v))),
+        );
     }
     let ctx = OverlayContext {
         resolution: Some((1920, 1080)),

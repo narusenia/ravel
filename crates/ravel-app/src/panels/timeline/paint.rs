@@ -32,8 +32,8 @@ use ravel_widgets::{
 
 use super::interaction::{KeyframeRef, PointerHint, TimelineDrag, drag_cursor, graph_pointer_hint};
 use super::rows::{
-    LAYER_ROW_HEIGHT, PROPERTY_ROW_HEIGHT, RowHit, iter_layer_rows, layer_blocks,
-    total_layer_height, visible_blocks,
+    LAYER_ROW_HEIGHT, LayerBlock, PROPERTY_ROW_HEIGHT, RowHit, iter_layer_rows, layer_blocks,
+    visible_blocks,
 };
 use super::toolbar::{make_toggle, nav_button};
 use super::{
@@ -212,18 +212,19 @@ impl TimelineGpuiPanel {
         theme_colors: &Colors,
         bpm: BpmGrid,
         area_origin: crate::panels::shared::CapturedCell<(f32, f32)>,
-        cx: &App,
+        blocks: Arc<[LayerBlock]>,
+        content_height: f32,
+        cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        let state = self.state.clone();
+        let panel = cx.entity().downgrade();
         let colors = *theme_colors;
         // Bars outline every selected layer (REQ-UI-013 multi-selection).
         let selected_layers: Vec<LayerId> = layer_selection(cx).layers().to_vec();
-        let selected_keyframes = self.selected_keyframes.clone();
         let preparing_layers: HashSet<LayerId> = self
             .audio
             .as_ref()
             .map(|audio| {
-                state
+                self.state
                     .layers()
                     .filter(|layer| audio.read(cx).is_layer_preparing(layer.id))
                     .map(|layer| layer.id)
@@ -240,7 +241,6 @@ impl TimelineGpuiPanel {
             } => Some((*start, *current)),
             _ => None,
         };
-        let content_height = total_layer_height(&self.state);
         let cursor = self.pointer_hint.cursor();
         let active_drag_cursor = drag_cursor(&self.drag);
 
@@ -248,182 +248,197 @@ impl TimelineGpuiPanel {
             move |bounds, _window, _cx| {
                 area_origin.set((bounds.origin.x.into(), bounds.origin.y.into()));
                 (
-                    state,
                     selected_layers,
-                    selected_keyframes,
                     rubber_band,
                     preparing_layers,
                     preparing_label,
                 )
             },
             move |bounds,
-                  (
-                state,
-                selected_layers,
-                selected_keyframes,
-                rubber_band,
-                preparing_layers,
-                preparing_label,
-            ),
+                  (selected_layers, rubber_band, preparing_layers, preparing_label),
                   window,
                   cx| {
-                let ppf = state.pixels_per_frame();
-                let scroll = state.scroll_offset();
+                let Some(panel_entity) = panel.upgrade() else {
+                    return;
+                };
                 let area_width: f32 = bounds.size.width.into();
+                let mut bar_labels: Vec<(String, Pixels, Pixels, Pixels)> = Vec::new();
+                let mut mute_washes: Vec<Bounds<Pixels>> = Vec::new();
+                let playhead_x;
+                {
+                    let panel = panel_entity.read(cx);
+                    let state = &panel.state;
+                    let selected_keyframes = &panel.selected_keyframes;
 
-                window.paint_quad(fill(bounds, colors.background));
-                paint_beat_lines(&state, bpm, bounds, window);
+                    let ppf = state.pixels_per_frame();
+                    let scroll = state.scroll_offset();
 
-                // Vertical culling, the counterpart of the horizontal culling
-                // the bars already do. The canvas is as tall as the whole
-                // stack, so its bounds say nothing about what is on screen; the
-                // content mask is the scroll container's clip rect, which is
-                // exactly the visible window and is re-read on every paint.
-                let clip = window.content_mask().bounds;
-                let visible_top: f32 = (clip.origin.y - bounds.origin.y).into();
-                let visible_bottom: f32 = visible_top + f32::from(clip.size.height);
-                let blocks = layer_blocks(&state);
-                for block in visible_blocks(&blocks, Some((visible_top, visible_bottom))) {
-                    let Some(layer) = state.layer(block.id) else {
-                        continue;
-                    };
-                    for (hit, range) in iter_layer_rows(&state, layer, block.y) {
-                        let y = bounds.origin.y + px(range.start);
-                        match hit {
-                            RowHit::LayerBar(_) => {
-                                let lane_border = Bounds::new(
-                                    point(bounds.origin.x, y + px(LAYER_ROW_HEIGHT) - px(1.0)),
-                                    size(bounds.size.width, px(1.0)),
-                                );
-                                window.paint_quad(fill(lane_border, colors.border));
+                    window.paint_quad(fill(bounds, colors.background));
+                    paint_beat_lines(state, bpm, bounds, window);
 
-                                let bar_x = (layer.start_frame as f64 - scroll) * ppf;
-                                let bar_w = layer.duration() as f64 * ppf;
-
-                                if bar_x + bar_w >= 0.0 && bar_x < area_width as f64 {
-                                    let x = bounds.origin.x + px(bar_x.max(0.0) as f32);
-                                    let visible_w = if bar_x < 0.0 { bar_w + bar_x } else { bar_w };
-                                    let w =
-                                        px(visible_w.min(area_width as f64 - bar_x.max(0.0))
-                                            as f32);
-
-                                    let bar_color = layer_color(layer, &colors);
-                                    let bar_bounds = Bounds::new(
-                                        point(x, y + px(2.0)),
-                                        size(w, px(LAYER_ROW_HEIGHT - 4.0)),
+                    // Vertical culling, the counterpart of the horizontal culling
+                    // the bars already do. The canvas is as tall as the whole
+                    // stack, so its bounds say nothing about what is on screen; the
+                    // content mask is the scroll container's clip rect, which is
+                    // exactly the visible window and is re-read on every paint.
+                    let clip = window.content_mask().bounds;
+                    let visible_top: f32 = (clip.origin.y - bounds.origin.y).into();
+                    let visible_bottom: f32 = visible_top + f32::from(clip.size.height);
+                    for block in visible_blocks(&blocks, Some((visible_top, visible_bottom))) {
+                        let Some(layer) = state.layer(block.id) else {
+                            continue;
+                        };
+                        for (hit, range) in iter_layer_rows(state, layer, block.y) {
+                            let y = bounds.origin.y + px(range.start);
+                            match hit {
+                                RowHit::LayerBar(_) => {
+                                    let lane_border = Bounds::new(
+                                        point(bounds.origin.x, y + px(LAYER_ROW_HEIGHT) - px(1.0)),
+                                        size(bounds.size.width, px(1.0)),
                                     );
-                                    window.paint_quad(
-                                        fill(bar_bounds, bar_color)
-                                            .corner_radii(px(LAYER_BAR_CORNER_RADIUS)),
-                                    );
+                                    window.paint_quad(fill(lane_border, colors.border));
 
-                                    if selected_layers.contains(&layer.id) {
-                                        window.paint_quad(
-                                            outline(
-                                                bar_bounds,
-                                                colors.foreground,
-                                                BorderStyle::default(),
-                                            )
-                                            .corner_radii(px(LAYER_BAR_CORNER_RADIUS))
-                                            .border_widths(px(2.0)),
+                                    let bar_x = (layer.start_frame as f64 - scroll) * ppf;
+                                    let bar_w = layer.duration() as f64 * ppf;
+
+                                    if bar_x + bar_w >= 0.0 && bar_x < area_width as f64 {
+                                        let x = bounds.origin.x + px(bar_x.max(0.0) as f32);
+                                        let visible_w =
+                                            if bar_x < 0.0 { bar_w + bar_x } else { bar_w };
+                                        let w =
+                                            px(visible_w.min(area_width as f64 - bar_x.max(0.0))
+                                                as f32);
+
+                                        let bar_color = layer_color(layer, &colors);
+                                        let bar_bounds = Bounds::new(
+                                            point(x, y + px(2.0)),
+                                            size(w, px(LAYER_ROW_HEIGHT - 4.0)),
                                         );
+                                        window.paint_quad(
+                                            fill(bar_bounds, bar_color)
+                                                .corner_radii(px(LAYER_BAR_CORNER_RADIUS)),
+                                        );
+
+                                        if selected_layers.contains(&layer.id) {
+                                            window.paint_quad(
+                                                outline(
+                                                    bar_bounds,
+                                                    colors.foreground,
+                                                    BorderStyle::default(),
+                                                )
+                                                .corner_radii(px(LAYER_BAR_CORNER_RADIUS))
+                                                .border_widths(px(2.0)),
+                                            );
+                                        }
+
+                                        if bar_w > 40.0 {
+                                            let bar_top = y + px(2.0);
+                                            let bar_h = LAYER_ROW_HEIGHT - 4.0;
+                                            let label = if preparing_layers.contains(&layer.id) {
+                                                format!("{} · {preparing_label}", layer.name)
+                                            } else {
+                                                layer.name.clone()
+                                            };
+                                            bar_labels.push((
+                                                label,
+                                                x + px(LAYER_TEXT_PADDING),
+                                                bar_top + px((bar_h - 11.0) / 2.0 - 1.0),
+                                                px(bar_h),
+                                            ));
+                                        }
                                     }
 
-                                    if bar_w > 40.0 {
-                                        let bar_top = y + px(2.0);
-                                        let bar_h = LAYER_ROW_HEIGHT - 4.0;
-                                        let label = if preparing_layers.contains(&layer.id) {
-                                            format!("{} · {preparing_label}", layer.name)
-                                        } else {
-                                            layer.name.clone()
-                                        };
-                                        paint_bar_label(
-                                            &label,
-                                            x + px(LAYER_TEXT_PADDING),
-                                            bar_top + px((bar_h - 11.0) / 2.0 - 1.0),
-                                            px(bar_h),
-                                            &colors,
-                                            window,
-                                            cx,
-                                        );
+                                    if layer.muted {
+                                        mute_washes.push(Bounds::new(
+                                            point(bounds.origin.x, y),
+                                            size(bounds.size.width, px(LAYER_ROW_HEIGHT)),
+                                        ));
                                     }
                                 }
-
-                                if layer.muted {
-                                    let mute_bounds = Bounds::new(
-                                        point(bounds.origin.x, y),
-                                        size(bounds.size.width, px(LAYER_ROW_HEIGHT)),
+                                RowHit::PropertyGroup(..) => {
+                                    let prop_border = Bounds::new(
+                                        point(
+                                            bounds.origin.x,
+                                            y + px(PROPERTY_ROW_HEIGHT) - px(1.0),
+                                        ),
+                                        size(bounds.size.width, px(1.0)),
                                     );
                                     window.paint_quad(fill(
-                                        mute_bounds,
+                                        prop_border,
                                         Hsla {
-                                            alpha: 0.5,
-                                            ..colors.background
+                                            alpha: 0.3,
+                                            ..colors.border
                                         },
                                     ));
                                 }
-                            }
-                            RowHit::PropertyGroup(..) => {
-                                let prop_border = Bounds::new(
-                                    point(bounds.origin.x, y + px(PROPERTY_ROW_HEIGHT) - px(1.0)),
-                                    size(bounds.size.width, px(1.0)),
-                                );
-                                window.paint_quad(fill(
-                                    prop_border,
-                                    Hsla {
-                                        alpha: 0.3,
-                                        ..colors.border
-                                    },
-                                ));
-                            }
-                            RowHit::Channel(_, row_id, component) => {
-                                let ch_border = Bounds::new(
-                                    point(bounds.origin.x, y + px(PROPERTY_ROW_HEIGHT) - px(1.0)),
-                                    size(bounds.size.width, px(1.0)),
-                                );
-                                window.paint_quad(fill(
-                                    ch_border,
-                                    Hsla {
-                                        alpha: 0.15,
-                                        ..colors.border
-                                    },
-                                ));
+                                RowHit::Channel(_, row_id, component) => {
+                                    let ch_border = Bounds::new(
+                                        point(
+                                            bounds.origin.x,
+                                            y + px(PROPERTY_ROW_HEIGHT) - px(1.0),
+                                        ),
+                                        size(bounds.size.width, px(1.0)),
+                                    );
+                                    window.paint_quad(fill(
+                                        ch_border,
+                                        Hsla {
+                                            alpha: 0.15,
+                                            ..colors.border
+                                        },
+                                    ));
 
-                                for frame in keyframes::row_key_frames(layer, &row_id, component) {
-                                    let kf_x = (keyframes::comp_frame_for_key(layer, frame) as f64
-                                        - scroll)
-                                        * ppf;
-                                    if kf_x >= 0.0 && kf_x < area_width as f64 {
-                                        let is_selected =
-                                            selected_keyframes.contains(&KeyframeRef {
-                                                layer: layer.id,
-                                                row: row_id.clone(),
-                                                component,
-                                                frame,
-                                            });
-                                        paint_diamond(
-                                            bounds.origin.x + px(kf_x as f32),
-                                            y + px(PROPERTY_ROW_HEIGHT / 2.0),
-                                            if is_selected {
-                                                colors.foreground
-                                            } else {
-                                                colors.primary
-                                            },
-                                            window,
-                                        );
+                                    for frame in
+                                        keyframes::row_key_frames(layer, &row_id, component)
+                                    {
+                                        let kf_x = (keyframes::comp_frame_for_key(layer, frame)
+                                            as f64
+                                            - scroll)
+                                            * ppf;
+                                        if kf_x >= 0.0 && kf_x < area_width as f64 {
+                                            let is_selected =
+                                                selected_keyframes.contains(&KeyframeRef {
+                                                    layer: layer.id,
+                                                    row: row_id.clone(),
+                                                    component,
+                                                    frame,
+                                                });
+                                            paint_diamond(
+                                                bounds.origin.x + px(kf_x as f32),
+                                                y + px(PROPERTY_ROW_HEIGHT / 2.0),
+                                                if is_selected {
+                                                    colors.foreground
+                                                } else {
+                                                    colors.primary
+                                                },
+                                                window,
+                                            );
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                // The end of the composition, over the bars but under the
-                // playhead: the bars stay readable, the playhead stays found.
-                paint_out_of_range(&state, bounds, &colors, window);
+                    playhead_x = (state.playhead() as f64 - scroll) * ppf;
+                }
+                for (label, x, y, max_h) in &bar_labels {
+                    paint_bar_label(label, *x, *y, *max_h, &colors, window, cx);
+                }
+                for mute_bounds in mute_washes {
+                    window.paint_quad(fill(
+                        mute_bounds,
+                        Hsla {
+                            alpha: 0.5,
+                            ..colors.background
+                        },
+                    ));
+                }
+                // The end of the composition, over the bars and labels but
+                // under the playhead: the bars stay readable, the playhead
+                // stays found.
+                paint_out_of_range(&panel_entity.read(cx).state, bounds, &colors, window);
 
                 // Playhead
-                let playhead_x = (state.playhead() as f64 - scroll) * ppf;
                 if playhead_x >= 0.0 && (playhead_x as f32) < area_width {
                     let ph_bounds = Bounds::new(
                         point(
@@ -472,11 +487,12 @@ impl TimelineGpuiPanel {
         &self,
         theme_colors: &Colors,
         area_origin: crate::panels::shared::CapturedCell<(f32, f32)>,
+        content_height: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let state = self.state.clone();
         let colors = *theme_colors;
-        let content_height = total_layer_height(&self.state).max(LAYER_ROW_HEIGHT);
+        let content_height = content_height.max(LAYER_ROW_HEIGHT);
+        let playhead_x = self.state.frame_to_x(self.state.playhead() as i64);
         let resolved = selected_timeline_curves(&self.state);
         let has_live_curves = !resolved.is_empty();
         let auto_value_bounds = curve_value_bounds(&resolved)
@@ -493,7 +509,9 @@ impl TimelineGpuiPanel {
             drag_value_bounds.unwrap_or_else(|| self.curve_value_range.resolved(auto_value_bounds));
         let graph_size = self.graph_area_size.clone();
         let grid = curve_grid_canvas(
-            self.state.clone(),
+            self.state.pixels_per_frame(),
+            self.state.scroll_offset(),
+            self.state.frame_rate(),
             value_bounds,
             colors,
             self.show_curve_grid && has_live_curves,
@@ -574,10 +592,8 @@ impl TimelineGpuiPanel {
                     move |bounds, _window, _cx| {
                         area_origin.set((bounds.origin.x.into(), bounds.origin.y.into()));
                         graph_size.set((bounds.size.width.into(), bounds.size.height.into()));
-                        state
                     },
-                    move |bounds, state, window, _cx| {
-                        let playhead_x = state.frame_to_x(state.playhead() as i64);
+                    move |bounds, (), window, _cx| {
                         let area_width: f32 = bounds.size.width.into();
                         if playhead_x >= 0.0 && playhead_x < area_width as f64 {
                             window.paint_quad(fill(
@@ -751,7 +767,12 @@ impl TimelineGpuiPanel {
         }
     }
 
-    pub(super) fn build_layer_headers(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn build_layer_headers(
+        &mut self,
+        blocks: &[LayerBlock],
+        total_height: f32,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let theme = cx.tokens().clone();
         // Every selected layer is highlighted, not just the primary one
         // (REQ-UI-013 multi-selection).
@@ -775,9 +796,7 @@ impl TimelineGpuiPanel {
         // scale with the layer count rather than with the viewport
         // (`MED-UI-03`). The rows above and below are replaced by two spacers,
         // so the scroll extent and every row's position are unchanged.
-        let blocks = layer_blocks(&self.state);
-        let total_height = blocks.last().map_or(0.0, |block| block.y + block.height);
-        let visible = visible_blocks(&blocks, self.visible_content_y());
+        let visible = visible_blocks(blocks, self.visible_content_y());
         let lead = visible.first().map_or(0.0, |block| block.y);
         let trail = visible
             .last()
@@ -1212,7 +1231,10 @@ impl TimelineGpuiPanel {
                 .child(SharedString::from(t!("timeline.empty.no_composition")))
                 .into_any_element();
         }
-        let content_height = total_layer_height(&self.state);
+        // Compute the vertical layer layout once per render and share it with
+        // both the header column and the layer/curve canvas (`MED-UI-09`).
+        let blocks: Arc<[LayerBlock]> = layer_blocks(&self.state).into();
+        let content_height = blocks.last().map_or(0.0, |block| block.y + block.height);
         let is_playing = cx
             .try_global::<crate::playback::PlaybackControllerHandle>()
             .and_then(|handle| handle.0.upgrade())
@@ -1223,16 +1245,26 @@ impl TimelineGpuiPanel {
         let view_mode = self.state.view_mode();
         let right_pane = match view_mode {
             TimelineViewMode::Bars => self
-                .build_layer_area(&theme.colors, bpm, self.area_origin.clone(), cx)
+                .build_layer_area(
+                    &theme.colors,
+                    bpm,
+                    self.area_origin.clone(),
+                    Arc::clone(&blocks),
+                    content_height,
+                    cx,
+                )
                 .into_any_element(),
             TimelineViewMode::Graph => self
-                .build_curve_editor_shell(&theme.colors, self.area_origin.clone(), cx)
+                .build_curve_editor_shell(
+                    &theme.colors,
+                    self.area_origin.clone(),
+                    content_height,
+                    cx,
+                )
                 .into_any_element(),
         };
-        let layer_headers = self.build_layer_headers(cx);
+        let layer_headers = self.build_layer_headers(&blocks, content_height, cx);
         let entity = cx.entity().clone();
-        let menu_state = self.state.clone();
-        let menu_selection = self.selected_keyframes.clone();
         let last_right_click = self.last_right_click.clone();
         let menu_area_origin = self.area_origin.clone();
         let drop_highlight = theme.colors.drop_target;
@@ -1478,30 +1510,42 @@ impl TimelineGpuiPanel {
                                 let entity = entity.clone();
                                 move |menu, window, cx| {
                                     let (content_x, content_y) = last_right_click.get();
-                                    let row_hit = (view_mode == TimelineViewMode::Bars)
-                                        .then(|| {
-                                            super::rows::row_at_content_y_in(&menu_state, content_y)
-                                        })
-                                        .flatten();
-                                    let layer_hit = if view_mode == TimelineViewMode::Graph {
-                                        None
-                                    } else if content_x < 0.0 {
-                                        match &row_hit {
-                                            Some(RowHit::LayerBar(layer)) => Some(*layer),
-                                            _ => None,
-                                        }
-                                    } else {
-                                        TimelineGpuiPanel::bar_hit_in(
-                                            &menu_state,
-                                            content_x as f64,
-                                            content_y,
-                                        )
-                                        .map(|(layer, _)| layer)
+                                    let (row_hit, layer_hit) = {
+                                        let panel = entity.read(cx);
+                                        let row_hit = (view_mode == TimelineViewMode::Bars)
+                                            .then(|| {
+                                                super::rows::row_at_content_y_in(
+                                                    &panel.state,
+                                                    content_y,
+                                                )
+                                            })
+                                            .flatten();
+                                        let layer_hit = if view_mode == TimelineViewMode::Graph {
+                                            None
+                                        } else if content_x < 0.0 {
+                                            match &row_hit {
+                                                Some(RowHit::LayerBar(layer)) => Some(*layer),
+                                                _ => None,
+                                            }
+                                        } else {
+                                            TimelineGpuiPanel::bar_hit_in(
+                                                &panel.state,
+                                                content_x as f64,
+                                                content_y,
+                                            )
+                                            .map(|(layer, _)| layer)
+                                        };
+                                        (row_hit, layer_hit)
                                     };
                                     let mut menu = menu;
 
                                     if let Some(layer_id) = layer_hit {
-                                        if let Some(layer) = menu_state.layer(layer_id) {
+                                        let layer_flags = entity
+                                            .read(cx)
+                                            .state
+                                            .layer(layer_id)
+                                            .map(|l| (l.solo, l.muted, l.locked));
+                                        if let Some((solo, muted, locked)) = layer_flags {
                                             let duplicate_entity = entity.clone();
                                             menu = menu.item(
                                                 PopupMenuItem::new(t!(
@@ -1521,15 +1565,17 @@ impl TimelineGpuiPanel {
                                             // when this row is part of it, so it
                                             // is only unavailable when every
                                             // target is locked.
-                                            let all_locked = entity
-                                                .read(cx)
-                                                .operation_targets(layer_id, cx)
-                                                .iter()
-                                                .all(|target| {
-                                                    menu_state
-                                                        .layer(*target)
-                                                        .is_none_or(|layer| layer.locked)
-                                                });
+                                            let all_locked = {
+                                                let panel = entity.read(cx);
+                                                panel.operation_targets(layer_id, cx).iter().all(
+                                                    |target| {
+                                                        panel
+                                                            .state
+                                                            .layer(*target)
+                                                            .is_none_or(|layer| layer.locked)
+                                                    },
+                                                )
+                                            };
                                             menu = menu.item(
                                                 PopupMenuItem::new(t!(
                                                     "timeline.menu.delete_layer"
@@ -1549,7 +1595,7 @@ impl TimelineGpuiPanel {
                                                 .separator()
                                                 .item(
                                                     PopupMenuItem::new(t!("timeline.menu.solo"))
-                                                        .checked(layer.solo)
+                                                        .checked(solo)
                                                         .on_click(move |_, _window, cx| {
                                                             solo_entity.update(cx, |this, cx| {
                                                                 this.toggle_solo(layer_id, cx);
@@ -1558,7 +1604,7 @@ impl TimelineGpuiPanel {
                                                 )
                                                 .item(
                                                     PopupMenuItem::new(t!("timeline.menu.mute"))
-                                                        .checked(layer.muted)
+                                                        .checked(muted)
                                                         .on_click(move |_, _window, cx| {
                                                             mute_entity.update(cx, |this, cx| {
                                                                 this.toggle_mute(layer_id, cx);
@@ -1567,7 +1613,7 @@ impl TimelineGpuiPanel {
                                                 )
                                                 .item(
                                                     PopupMenuItem::new(t!("timeline.menu.lock"))
-                                                        .checked(layer.locked)
+                                                        .checked(locked)
                                                         .on_click(move |_, _window, cx| {
                                                             lock_entity.update(cx, |this, cx| {
                                                                 this.toggle_lock(layer_id, cx);
@@ -1578,15 +1624,20 @@ impl TimelineGpuiPanel {
                                     } else if let Some(RowHit::Channel(layer, row, component)) =
                                         row_hit
                                     {
-                                        if let Some(frame) =
-                                            TimelineGpuiPanel::keyframe_at_content_x_in(
-                                                &menu_state,
-                                                layer,
-                                                &row,
-                                                component,
-                                                content_x as f64,
+                                        let (hit_frame, comp_frame) = {
+                                            let panel = entity.read(cx);
+                                            (
+                                                TimelineGpuiPanel::keyframe_at_content_x_in(
+                                                    &panel.state,
+                                                    layer,
+                                                    &row,
+                                                    component,
+                                                    content_x as f64,
+                                                ),
+                                                panel.state.x_to_frame(content_x as f64),
                                             )
-                                        {
+                                        };
+                                        if let Some(frame) = hit_frame {
                                             let clicked = KeyframeRef {
                                                 layer,
                                                 row,
@@ -1594,8 +1645,10 @@ impl TimelineGpuiPanel {
                                                 frame,
                                             };
                                             let delete_entity = entity.clone();
-                                            let delete_selection =
-                                                menu_selection.contains(&clicked);
+                                            let delete_selection = entity
+                                                .read(cx)
+                                                .selected_keyframes
+                                                .contains(&clicked);
                                             menu = menu.item(
                                                 PopupMenuItem::new(t!(
                                                     "timeline.menu.delete_keyframe"
@@ -1615,8 +1668,6 @@ impl TimelineGpuiPanel {
                                             );
                                         } else {
                                             let add_entity = entity.clone();
-                                            let comp_frame =
-                                                menu_state.x_to_frame(content_x as f64);
                                             menu = menu.item(
                                                 PopupMenuItem::new(t!(
                                                     "timeline.menu.add_keyframe"
@@ -1714,12 +1765,17 @@ impl TimelineGpuiPanel {
                                             );
                                         }
 
-                                        if let Some(channel) =
-                                            menu_state.selected_channels().first().cloned()
-                                        {
+                                        let (first_channel, comp_frame, no_channels) = {
+                                            let panel = entity.read(cx);
+                                            let channels = panel.state.selected_channels();
+                                            (
+                                                channels.first().cloned(),
+                                                panel.state.x_to_frame(content_x as f64),
+                                                channels.is_empty(),
+                                            )
+                                        };
+                                        if let Some(channel) = first_channel {
                                             let add_entity = entity.clone();
-                                            let comp_frame =
-                                                menu_state.x_to_frame(content_x as f64);
                                             menu = menu.item(
                                                 PopupMenuItem::new(t!(
                                                     "timeline.menu.add_keyframe"
@@ -1747,7 +1803,7 @@ impl TimelineGpuiPanel {
                                                 PopupMenuItem::new(t!(
                                                     "timeline.menu.select_all_keyframes"
                                                 ))
-                                                .disabled(menu_state.selected_channels().is_empty())
+                                                .disabled(no_channels)
                                                 .on_click(move |_, _window, cx| {
                                                     select_entity.update(cx, |this, cx| {
                                                         this.select_all_displayed_keyframes(cx);
@@ -1919,7 +1975,9 @@ pub(super) fn graph_transform(
 }
 
 pub(super) fn curve_grid_canvas(
-    state: TimelinePanel,
+    ppf: f64,
+    scroll: f64,
+    frame_rate: ravel_core::types::FrameRate,
     value_bounds: (f64, f64),
     colors: Colors,
     visible: bool,
@@ -1936,9 +1994,7 @@ pub(super) fn curve_grid_canvas(
                 return;
             }
 
-            let ppf = state.pixels_per_frame();
-            let scroll = state.scroll_offset();
-            let (minor_frames, major_frames) = tick_intervals(ppf, state.frame_rate());
+            let (minor_frames, major_frames) = tick_intervals(ppf, frame_rate);
             if minor_frames > 0 && major_frames > 0 {
                 let first = scroll.floor().max(0.0) as u64;
                 let last = first.saturating_add((width as f64 / ppf).ceil() as u64 + 1);

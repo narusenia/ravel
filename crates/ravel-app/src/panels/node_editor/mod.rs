@@ -154,6 +154,8 @@ fn toggle_components_key(channels: &mut [AnimationChannel], frame: u64) -> bool 
 }
 
 pub struct NodeEditorPanel {
+    /// Instance id in the dock layout, used by visibility gates (`LOW-UI-02`).
+    instance: ravel_ui::layout::PanelInstanceId,
     /// The app-wide document state; `None` only when the panel outlives it.
     project: Option<Entity<ProjectState>>,
     /// Ownership path of the network being edited; `None` until a network
@@ -168,7 +170,7 @@ pub struct NodeEditorPanel {
     /// Consolidated layout, label, timing, and text-width caches for `graph`.
     render_cache: GraphRenderCache,
     viewport: Viewport,
-    selected_edges: HashSet<EdgeId>,
+    selected_edges: Arc<HashSet<EdgeId>>,
     /// Whether the node bodies draw their parameter rows (PGRP-5), mirrored
     /// from [`super::ShowNodeParamValuesState`].
     show_param_values: bool,
@@ -209,6 +211,8 @@ pub struct NodeEditorPanel {
     doc_dirty_while_hidden: bool,
     /// Records skipped layer-selection changes while hidden behind another tab.
     layers_dirty_while_hidden: bool,
+    /// Records skipped `NodeEvalTimings` updates while hidden behind another tab (`LOW-UI-02`).
+    timings_dirty_while_hidden: bool,
     #[allow(dead_code)]
     timings_sub: Subscription,
     #[allow(dead_code)]
@@ -324,9 +328,14 @@ impl NodeEditorPanel {
                 if this.context.is_none() {
                     return;
                 }
+                if !super::is_instance_visible(this.instance, cx) {
+                    this.timings_dirty_while_hidden = true;
+                    return;
+                }
+                this.timings_dirty_while_hidden = false;
                 let timings = Self::collect_readouts(&this.graph, cx);
-                if timings != this.render_cache.displayed_timings {
-                    this.render_cache.displayed_timings = timings;
+                if timings != *this.render_cache.displayed_timings {
+                    this.render_cache.displayed_timings = Arc::new(timings);
                     cx.notify();
                 }
             });
@@ -339,16 +348,28 @@ impl NodeEditorPanel {
         // the graph itself, so the extra `refresh_from_document` is for the
         // other case only: the selection did not move and the document did.
         let visibility_sub = super::on_became_visible(instance, cx, |this, cx| {
-            if !this.doc_dirty_while_hidden && !this.layers_dirty_while_hidden {
+            let sync_pending = this.doc_dirty_while_hidden || this.layers_dirty_while_hidden;
+            let timings_pending = this.timings_dirty_while_hidden;
+            if !sync_pending && !timings_pending {
                 return;
             }
             this.doc_dirty_while_hidden = false;
             this.layers_dirty_while_hidden = false;
-            let already_open = this.selection_names_open_network(cx);
-            this.follow_layer_selection(cx);
-            if already_open {
-                this.refresh_from_document(cx);
-                cx.notify();
+            this.timings_dirty_while_hidden = false;
+            if sync_pending {
+                let already_open = this.selection_names_open_network(cx);
+                this.follow_layer_selection(cx);
+                if already_open {
+                    this.refresh_from_document(cx);
+                    cx.notify();
+                }
+            }
+            if timings_pending && this.context.is_some() {
+                let timings = Self::collect_readouts(&this.graph, cx);
+                if timings != *this.render_cache.displayed_timings {
+                    this.render_cache.displayed_timings = Arc::new(timings);
+                    cx.notify();
+                }
             }
         });
 
@@ -395,6 +416,7 @@ impl NodeEditorPanel {
         super::register_node_editor(instance, cx.entity().downgrade(), cx);
 
         Self {
+            instance,
             project,
             context: None,
             graph: Graph::new(),
@@ -405,7 +427,7 @@ impl NodeEditorPanel {
                 y: 50.0,
                 zoom: 1.0,
             },
-            selected_edges: HashSet::new(),
+            selected_edges: Arc::default(),
             show_param_values: super::show_node_param_values(cx),
             render_cache: GraphRenderCache::default(),
             edge_style: crate::app_settings::resolved(cx).node_editor_edge_style,
@@ -429,6 +451,7 @@ impl NodeEditorPanel {
             project_sub,
             doc_dirty_while_hidden: false,
             layers_dirty_while_hidden: false,
+            timings_dirty_while_hidden: false,
             timings_sub,
             visibility_sub,
             param_values_sub,
@@ -561,12 +584,12 @@ impl NodeEditorPanel {
         if !keep_selection {
             self.clear_selected_nodes(cx);
         }
-        self.selected_edges.clear();
+        self.selected_edges = Arc::default();
         self.refresh_from_document(cx);
         // `refresh_from_document` above only rebuilds the caches when the
         // graph actually moved; opening a network whose graph happens to
         // equal the previous one still has to re-resolve the readouts.
-        self.render_cache.displayed_timings = Self::collect_readouts(&self.graph, cx);
+        self.render_cache.displayed_timings = Arc::new(Self::collect_readouts(&self.graph, cx));
         self.fit_view();
         self.notify_properties_selection(cx);
         cx.notify();
@@ -621,17 +644,13 @@ impl NodeEditorPanel {
         self.dismiss_palette(cx);
         self.cancel_port_rename(cx);
         self.port_error = None;
-        self.render_cache.node_sizes.clear();
-        self.render_cache.node_categories.clear();
-        self.render_cache.node_labels.clear();
-        self.render_cache.label_widths.clear();
-        self.render_cache.displayed_timings.clear();
+        self.render_cache.clear();
         // Reopening the same network yields the same node ids: without this,
         // an open popover would resurrect over the reopened node with no
         // dwell.
         self.hover_popover.cancel();
         self.clear_selected_nodes(cx);
-        self.selected_edges.clear();
+        self.selected_edges = Arc::default();
         self.notify_properties_selection(cx);
         cx.notify();
     }
@@ -705,7 +724,9 @@ impl NodeEditorPanel {
                 self.set_selected_nodes(sel, cx);
             }
             let edge_ids: HashSet<EdgeId> = self.graph.edges().map(|e| e.id).collect();
-            self.selected_edges.retain(|id| edge_ids.contains(id));
+            if self.selected_edges.iter().any(|id| !edge_ids.contains(id)) {
+                Arc::make_mut(&mut self.selected_edges).retain(|id| edge_ids.contains(id));
+            }
             if before > 0 {
                 // Any graph change can alter the selected nodes' values,
                 // exposure, or driven state (undo/redo, external edits):
@@ -898,7 +919,7 @@ impl NodeEditorPanel {
             );
         }
         self.clear_selected_nodes(cx);
-        self.selected_edges.clear();
+        self.selected_edges = Arc::default();
     }
 
     /// Toggle one parameter input port as one structural Document undo step.
@@ -1109,7 +1130,7 @@ impl NodeEditorPanel {
         }
         match ravel_core::network::collapse_to_subnet(self.graph.clone(), targets.iter().copied()) {
             Ok((graph, subnet)) => {
-                self.selected_edges.clear();
+                self.selected_edges = Arc::default();
                 self.set_selected_nodes(std::iter::once(subnet).collect(), cx);
                 self.commit_graph(graph, None, cx);
                 // The commit writes `self.graph` directly, so the document
@@ -1139,7 +1160,7 @@ impl NodeEditorPanel {
             Ok(graph) => {
                 let extracted: HashSet<NodeId> =
                     graph.node_ids().filter(|id| !before.contains(id)).collect();
-                self.selected_edges.clear();
+                self.selected_edges = Arc::default();
                 self.set_selected_nodes(extracted, cx);
                 self.commit_graph(graph, None, cx);
                 self.invalidate_port_interactions(cx);
@@ -2081,8 +2102,8 @@ impl Render for NodeEditorPanel {
         let graph = self.graph.clone();
         let viewport = self.viewport;
         let selected = Self::selected_nodes(cx);
-        let selected_edges = self.selected_edges.clone();
-        let node_sizes = self.render_cache.node_sizes.clone();
+        let selected_edges = Arc::clone(&self.selected_edges);
+        let node_sizes = Arc::clone(&self.render_cache.node_sizes);
         let canvas_origin = self.canvas_origin.clone();
         let edge_style = self.edge_style;
         let flow = self.flow_direction;
@@ -2123,12 +2144,15 @@ impl Render for NodeEditorPanel {
 
         let entity = cx.entity().downgrade();
         let add_node_menu = self.add_node_menu.clone();
-        // Per-node load readouts, header tints and labels: all three are
-        // functions of the displayed graph and are rebuilt when it changes
-        // (`refresh_graph_caches`), so a repaint only clones them.
-        let timings = self.render_cache.displayed_timings.clone();
-        let categories = self.render_cache.node_categories.clone();
-        let labels = self.render_cache.node_labels.clone();
+        // Per-node load readouts, header tints, labels, parameter text, and
+        // z-order: all are functions of the displayed graph and are rebuilt when
+        // it changes (`refresh_graph_caches`), so a repaint only bumps `Arc`
+        // refcounts (`MED-UI-08`, `LOW-UI-01`).
+        let timings = Arc::clone(&self.render_cache.displayed_timings);
+        let categories = Arc::clone(&self.render_cache.node_categories);
+        let labels = Arc::clone(&self.render_cache.node_labels);
+        let param_texts = Arc::clone(&self.render_cache.param_texts);
+        let z_order = Arc::clone(&self.render_cache.z_order);
         // The very flag `node_sizes` above was measured with, so the picture
         // and the geometry can never disagree.
         let show_param_values = self.show_param_values;
@@ -2743,6 +2767,7 @@ impl Render for NodeEditorPanel {
                         );
                         painting::paint_nodes(
                             &graph,
+                            &z_order,
                             &viewport,
                             &bounds,
                             &selected,
@@ -2750,6 +2775,7 @@ impl Render for NodeEditorPanel {
                             &timings,
                             &categories,
                             &labels,
+                            &param_texts,
                             show_param_values,
                             flow,
                             &colors,

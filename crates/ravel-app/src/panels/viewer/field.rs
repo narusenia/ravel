@@ -21,12 +21,14 @@
 //!   point is mapped back through the inverse of the layer's compositing
 //!   transform before sampling, so the picture follows the layer.
 
+use std::sync::Arc;
+
 use gpui::Hsla;
 use ravel_core::composition::transform::Affine;
 use ravel_core::eval::EvalContext;
 use ravel_core::geometry::{AttributeArray, AttributeType};
 use ravel_core::id::{DataTypeId, NodeId, OutputPortIndex};
-use ravel_core::types::{Vec2, magnitude};
+use ravel_core::types::{NodeData, Vec2, magnitude};
 use ravel_geometry::{FieldSample, FieldValue};
 use ravel_ui::document::NetworkPath;
 
@@ -352,6 +354,230 @@ pub fn selected_field_node(ctx: &OverlayContext) -> Option<(NetworkPath, NodeId,
     Some((network, node_id, port))
 }
 
+/// Premise key identifying one sampled [`FieldGrid`].
+///
+/// Captures the selected field target, the evaluated `FieldValue` `Arc`
+/// identity (held alive to prevent ABA pointer reuse), the layer-local frame,
+/// fps, evaluation/composition resolutions, inverse layer shell, and the
+/// screen-derived grid dimensions `(cols, rows)`. Panning and hovering keep
+/// every field of this key identical, so neither triggers resampling.
+#[derive(Clone)]
+pub(super) struct FieldSampleKey {
+    network: NetworkPath,
+    node: NodeId,
+    output: OutputPortIndex,
+    field_ref: Arc<dyn NodeData>,
+    local_frame: u64,
+    fps: (u32, u32),
+    eval_resolution: (u32, u32),
+    comp_resolution: (u32, u32),
+    to_local_bits: [u32; 6],
+    grid_dims: (usize, usize),
+}
+
+impl PartialEq for FieldSampleKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.network == other.network
+            && self.node == other.node
+            && self.output == other.output
+            && Arc::ptr_eq(&self.field_ref, &other.field_ref)
+            && self.local_frame == other.local_frame
+            && self.fps == other.fps
+            && self.eval_resolution == other.eval_resolution
+            && self.comp_resolution == other.comp_resolution
+            && self.to_local_bits == other.to_local_bits
+            && self.grid_dims == other.grid_dims
+    }
+}
+
+impl Eq for FieldSampleKey {}
+
+/// Self-contained background sampling job built from an [`OverlayContext`] and
+/// the on-screen frame dimensions.
+pub(super) struct FieldSampleJob {
+    pub(super) key: FieldSampleKey,
+    rect: CompRect,
+    to_local: Affine,
+    eval: EvalContext,
+}
+
+impl FieldSampleJob {
+    /// Sample the field on a background thread.
+    pub(super) fn run(self) -> Option<FieldGrid> {
+        let field = self.key.field_ref.downcast_ref::<FieldValue>()?;
+        let (cols, rows) = self.key.grid_dims;
+        Some(sample_grid(
+            field,
+            self.rect,
+            cols,
+            rows,
+            &self.to_local,
+            &self.eval,
+        ))
+    }
+}
+
+/// Panel-owned cache for the active field overlay's sampled [`FieldGrid`].
+///
+/// Accepts background results only when their [`FieldSampleKey`] still matches
+/// the currently requested premise (stale results from superseded frames,
+/// fields, or zooms are dropped at acceptance).
+#[derive(Default)]
+pub(super) struct FieldGridCache {
+    cached: Option<(FieldSampleKey, Arc<FieldGrid>)>,
+    inflight: Option<FieldSampleKey>,
+    #[cfg(test)]
+    sample_launches: usize,
+}
+
+/// Decision returned by [`FieldGridCache::request`] for a target premise key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FieldSampleAction {
+    /// The cached grid already matches `key` (any stale in-flight request for
+    /// another key has been invalidated).
+    Hit,
+    /// An in-flight background job already matches `key`; wait for it.
+    Inflight,
+    /// Neither cache nor in-flight matches `key`; launch a new background job.
+    Sample,
+}
+
+impl FieldGridCache {
+    pub(super) fn clear(&mut self) {
+        self.cached = None;
+        self.inflight = None;
+    }
+
+    pub(super) fn clear_inflight(&mut self) {
+        self.inflight = None;
+    }
+
+    pub(super) fn cached_grid_for(&self, key: &FieldSampleKey) -> Option<Arc<FieldGrid>> {
+        let (cached_key, grid) = self.cached.as_ref()?;
+        (cached_key == key).then(|| Arc::clone(grid))
+    }
+
+    /// Reconcile `key` against the cached grid and any in-flight request.
+    ///
+    /// On a cache hit, any in-flight request for a *different* key is cleared so
+    /// its late completion cannot overwrite the valid cached grid (e.g. zooming
+    /// 100% → 200% → 100% before the 200% job completes).
+    pub(super) fn request(&mut self, key: &FieldSampleKey) -> FieldSampleAction {
+        if self
+            .cached
+            .as_ref()
+            .is_some_and(|(cached_key, _)| cached_key == key)
+        {
+            if self
+                .inflight
+                .as_ref()
+                .is_some_and(|inflight_key| inflight_key != key)
+            {
+                self.inflight = None;
+            }
+            return FieldSampleAction::Hit;
+        }
+        if self
+            .inflight
+            .as_ref()
+            .is_some_and(|inflight_key| inflight_key == key)
+        {
+            return FieldSampleAction::Inflight;
+        }
+        FieldSampleAction::Sample
+    }
+
+    #[cfg(test)]
+    pub(super) fn needs_sample(&self, key: &FieldSampleKey) -> bool {
+        if self
+            .cached
+            .as_ref()
+            .is_some_and(|(cached_key, _)| cached_key == key)
+        {
+            return false;
+        }
+        if self
+            .inflight
+            .as_ref()
+            .is_some_and(|inflight_key| inflight_key == key)
+        {
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn mark_inflight(&mut self, key: FieldSampleKey) {
+        self.inflight = Some(key);
+        #[cfg(test)]
+        {
+            self.sample_launches += 1;
+        }
+    }
+
+    /// Accept a completed background grid only if its premise key still matches
+    /// the latest in-flight request.
+    pub(super) fn accept(&mut self, key: FieldSampleKey, grid: FieldGrid) -> bool {
+        if self.inflight.as_ref() != Some(&key) {
+            return false;
+        }
+        self.inflight = None;
+        self.cached = Some((key, Arc::new(grid)));
+        true
+    }
+
+    #[cfg(test)]
+    pub(super) fn sample_launches(&self) -> usize {
+        self.sample_launches
+    }
+}
+
+/// Build the premise key and sampling inputs for the currently selected field
+/// node, or `None` when the field overlay has nothing to sample.
+pub(super) fn prepare_field_sample(
+    ctx: &OverlayContext,
+    frame_size: (f32, f32),
+) -> Option<FieldSampleJob> {
+    if ctx.field_display == FieldDisplay::Off {
+        return None;
+    }
+    let (network, node, output) = selected_field_node(ctx)?;
+    let (document, resolution, _) = ctx.resolved()?;
+    let value = ctx.eval_result(&EvalTarget {
+        network: network.clone(),
+        node,
+        output,
+    })?;
+    value.downcast_ref::<FieldValue>()?;
+    let shell = super::layer_shell(ctx, document, network.comp, network.layer)?;
+    let to_local = shell.inverse()?;
+    let eval = field_eval_context(ctx, document, &network, resolution)?;
+    let grid_dims = grid_dimensions(frame_size.0, frame_size.1);
+    let key = FieldSampleKey {
+        network,
+        node,
+        output,
+        field_ref: value,
+        local_frame: eval.frame,
+        fps: (eval.fps.num, eval.fps.den),
+        eval_resolution: eval.resolution,
+        comp_resolution: resolution,
+        to_local_bits: to_local.0.map(f32::to_bits),
+        grid_dims,
+    };
+    let rect = CompRect {
+        x: 0.0,
+        y: 0.0,
+        w: resolution.0 as f32,
+        h: resolution.1 as f32,
+    };
+    Some(FieldSampleJob {
+        key,
+        rect,
+        to_local,
+        eval,
+    })
+}
+
 /// Draws the selected node's `FIELD` output over the composition.
 pub struct FieldOverlay;
 
@@ -394,44 +620,31 @@ impl ViewerOverlay for FieldOverlay {
         if ctx.field_display == FieldDisplay::Off {
             return;
         }
-        let Some((network, node, output)) = selected_field_node(ctx) else {
+        if let Some(grid) = ctx.cached_field_grid.as_ref() {
+            paint_grid(
+                grid,
+                ctx.field_display,
+                ctx.field_map,
+                ctx.field_opacity,
+                painter,
+            );
             return;
-        };
-        let Some((document, resolution, _)) = ctx.resolved() else {
+        }
+        if ctx.async_field_sampling {
+            // The live Viewer samples the grid on a background thread and
+            // repaints when it lands; never stall the UI thread here.
             return;
-        };
-        let Some(value) = ctx.eval_result(&EvalTarget {
-            network: network.clone(),
-            node,
-            output,
-        }) else {
-            // No result yet: draw nothing rather than a field of zeroes.
-            return;
-        };
-        let Some(field) = value.downcast_ref::<FieldValue>() else {
-            return;
-        };
-        let Some(shell) = super::layer_shell(ctx, document, network.comp, network.layer) else {
-            return;
-        };
-        // A degenerate shell (a zero scale) has no inverse, so there is no
-        // composition point that maps to a field coordinate.
-        let Some(to_local) = shell.inverse() else {
-            return;
-        };
+        }
         let frame = painter.frame();
-        let (cols, rows) =
-            grid_dimensions(f32::from(frame.size.width), f32::from(frame.size.height));
-        let rect = CompRect {
-            x: 0.0,
-            y: 0.0,
-            w: resolution.0 as f32,
-            h: resolution.1 as f32,
-        };
-        let Some(eval) = field_eval_context(ctx, document, &network, resolution) else {
+        let Some(job) = prepare_field_sample(
+            ctx,
+            (f32::from(frame.size.width), f32::from(frame.size.height)),
+        ) else {
             return;
         };
-        let grid = sample_grid(field, rect, cols, rows, &to_local, &eval);
+        let Some(grid) = job.run() else {
+            return;
+        };
         paint_grid(
             &grid,
             ctx.field_display,
@@ -1146,5 +1359,151 @@ mod tests {
         );
         // Cell centre 12.5 in composition space is 12.5 - 40 in the layer's.
         assert_eq!(grid.scalars().unwrap()[0], -27.5);
+    }
+
+    #[test]
+    fn field_cache_reuses_grid_on_hover_and_pan_without_resampling() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct CountingField(Arc<AtomicUsize>);
+        impl ravel_geometry::Field for CountingField {
+            fn sample(&self, sample: &FieldSample) -> AttributeArray {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                AttributeArray::F32(sample.positions.iter().map(|p| p.0).collect())
+            }
+            fn byte_size(&self) -> u64 {
+                0
+            }
+        }
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let node = node_with_output("field.noise", DataTypeId::FIELD);
+        let node_id = node.id;
+        let mut ctx = context(vec![node], vec![node_id]);
+        let path = ctx.selection.as_ref().unwrap().path.clone().unwrap();
+        let field_arc: Arc<dyn NodeData> = Arc::new(FieldValue::new(CountingField(calls.clone())));
+        ctx.results = EvalResults::new(std::collections::HashMap::from([(
+            (path.segments(), node_id),
+            Arc::clone(&field_arc),
+        )]));
+
+        let mut cache = FieldGridCache::default();
+        let frame_size = (640.0, 360.0);
+
+        // Initial sample populates the cache.
+        let job = prepare_field_sample(&ctx, frame_size).expect("field job");
+        assert!(cache.needs_sample(&job.key));
+        let key = job.key.clone();
+        cache.mark_inflight(key.clone());
+        let grid = job.run().expect("sampled grid");
+        assert!(cache.accept(key.clone(), grid));
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+
+        // Simulated hover and pan redraws: frame origin moves, size/field/frame stay the same.
+        ctx.async_field_sampling = true;
+        ctx.cached_field_grid = cache.cached_grid_for(&key);
+        for pan_x in [0.0f32, 42.0, -120.0, 250.0] {
+            let job = prepare_field_sample(&ctx, frame_size).expect("field job");
+            assert!(
+                !cache.needs_sample(&job.key),
+                "pan/hover must hit the cached field grid"
+            );
+            let mut painter = OverlayPainter::new(
+                gpui::Bounds {
+                    origin: gpui::point(gpui::px(pan_x), gpui::px(18.0)),
+                    size: gpui::size(gpui::px(frame_size.0), gpui::px(frame_size.1)),
+                },
+                (1920, 1080),
+            );
+            FieldOverlay.paint(&ctx, &mut painter);
+            assert!(!painter.finish().is_empty());
+        }
+        assert_eq!(
+            calls.load(Ordering::Relaxed),
+            1,
+            "sample_grid must not run again on hover or pan redraws"
+        );
+        assert_eq!(cache.sample_launches(), 1);
+    }
+
+    #[test]
+    fn field_cache_drops_stale_background_result_on_premise_mismatch() {
+        let node = node_with_output("field.noise", DataTypeId::FIELD);
+        let node_id = node.id;
+        let mut ctx = context(vec![node], vec![node_id]);
+        let path = ctx.selection.as_ref().unwrap().path.clone().unwrap();
+        ctx.results = EvalResults::new(std::collections::HashMap::from([(
+            (path.segments(), node_id),
+            Arc::new(FieldValue::new(RampField)) as Arc<dyn NodeData>,
+        )]));
+
+        let mut cache = FieldGridCache::default();
+        let job_frame_0 = prepare_field_sample(&ctx, (320.0, 180.0)).expect("job 0");
+        let key_0 = job_frame_0.key.clone();
+        cache.mark_inflight(key_0.clone());
+
+        // Advance to frame 5 before frame 0's background job completes.
+        ctx.playback = Some(crate::panels::PlaybackPosition {
+            frame: 5,
+            fps: ravel_core::types::FrameRate::new(30, 1),
+        });
+        let job_frame_5 = prepare_field_sample(&ctx, (320.0, 180.0)).expect("job 5");
+        let key_5 = job_frame_5.key.clone();
+        assert!(cache.needs_sample(&key_5));
+        cache.mark_inflight(key_5.clone());
+
+        // Late completion from frame 0 must be dropped.
+        let stale_grid = job_frame_0.run().expect("grid 0");
+        assert!(!cache.accept(key_0, stale_grid));
+        assert!(cache.cached_grid_for(&key_5).is_none());
+
+        // Frame 5's completion is accepted.
+        let fresh_grid = job_frame_5.run().expect("grid 5");
+        assert!(cache.accept(key_5.clone(), fresh_grid));
+        assert!(cache.cached_grid_for(&key_5).is_some());
+    }
+
+    /// Caching at 100%, zooming to 200% (in-flight), and returning to 100%
+    /// before the 200% job completes must cancel the 200% in-flight premise so
+    /// its late completion cannot overwrite the valid 100% grid.
+    #[test]
+    fn field_cache_hit_invalidates_different_inflight_request() {
+        let node = node_with_output("field.noise", DataTypeId::FIELD);
+        let node_id = node.id;
+        let mut ctx = context(vec![node], vec![node_id]);
+        let path = ctx.selection.as_ref().unwrap().path.clone().unwrap();
+        ctx.results = EvalResults::new(std::collections::HashMap::from([(
+            (path.segments(), node_id),
+            Arc::new(FieldValue::new(RampField)) as Arc<dyn NodeData>,
+        )]));
+
+        let mut cache = FieldGridCache::default();
+
+        // Populate cache at 100% (640x360).
+        let job_100 = prepare_field_sample(&ctx, (640.0, 360.0)).expect("job 100");
+        let key_100 = job_100.key.clone();
+        assert_eq!(cache.request(&key_100), FieldSampleAction::Sample);
+        cache.mark_inflight(key_100.clone());
+        let grid_100 = job_100.run().expect("grid 100");
+        assert!(cache.accept(key_100.clone(), grid_100));
+        let cached_100 = cache.cached_grid_for(&key_100).expect("cached 100%");
+
+        // Zoom to 200% (1280x720): launches a new in-flight request.
+        let job_200 = prepare_field_sample(&ctx, (1280.0, 720.0)).expect("job 200");
+        let key_200 = job_200.key.clone();
+        assert_eq!(cache.request(&key_200), FieldSampleAction::Sample);
+        cache.mark_inflight(key_200.clone());
+        // Duplicate request for 200% while in-flight is deduplicated.
+        assert_eq!(cache.request(&key_200), FieldSampleAction::Inflight);
+
+        // Return to 100% before 200% finishes: hits the 100% cache and clears
+        // the superseded 200% in-flight key.
+        assert_eq!(cache.request(&key_100), FieldSampleAction::Hit);
+
+        // Late completion from 200% must be rejected and leave 100% intact.
+        let grid_200 = job_200.run().expect("grid 200");
+        assert!(!cache.accept(key_200, grid_200));
+        let still_100 = cache.cached_grid_for(&key_100).expect("100% still cached");
+        assert!(Arc::ptr_eq(&cached_100, &still_100));
     }
 }

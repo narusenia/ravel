@@ -178,7 +178,25 @@ pub(super) fn iter_timeline_rows<'a>(
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    static LAYER_BLOCKS_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(super) fn reset_layer_blocks_calls() {
+    LAYER_BLOCKS_CALLS.with(|c| c.set(0));
+}
+
+#[cfg(test)]
+pub(super) fn layer_blocks_calls() -> usize {
+    LAYER_BLOCKS_CALLS.with(|c| c.get())
+}
+
 pub(super) fn layer_blocks(state: &TimelinePanel) -> Vec<LayerBlock> {
+    #[cfg(test)]
+    LAYER_BLOCKS_CALLS.with(|c| c.set(c.get() + 1));
+
     let mut blocks = Vec::new();
     let mut y = 0.0f32;
     for layer in state.layers().rev() {
@@ -205,6 +223,7 @@ pub(super) fn visible_blocks(blocks: &[LayerBlock], window: Option<(f32, f32)>) 
     &blocks[first..end.max(first)]
 }
 
+#[cfg(test)]
 pub(super) fn total_layer_height(state: &TimelinePanel) -> f32 {
     layer_blocks(state)
         .last()

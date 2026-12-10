@@ -166,8 +166,7 @@ fn timings_publication_repaints_the_node_editor(cx: &mut TestAppContext) {
     // evaluation's durations repaints the panel without any document change.
     cx.update(|cx| {
         let mut timings = NodeEvalTimings::default();
-        timings
-            .0
+        std::sync::Arc::make_mut(&mut timings.0)
             .insert(harness.displayed_node, Duration::from_micros(750));
         cx.set_global(timings);
     });
@@ -180,10 +179,9 @@ fn timings_publication_repaints_the_node_editor(cx: &mut TestAppContext) {
     let displayed_baseline = harness.probe.read_with(cx, |probe, _cx| probe.repaints);
     cx.update(|cx| {
         let mut timings = NodeEvalTimings::default();
-        timings
-            .0
-            .insert(harness.displayed_node, Duration::from_micros(750));
-        timings.0.insert(NodeId::next(), Duration::from_micros(900));
+        let map = std::sync::Arc::make_mut(&mut timings.0);
+        map.insert(harness.displayed_node, Duration::from_micros(750));
+        map.insert(NodeId::next(), Duration::from_micros(900));
         cx.set_global(timings);
     });
     cx.run_until_parked();
@@ -200,8 +198,7 @@ fn timings_publication_repaints_the_node_editor(cx: &mut TestAppContext) {
     let closed_baseline = harness.probe.read_with(cx, |probe, _cx| probe.repaints);
     cx.update(|cx| {
         let mut timings = NodeEvalTimings::default();
-        timings
-            .0
+        std::sync::Arc::make_mut(&mut timings.0)
             .insert(harness.displayed_node, Duration::from_micros(1_200));
         cx.set_global(timings);
     });
@@ -227,7 +224,7 @@ fn only_a_visible_readout_change_repaints_the_node_editor(cx: &mut TestAppContex
         let node = harness.displayed_node;
         cx.update(|cx| {
             let mut timings = NodeEvalTimings::default();
-            timings.0.insert(node, Duration::from_micros(micros));
+            std::sync::Arc::make_mut(&mut timings.0).insert(node, Duration::from_micros(micros));
             cx.set_global(timings);
         });
         cx.run_until_parked();

@@ -58,6 +58,6 @@
 |---|---|---|---|---|---|
 | OVERHAUL-4-01 | GPU パイプライン性能改善（Uniform リング・3D バッファプール・プール帳簿、SWEEP-2-02〜2-04） | REQ-GPU-001 | OVERHAUL-2-05 | ✅ | #675 |
 | OVERHAUL-4-02 | 評価器・フォント・書き出し・音声ホットパス改善（SWEEP-2-06〜2-15） | REQ-CORE-006, REQ-RENDER-001 | OVERHAUL-1-04 | ✅ | #683 |
-| OVERHAUL-4-03 | UI 描画ボトルネック解消（NodeEditor LOD・Viewer・FieldOverlay・Properties/Timeline/Outliner、SWEEP-2-16〜2-22） | REQ-UI-001 | OVERHAUL-3-03 | 🟡 | — |
-| OVERHAUL-4-04 | ロケールスナップショット・NodeEditor 言語切替・detach 窓位置（SWEEP-4-08〜4-10；UI 視認性・サーフェス・Properties 再設計の SWEEP-4-01〜4-07 / HIGH-47 は M12 へ発展統合） | REQ-UI-001 | OVERHAUL-4-03 | ⬜ | — |
+| OVERHAUL-4-03 | UI 描画ボトルネック解消（NodeEditor LOD・Viewer・FieldOverlay・Properties/Timeline/Outliner、SWEEP-2-16〜2-22） | REQ-UI-001 | OVERHAUL-3-03 | ✅ | #684 |
+| OVERHAUL-4-04 | ロケールスナップショット・NodeEditor 言語切替・detach 窓位置（SWEEP-4-08〜4-10；UI 視認性・サーフェス・Properties 再設計の SWEEP-4-01〜4-07 / HIGH-47 は M12 へ発展統合） | REQ-UI-001 | OVERHAUL-4-03 | 🟡 | — |
 | OVERHAUL-4-05 | GPU 喪失・自動保存・エラー診断・操作正しさ・rustdoc 警告の回収（SWEEP-5-01〜5-17, 5-21〜5-24） | REQ-PROJ-002, REQ-GPU-001 | OVERHAUL-4-04 | ⬜ | — |

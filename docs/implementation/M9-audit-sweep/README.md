@@ -58,13 +58,13 @@
 | SWEEP-2-13 | 音声トラック構築を UI スレッドから外す | — | SWEEP-2-12 | ✅ | #683 |
 | SWEEP-2-14 | ミキサとリサンプラの確保 | — | 波 1 | ✅ | #683 |
 | SWEEP-2-15 | 音声の mute / solo 規則と失敗の記憶 | — | 波 1 | ✅ | #683 |
-| SWEEP-2-16 | NodeEditor グリッドの LOD | — | 波 1 | ⬜ | — |
-| SWEEP-2-17 | NodeEditor の描画あたりのコスト | — | SWEEP-2-16, SWEEP-2-04 | ⬜ | — |
-| SWEEP-2-18 | Viewer の再描画コスト | — | 波 1 | ⬜ | — |
-| SWEEP-2-19 | FieldOverlay のキャッシュと非同期化 | — | SWEEP-2-18 | ⬜ | — |
-| SWEEP-2-20 | Properties の render の深いクローン | — | 波 1 | ⬜ | — |
-| SWEEP-2-21 | Timeline の render の二重計算 | — | 波 1 | ⬜ | — |
-| SWEEP-2-22 | Outliner の全行構築 | — | 波 1 | ⬜ | — |
+| SWEEP-2-16 | NodeEditor グリッドの LOD | — | 波 1 | ✅ | #684 |
+| SWEEP-2-17 | NodeEditor の描画あたりのコスト | — | SWEEP-2-16, SWEEP-2-04 | ✅ | #684 |
+| SWEEP-2-18 | Viewer の再描画コスト | — | 波 1 | ✅ | #684 |
+| SWEEP-2-19 | FieldOverlay のキャッシュと非同期化 | — | SWEEP-2-18 | ✅ | #684 |
+| SWEEP-2-20 | Properties の render の深いクローン | — | 波 1 | ✅ | #684 |
+| SWEEP-2-21 | Timeline の render の二重計算 | — | 波 1 | ✅ | #684 |
+| SWEEP-2-22 | Outliner の全行構築 | — | 波 1 | ✅ | #684 |
 | SWEEP-3-01 | ravel-core の分割境界を決める（設計） | — | 波 2 | ✅ | #676 |
 | SWEEP-3-02 | 組み込みテンプレートをプロセッサの隣へ | — | PLUG-1 | ✅ | #668 |
 | SWEEP-3-03 | ravel-core の分割の実施（lock） | — | SWEEP-3-01, SWEEP-3-02 | ✅ | #676 |

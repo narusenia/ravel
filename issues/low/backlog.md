@@ -99,31 +99,6 @@
 
 ## UI レンダリング（軽微）
 
-**LOW-UI-01 | perf | ノードエディタがノードごと・フレームごとにシェイプテキストとパラメータ文字列を整形、エッジは未カリング**
-`crates/ravel-app/src/node_editor/painting.rs:157-239`（`paint_edges` にカリング無し）、
-`:556`, `:605-655`（ポート / パラメータごとの `shape_line` + `format!`）
-`paint_nodes` は画面外ノードをカリングしている（`:353`、良好）が、
-`paint_edges` は完全に画面外のエッジも含め全エッジのベジエ `PathBuilder` を構築する。
-`paint_single_node` は描画ごとにパラメータ値文字列を再整形（`format!("{v:.2}")` 等）し、
-ラベル・各ポート・各パラメータで `shape_line` を呼ぶ。
-GPUI の行レイアウトキャッシュが再シェイプを吸収するが、文字列確保とルックアップは
-ノードごと・フレームごとに繰り返される。
-→ エッジを端点 AABB でカリング。整形済みパラメータ文字列をノードリビジョンでキャッシュ。
-
-**LOW-UI-02 | perf | `NodeEvalTimings` の HashMap が評価更新ごとに2回 clone される**
-`crates/ravel-app/src/project_state.rs:908-916`, `crates/ravel-app/src/panels/node_editor.rs:1638-1641`
-評価結果ごとに `HashMap<NodeId, Duration>` グローバル全体を clone → extend → 再設定し、
-ノードエディタの render がもう一度 clone する。
-→ グローバルを `im::HashMap` か `Arc<HashMap>` にする。ノードエディタ非表示時は更新をスキップ。
-
-**LOW-UI-03 | perf | Viewer の render が毎フレーム選択 bbox / パスオーバーレイをドキュメントから再計算**
-`crates/ravel-app/src/panels/viewer.rs:1528-1577`
-各 `render()` が Document を clone（`im` なので安価）し、`selection_comp_rects`、
-レイヤー bbox の union（レイヤーごとに `world_matrix`）、パスオーバーレイを再計算する。
-paint クロージャの外に正しく置かれているが、再生中はフレームごとに再レンダーされるため
-選択が変わっていなくてもこのジオメトリ計算が 30〜60 回 / 秒走る。
-→ (ドキュメントリビジョン, プレイヘッドフレーム, 選択) をキーに計算結果をキャッシュ。
-
 **LOW-UI-04 | bug | Windows の wgpu レンダラが初回サーフェスサイズに 2^31 を要求する（上流）**
 gpui-ce フォーク `gpui_wgpu/src/wgpu_renderer.rs`（Ravel 側にコードは無い）
 `ZC-7` の実機確認（PR #390）で、ウィンドウ生成のたびに次が出る:
@@ -458,11 +433,6 @@ Detail / Primitive / Point / Instance のどれかに書く値）の分だけ矩
 ---
 
 ## 2026-12 監査の追加項目
-
-**LOW-UI-06 | perf | `OutlinerGpuiPanel::render` が全行クローン＆非仮想化で要素ツリーを構築する**
-`crates/ravel-app/src/panels/outliner.rs:1301-1304`
-Timeline と異なり、`OutlinerGpuiPanel::render` は毎回 `self.rows` を丸ごとクローンし、スクロール領域外の行も含めて全行分の GPUI 要素を生成している。
-→ `Arc` 共有と可視範囲のみの仮想化（または `uniform_list`）にする。
 
 **LOW-APP-35 | ui | Timeline のレイヤー名フォントサイズ（14px）が Outliner / MediaBin（12px）と食い違い、パネル各所が `text_xs()` を直書きしている**
 `crates/ravel-app/src/panels/{timeline.rs:5046, outliner.rs:886, media_bin.rs:605, properties.rs}`

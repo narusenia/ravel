@@ -480,3 +480,45 @@ ffmpeg-the-third が意図的に付けた !Send マーカーを上書きする�
 そこに unsafe impl と不変条件コメントを置いて、外側の構造体は構造的に Send を導出する。
 
 ---
+
+**LOW-UI-01 | perf | ノードエディタがノードごと・フレームごとにシェイプテキストとパラメータ文字列を整形、エッジは未カリング**
+（**解決済み**: `OVERHAUL-4-03` / `SWEEP-2-17`（#684）。`paint_edges` に端点 AABB によるビューポートカリングを導入し、整形済みパラメータ値文字列を `GraphRenderCache::param_value_labels`（`Arc<HashMap<NodeId, Arc<[String]>>>`）でグラフ変更時のみ構築して描画時の毎フレーム整形を撤去した）
+`crates/ravel-app/src/node_editor/painting.rs:157-239`（`paint_edges` にカリング無し）、
+`:556`, `:605-655`（ポート / パラメータごとの `shape_line` + `format!`）
+`paint_nodes` は画面外ノードをカリングしている（`:353`、良好）が、
+`paint_edges` は完全に画面外のエッジも含め全エッジのベジエ `PathBuilder` を構築する。
+`paint_single_node` は描画ごとにパラメータ値文字列を再整形（`format!("{v:.2}")` 等）し、
+ラベル・各ポート・各パラメータで `shape_line` を呼ぶ。
+GPUI の行レイアウトキャッシュが再シェイプを吸収するが、文字列確保とルックアップは
+ノードごと・フレームごとに繰り返される。
+→ エッジを端点 AABB でカリング。整形済みパラメータ文字列をノードリビジョンでキャッシュ。
+
+---
+
+**LOW-UI-02 | perf | `NodeEvalTimings` の HashMap が評価更新ごとに2回 clone される**
+（**解決済み**: `OVERHAUL-4-03` / `SWEEP-2-17`（#684）。`NodeEvalTimings(pub Arc<HashMap<NodeId, Duration>>)` へ変更して変更時のみ `Arc::make_mut` で更新し、`NodeEditorPanel` 側も `displayed_timings` を `Arc` 共有して非表示時の更新を `timings_dirty_while_hidden` で遅延する（`hidden_node_editor_skips_timings_updates_until_visible` / `hidden_node_editor_applies_pending_timings_after_unrelated_doc_edit`））
+`crates/ravel-app/src/project_state.rs:908-916`, `crates/ravel-app/src/panels/node_editor.rs:1638-1641`
+評価結果ごとに `HashMap<NodeId, Duration>` グローバル全体を clone → extend → 再設定し、
+ノードエディタの render がもう一度 clone する。
+→ グローバルを `im::HashMap` か `Arc<HashMap>` にする。ノードエディタ非表示時は更新をスキップ。
+
+---
+
+**LOW-UI-03 | perf | Viewer の render が毎フレーム選択 bbox / パスオーバーレイをドキュメントから再計算**
+（**解決済み**: `OVERHAUL-4-03` / `SWEEP-2-18`（#684）。`SelectionOverlayCache` を導入し、文書リビジョン・解像度・fps・選択リビジョン・ツール種別・選択スコープ内ジオメトリ `Arc` 同一性（時間依存シェル選択時はフレームも含む）で選択 bbox / パスオーバーレイをキャッシュし、ツールバー側の重複 `overlay_context` 構築も排除した）
+`crates/ravel-app/src/panels/viewer.rs:1528-1577`
+各 `render()` が Document を clone（`im` なので安価）し、`selection_comp_rects`、
+レイヤー bbox の union（レイヤーごとに `world_matrix`）、パスオーバーレイを再計算する。
+paint クロージャの外に正しく置かれているが、再生中はフレームごとに再レンダーされるため
+選択が変わっていなくてもこのジオメトリ計算が 30〜60 回 / 秒走る。
+→ (ドキュメントリビジョン, プレイヘッドフレーム, 選択) をキーに計算結果をキャッシュ。
+
+---
+
+**LOW-UI-06 | perf | `OutlinerGpuiPanel::render` が全行クローン＆非仮想化で要素ツリーを構築する**
+（**解決済み**: `OVERHAUL-4-03` / `SWEEP-2-22`（#684）。`OutlinerGpuiPanel::rows` を `Arc<[OutlinerRow]>` 化し、`gpui::uniform_list`（`ListHorizontalSizingBehavior::FitList` + `UniformListScrollHandle`）で可視行だけを仮想化構築するようにした（`outliner_virtualizes_thousand_rows_proportional_to_viewport`））
+`crates/ravel-app/src/panels/outliner.rs:1301-1304`
+Timeline と異なり、`OutlinerGpuiPanel::render` は毎回 `self.rows` を丸ごとクローンし、スクロール領域外の行も含めて全行分の GPUI 要素を生成している。
+→ `Arc` 共有と可視範囲のみの仮想化（または `uniform_list`）にする。
+
+---

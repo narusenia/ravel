@@ -1,5 +1,7 @@
 # [HIGH-46] `PropertiesGpuiPanel::render` が毎レンダーで全セクションと 12 種以上のウィジェット配列をディープクローンしている
 
+> **解決済み**: `OVERHAUL-4-03` / `SWEEP-2-20`（#684）。`PortWidgets` / `ExposedWidgets` と `render` 内の `sections`・12 種以上のウィジェット配列のディープクローンを撤去し、`&self` 借用のままセクション要素を構築してから `accordion.item(...)` へ渡す形に整理した。さらに `PropertiesRenderMeta` を導入し、再生中のフレーム移動では `key_states` を in-place 更新のみ行い、構造メタデータ（`port_states` / `exposed_states` / `param_group_keys`）は `DocumentState::revision` 変化またはターゲット切替時だけ再構築する（`playback_refresh_updates_key_states_in_place_without_rebuilding_structural_meta`、定常 `render` アロケーション 3,054 → 1,636、`properties_steady_state_render_allocations_are_bounded` で固定）。
+
 | 項目 | 内容 |
 | --- | --- |
 | 深刻度 | high |

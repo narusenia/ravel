@@ -1,5 +1,7 @@
 # [HIGH-45] NodeEditor グリッド（最大 8.3 万クワッド）・Viewer チェッカーボード（最大 1.4 万クワッド）・FieldOverlay（UI スレッド同期 4,096 点評価）の描画ボトルネック
 
+> **解決済み**: `OVERHAUL-4-03` / `SWEEP-2-16`, `2-18`, `2-19`（#684）。(1) NodeEditor グリッドに 2 の冪ステップ LOD（最小画面間隔 16px）を導入してドット数を全ズーム域で有界化（`grid_lod_bounds_dot_count_across_all_zooms`）。(2) Viewer チェッカーボードを 288×288（24×24 セル）の事前ラスタライズ `RenderImage` タイル描画へ置き換え、1080p の発行クワッド数を 14,400 → 28 へ削減（`checkerboard_tiling_caps_draw_count_at_1080p`、`on_release` で `drop_image`）。(3) `FieldOverlay` を `FieldGridCache` + `background_executor` で非同期サンプリング化し、`FieldSampleKey` による前提照合（`accept()`）とキャッシュヒット時の別鍵 `inflight` 破棄を導入（`field_cache_hit_invalidates_different_inflight_request`）。
+
 | 項目 | 内容 |
 | --- | --- |
 | 深刻度 | high |

@@ -248,3 +248,29 @@ PR #214（ラベルの `min_w_0().truncate()` 化）でラベルが場所を譲�
 しきい値が要るので、`Vector` 分岐だけの局所修正では収まらない。
 併せて狭幅での境界テストを追加する。
 
+---
+
+## MED-UI-08 | perf | `NodeEditorPanel` が毎レンダーで 5 つのマップをクローンし、エッジ描画に視錐台カリングが無く、ノード描画で毎回ソートする
+
+> **解決済み**: `OVERHAUL-4-03` / `SWEEP-2-17`（#684）。`selected_edges` / `node_sizes` / `displayed_timings` / `node_categories` / `node_labels` / `z_order` / `param_value_labels` を `GraphRenderCache` 内の `Arc` 共有マップへ移し、`render()` 時の複製を `O(1)` 化した。`paint_edges` に端点 AABB カリングを入れ、Z 順リストはグラフ変更時だけ計算してキャッシュする（`graph_derived_caches_are_built_on_graph_change_not_on_render`、`edge_culling_drops_offscreen_edges_and_keeps_crossing_ones`）。1,000 ノード + 999 エッジのズームアウト描画は 8.89 ms → 1.39 ms（6.4×）。
+
+**該当**: `crates/ravel-app/src/panels/node_editor.rs:3689-3736`, `crates/ravel-app/src/node_editor/painting.rs:456-525, 677-705`
+
+- `NodeEditorPanel::render` がキャンバス描画クロージャへ渡すためだけに、`selected_edges`, `node_sizes`, `displayed_timings`, `node_categories`, `node_labels`（`HashMap<NodeId, String>`）の 5 コレクションを毎リペイントで丸ごとクローンしている。
+- `paint_edges`（`painting.rs:456-525`）はビューポート外のエッジをカリングせず、グラフ内の全エッジに対してベジェ曲線と矢印の `PathBuilder::build()` + `paint_path` を毎回実行する。
+- `paint_nodes`（`painting.rs:677-705`）およびヒットテストが毎回 `z_ordered(graph)` を呼び、`Vec` 確保と `O(N log N)` ソートを行う。
+
+**修正方針**: 5 つのマップを `Arc` で共有して `render()` 時の複製を `O(1)` 化する。`paint_edges` に端点バウンディングボックスによるビューポートカリングを入れ、Z 順リストはグラフ構造・選択変更時だけ再計算してキャッシュする。
+
+---
+
+## MED-UI-09 | perf | `TimelineGpuiPanel::render` が毎フレーム `TimelinePanel` 状態と選択キーフレームを 2 回クローンし、`layer_blocks` も 2 回計算している
+
+> **解決済み**: `OVERHAUL-4-03` / `SWEEP-2-21`（#684）。`layer_blocks` を `render_timeline` 冒頭で 1 回だけ `Arc<[LayerBlock]>` として計算し、ヘッダ・レイヤー領域・カーブエディタへ共有する（`render_calls_layer_blocks_once_per_frame`、Bars 4→1 / Graph 3→1）。さらに `build_layer_area` / `build_curve_editor_shell` / `curve_grid_canvas` / `.context_menu(...)` の `self.state`・`self.selected_keyframes` クローンを撤去し、必要な描画・メニュー構築は `panel_entity.read(cx)` から直接読む形にした。
+
+**該当**: `crates/ravel-app/src/panels/timeline.rs:4356-4360, 4424, 4927, 5392-5393`
+
+60 FPS で呼ばれる `TimelineGpuiPanel::render` の 1 回の描画中に、`self.state` と `self.selected_keyframes` を 2 回クローンしている（`menu_state` / `menu_selection` 用 `:5392-5393` と `build_layer_area` 内 `:4356-4360`）。さらに `Self::layer_blocks(&self.state)` も `build_layer_headers`（`:4927`）と `build_layer_area`（`:4424`）で 2 回計算している。
+
+**修正方針**: `layer_blocks` は `render()` 冒頭で 1 回だけ計算して共有し、`state` / `selected_keyframes` は `Arc` 共有または必要なフィールドのみの軽量スナップショットに置き換える。
+

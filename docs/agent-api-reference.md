@@ -186,7 +186,7 @@ Rules: `.agents/rules/gpui.md`.
 |---|---|
 | `workspace` `window_host` `workspace_layouts` `layout_persist` `title_bar` `splash` | windows, docking host, workspace presets |
 | `project_state/` | `ProjectState` coordinator and `DocumentState`, `ViewerDisplayState`, `GpuDeviceSession`, `EvalSession`, `PersistenceState` |
-| `panels/` | concrete panels (node editor, properties, timeline, viewer/, outliner, media bin, render queue, attribute spreadsheet) |
+| `panels/` | concrete panels (`node_editor/`, `properties/`, `timeline/`, `viewer/`, outliner, media bin, render queue, attribute spreadsheet) |
 | `node_editor/` | canvas painting, viewport, palette, hover popover |
 | `playback` `audio/` | transport controller, audio hookup |
 | `media/` | import, thumbnails, cache, file watching |

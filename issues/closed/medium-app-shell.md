@@ -1716,3 +1716,32 @@ authoritative なレジストリは `ProjectState` が所有している（Viewe
 
 **修正方針**: 描画・ヒットテスト・ラバーバンド・高さ計算を駆動する
 単一の `(RowHit, y_range)` イテレータを抽出する。
+
+---
+
+## MED-APP-48 | arch | `gpui-component` から `ravel-widgets` への移行が中途半端で、二重テーマ・クレート境界の歪み・テスト不能領域を生んでいる
+
+> **解決済み**: `OVERHAUL-3-04` / `SWEEP-3-19`〜`3-21` + `KIT-3`（#682）。フォーク `gpui-kit-ravel`（`54e13abb`、`docs/dev/fork-changelog.md` に記録）へ `ThemeRegistry::replace_themes`・`AnySettingField::{value_any, set_value_any}`・`Root::set_tooltip_overlay` を追加し、(1) テーマ JSON 往復を廃して `ThemeRegistry::replace_themes(themes.derived_configs())` へ一本化、(2) `gpui-base::Popover` + `gpui-base::Button` による `ravel_widgets::DropdownMenu` を新設して `ravel-dock/src/menu.rs` を撤去し `examples/gallery` へ登録、(3) `window_host::root_with_app_font` で `Root::set_tooltip_overlay` に単一の `TooltipOverlay` を設定して二重オーバーレイを解消、(4) `settings_dialog.rs` の全 11 フィールドの書き込み配線を回帰テスト（変異注入確認済み）で固定した。
+
+**該当**: `crates/ravel-app/src/theme_tokens.rs:25, 140-203`, `crates/ravel-app/src/app_settings.rs:652-668`, `crates/ravel-dock/src/menu.rs:13-16`, `crates/ravel-widgets/src/tooltip.rs:30, 128`, `crates/ravel-app/src/settings_dialog.rs:1421, 1428, 1522`
+
+`cx.tokens()` への移行後も、プロダクションコード **21 ファイル**（`ravel-app` 19、`ravel-dock` 2）が `gpui-component` の 15 サブシステム（`Root`, `TitleBar`, `AppMenuBar`, `PopupMenu`, `TabBar`, `Select`, `Accordion`, `Slider`, `DataTable`, `Progress`, `Radio`, `Popover`, `setting::*` 等）に依存し続けている結果、以下の構造的歪みが残っている:
+
+- **二重テーマパイプライン**: `ravel-widgets` の `ThemeSpec` を毎回 `gpui_component::ThemeSet` JSON に変換して `ThemeRegistry` へ押し込んでおり、`ThemeRegistry` がリロード時にテーマを削除できないため `RavelThemes` を影のレジストリとして並走させている。
+- **クレート境界の歪み**: `ravel-widgets` が `gpui-component` 依存を禁止しているため、ドッキング専用クレートである `ravel-dock/src/menu.rs` に汎用 `MenuTrigger` / `MenuButton` を間借りさせている。
+- **二重オーバーレイとテスト不能**: `Root::tooltip_overlay` が `pub(crate)` のため `ravel-widgets` が別の `TooltipOverlays` Global を持ち、`gpui_component::setting` の内部が非公開のため `settings_dialog.rs` の設定コールバックをテストから直接呼べない。
+
+**修正方針**: `gpui-component` 依存の残存 15 サブシステムについて「`ravel-widgets` へ自前移行するもの」と「意図的に残す最小境界」を棚卸しし、二重テーマ変換と `ravel-dock` へのメニュー間借りを解消する。
+
+---
+
+## MED-APP-49 | debt | パネル固有キーバインドがユーザー設定で上書きできず、コマンド/パネル追加に 6〜9 ファイルの同期編集が必要
+
+> **解決済み**: `OVERHAUL-3-04` / `SWEEP-3-18`（#682）。`KeyBindings` と `keybindings.toml` / JSON パーサに `context` 付きバインド（不正コンテキスト検証付き）を追加し、`workspace.rs` のハードコード `PANEL_BINDINGS` 40 件すべてを `assets/keybindings/default.toml` へ移してユーザー `keybindings.toml` での上書きを可能にした。また未実装プレースホルダ 9 パネルを既定オフの `experimental-panels` feature でゲートし、メニューとビルトインプリセットから除外した。
+
+**該当**: `crates/ravel-app/src/workspace.rs` (`PANEL_BINDINGS`, `for_each_command!`), `crates/ravel-ui/src/{command.rs, panel.rs, shell.rs, menu.rs}`, `crates/ravel-app/src/panels/mod.rs:1500-1514`, `assets/keybindings/default.toml`
+
+- `assets/keybindings/default.toml` が GPUI キーコンテキストを表現できないため、パネル固有バインドが `workspace.rs` の `PANEL_BINDINGS` にハードコードされており、ユーザーの `keybindings.toml` で上書きできない（`docs/dev/add-command.md:60-62` にも記載）。
+- コマンド 1 件（現在 106 種）の追加に 6〜8 ファイル、パネル 1 件（現在 17 種）の追加に 7〜9 ファイルの手動同期が必要。しかも `PanelKind` 17 種のうち **9 種**（`Dopesheet`, `CurveEditor`, `Waveform`, `Vectorscope`, `Histogram`, `Parade`, `TextEditor`, `ShaderEditor`, `LuaConsole`）は未実装の `PlaceholderPanel` のままメニュー・コマンド・プリセット表を膨らませている。
+
+**修正方針**: `keybindings.toml` スキーマにオプションの `context` フィールドを足して `PANEL_BINDINGS` をデータ駆動へ統合する。未実装プレースホルダパネルは機能フラグまたはメニュー非表示にして表の肥大を抑える。

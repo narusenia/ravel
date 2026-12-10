@@ -338,3 +338,47 @@ intrusive list に変更。
 `crates/ravel-app/src/panels/{timeline.rs, node_editor.rs, viewer.rs}`, `crates/ravel-ui/src/lib.rs:14`
 `timeline.rs`（5 個）・`node_editor.rs`（3 個）・`viewer.rs`（2 個）で prepaint ジオメトリをイベントハンドラへ渡す `Rc<Cell<...>>` パターンが重複している。また `ravel-ui/src/lib.rs:14` が今も「built on `gpui_component`'s dock/sheet」と旧構成を記述している。
 → 共通ヘルパーへ集約し、クレート doc を `ravel-dock` / `ravel-widgets` 構成へ更新する。
+
+**LOW-APP-20 | debt | 設定フィールドの書き込み配線がテストから叩けない**
+（**解決済み**: `OVERHAUL-3-04` / `SWEEP-3-21`（#682）。フォーク `gpui-kit-ravel` `54e13abb` で `SettingField::{get_value, set_value}` と `AnySettingField::{value_any, set_value_any}` を公開し、`crates/ravel-app/src/settings_dialog.rs` に全 11 フィールドの書き込み配線を検証する `every_setting_field_writes_to_its_own_setting_and_reads_back` を追加・変異注入で検出力を確認済み）
+`crates/ravel-app/src/settings_dialog.rs`（`fields_for` の各フィールド）
+`gpui_component` の `SettingField::set_value` は `pub(crate)` で、公開トレイト
+`AnySettingField` にも出ていない（`is_resettable` / `reset` は出ている）。
+このため **「その dropdown を選ぶとその設定が書かれる」配線だけが無カバレッジ**で、
+フィールドが別の設定へ書いていても気づけない。reset 側は
+`AnySettingField::reset` を実際に呼ぶテストで配線ごと固定できているので、
+非対称はライブラリ側にある。書き込みのロジック自体は `app_settings::update` を
+直接呼ぶテストが覆っている。
+→ fork（`narusenia/gpui-kit-ravel`）の `AnySettingField` に値の取得 / 設定を
+足して配線をテストする。**pinned git dependency の変更**なので着手前に要確認
+（`.agents/rules/rust.md`）。`SET-12`（キーバインドの割り当て編集）が同じ
+seam を必要とするので、その前が自然なタイミング。
+
+**LOW-APP-21 | bug | `is_default` を持つテーマファイルは 2 回目以降のホットリロードで自分自身がスキップされる**
+（**解決済み**: `OVERHAUL-3-04` / `SWEEP-3-19`（#682）。フォーク `gpui-kit-ravel` `54e13abb` で `ThemeRegistry::replace_themes` を追加し、`reload()` でも組み込みデフォルトへリセットしてからファイル由来テーマを上書き適用するよう修正。`crates/ravel-app/src/themes.rs` に 2 回連続編集の回帰テスト `an_is_default_theme_updates_across_two_consecutive_edits` を追加済み）
+`assets/themes/ravel.json`（`"Ravel Light"` / `"Ravel Dark"` の `is_default: true`）
+gpui-component の `ThemeRegistry::reload()` は `themes` を clear → `default_themes` を
+先に挿入 → **ファイル由来のうち同名のものを `continue` でスキップ**という順序。
+`is_default: true` のテーマは初回 reload で `default_themes` に昇格するため、
+2 回目の reload では自分の名前が既に `themes` にあり、**ファイルの変更が捨てられる**。
+テーマファイルを編集しながら見た目を詰める作業が 1 回しか効かない形になる。
+**コードを読んで辿った筋道で、実機では未確認。**
+→ まず実機で再現を確認する。再現するなら (a) 資産から `is_default` を外す
+（既定テーマが gpui-component のものに戻るので、`app_settings` 側の
+フォールバックが同梱テーマを名前で拾えることを確認したうえで）か、
+(b) fork の `reload()` の順序を直す。開発時のみの影響で、リリース版の挙動には
+出ない。
+
+**LOW-APP-25 | bug | 環境設定のキーバインド一覧が Windows / Linux でも `Cmd+` と表示する**
+（**解決済み**: `OVERHAUL-3-04` / `SWEEP-3-18`（#682）。`KeyChord::display_for_platform(is_macos)` と `KeyChord::display_label()` を追加し、保存形の `Display` は `Cmd+` のまま維持しつつ環境設定のキーバインド一覧 `chord_chips` では macOS で `Cmd+`・Windows / Linux で `Ctrl+` を表示するよう修正）
+`crates/ravel-ui/src/keybindings/mod.rs:190-198`（`impl Display for KeyChord`）
+`KeyChord::command` は「macOS では Cmd、Windows / Linux では Ctrl」と型の
+docstring が定義しているのに、`Display` はどのプラットフォームでも `Cmd+` と
+書く。アセットの表記でもあるので**この形自体は正しい**（`default.toml` は
+`Cmd+S` と書く）が、環境設定のキーバインド一覧はこの `Display` をそのまま
+画面に出しているため、**Windows のユーザーは押せないキーの名前を読む**。
+gpui へ渡す側は `chord_to_gpui_string` が `secondary-` へ変換して解決済み
+（`fix/windows-primary-modifier`）。残っているのは表示だけ。
+→ 保存形（`Display`）と表示形を分ける。表示側で `cfg!(target_os = "macos")` に
+応じて `Cmd+` / `Ctrl+` を出す。**`Display` を触ると資産の書式が変わる**ので、
+そちらは動かさないこと。

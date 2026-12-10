@@ -14,8 +14,8 @@
 |---|---|---|
 | critical | 4 | 1件1ファイル |
 | high | 43 | 1件1ファイル |
-| medium | 99 | 領域別7ファイル（`medium-*.md`） |
-| low | 24 | [low.md](low.md) 1ファイル |
+| medium | 102 | 領域別7ファイル（`medium-*.md`） |
+| low | 27 | [low.md](low.md) 1ファイル |
 
 ## critical（4件 — 起票分すべて解決）
 
@@ -74,9 +74,9 @@
 | [HIGH-39](HIGH-39-global-state-proliferation-and-split-selection.md) | 39 個の GPUI `Global` 乱立と選択状態の 5 分割が手動同期チェーンと二重通知を生んでいる | `OVERHAUL-3-01` / `SWEEP-3-08`〜`3-10`（#679） |
 | [HIGH-38](HIGH-38-monolithic-panels-and-project-state-god-entity.md) | `ProjectState` の 6 責務混在と主要 4 パネルの巨大化 | `OVERHAUL-3-02`（#680）, `OVERHAUL-3-03`（#681） |
 
-## medium（99件）
+## medium（102件）
 
-- [medium-app-shell.md](medium-app-shell.md) — `MED-APP-01` `02` `03` `04` `05` `06` `07` `08` `11` `12` `13` `14` `15` `16` `17` `18` `19` `20` `21` `22` `23` `24` `25` `26` `27` `28` `29` `30` `31` `32` `33` `34` `35` `36` `37` `38` `39` `44` `45` `46` `47` `50`（`MED-APP-44` は起票時 `MED-APP-30` で、`30` と衝突していたので振り直した）
+- [medium-app-shell.md](medium-app-shell.md) — `MED-APP-01` `02` `03` `04` `05` `06` `07` `08` `11` `12` `13` `14` `15` `16` `17` `18` `19` `20` `21` `22` `23` `24` `25` `26` `27` `28` `29` `30` `31` `32` `33` `34` `35` `36` `37` `38` `39` `44` `45` `46` `47` `48` `49` `50`（`MED-APP-44` は起票時 `MED-APP-30` で、`30` と衝突していたので振り直した）
 - [medium-core-evaluator.md](medium-core-evaluator.md) — `MED-CORE-01` `02` `03` `04` `05` `06` `07` `08` `09`（2 件） `10` `11` `12` `13` `15` `16` `17` `18`
   （`MED-CORE-04` は 2026-08-03 に一度未解決へ戻し、2026-10-06 に評価ワーカーの
   スタック固定で閉じた）
@@ -84,10 +84,10 @@
 - [medium-ui-rendering.md](medium-ui-rendering.md) — `MED-UI-01` `02` `03` `04` `05` `06` `07`
   （起票分すべて解決。[`../medium/ui-rendering.md`](../medium/ui-rendering.md) は
   「問題なしと確認した箇所」だけが残る）
-- [medium-media-audio.md](medium-media-audio.md) — `MED-MED-03` `04` `05` `06` `07` `08` `09` `10` / `MED-AUD-01` `02` `03`
+- [medium-media-audio.md](medium-media-audio.md) — `MED-MED-03` `04` `05` `06` `07` `08` `09` `10` `11` / `MED-AUD-01` `02` `03`
 - [medium-build-ci-deps.md](medium-build-ci-deps.md) — `MED-BLD-01` `02` `04` `05` `06`
 - [medium-docs-repo.md](medium-docs-repo.md) — `MED-DOC-01` `02` `03` `04`（起票分すべて解決）
 
-## low（24件）
+## low（27件）
 
-[low.md](low.md) — `LOW-GPU-01` `02` `03` `04` `06` `07` / `LOW-AUD-01` / `LOW-CORE-05` `06` / `LOW-APP-01` `02` `07` `08` `11` `12` `13` `14` `15` `17` `18` `24` `34` / `LOW-BLD-01` `02`
+[low.md](low.md) — `LOW-GPU-01` `02` `03` `04` `06` `07` / `LOW-AUD-01` / `LOW-CORE-05` `06` / `LOW-APP-01` `02` `07` `08` `11` `12` `13` `14` `15` `17` `18` `20` `21` `24` `25` `34` / `LOW-BLD-01` `02`

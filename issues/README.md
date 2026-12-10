@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | critical | 0 | — |
 | high | 5 | [high/](high/) — 1件1ファイル |
-| medium | 20 | [medium/](medium/) — 領域別6ファイル |
-| low | 43 | [low/backlog.md](low/backlog.md) — 1ファイル |
+| medium | 17 | [medium/](medium/) — 領域別6ファイル |
+| low | 40 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の
 `**解決済み**` 行に結果を記録する。一覧は [closed/README.md](closed/README.md)。
@@ -39,7 +39,7 @@
 
 ### アーキテクチャ・データモデル・状態管理
 
-- 関連 medium: [medium/app-shell.md](medium/app-shell.md)（`MED-APP-48`〜`49`, `51`）、[medium/media-audio.md](medium/media-audio.md)（`MED-MED-11`, `MED-MED-13`）
+- 関連 medium: [medium/app-shell.md](medium/app-shell.md)（`MED-APP-51`）、[medium/media-audio.md](medium/media-audio.md)（`MED-MED-13`）
 
 ### ランタイムパフォーマンス（GPU / 書き出し / UI）
 

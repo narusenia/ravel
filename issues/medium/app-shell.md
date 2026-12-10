@@ -212,27 +212,6 @@ Escape を受け取れない**。`.agents/rules/ux.md` の不変条件 10
 **severity の根拠**: bug。クラッシュはせず、機能が無いだけ。だが
 不変条件 10 と 4 の両方を macOS で満たせなくするので low ではない。
 
-## MED-APP-48 | arch | `gpui-component` から `ravel-widgets` への移行が中途半端で、二重テーマ・クレート境界の歪み・テスト不能領域を生んでいる
-
-**該当**: `crates/ravel-app/src/theme_tokens.rs:25, 140-203`, `crates/ravel-app/src/app_settings.rs:652-668`, `crates/ravel-dock/src/menu.rs:13-16`, `crates/ravel-widgets/src/tooltip.rs:30, 128`, `crates/ravel-app/src/settings_dialog.rs:1421, 1428, 1522`
-
-`cx.tokens()` への移行後も、プロダクションコード **21 ファイル**（`ravel-app` 19、`ravel-dock` 2）が `gpui-component` の 15 サブシステム（`Root`, `TitleBar`, `AppMenuBar`, `PopupMenu`, `TabBar`, `Select`, `Accordion`, `Slider`, `DataTable`, `Progress`, `Radio`, `Popover`, `setting::*` 等）に依存し続けている結果、以下の構造的歪みが残っている:
-
-- **二重テーマパイプライン**: `ravel-widgets` の `ThemeSpec` を毎回 `gpui_component::ThemeSet` JSON に変換して `ThemeRegistry` へ押し込んでおり、`ThemeRegistry` がリロード時にテーマを削除できないため `RavelThemes` を影のレジストリとして並走させている。
-- **クレート境界の歪み**: `ravel-widgets` が `gpui-component` 依存を禁止しているため、ドッキング専用クレートである `ravel-dock/src/menu.rs` に汎用 `MenuTrigger` / `MenuButton` を間借りさせている。
-- **二重オーバーレイとテスト不能**: `Root::tooltip_overlay` が `pub(crate)` のため `ravel-widgets` が別の `TooltipOverlays` Global を持ち、`gpui_component::setting` の内部が非公開のため `settings_dialog.rs` の設定コールバックをテストから直接呼べない。
-
-**修正方針**: `gpui-component` 依存の残存 15 サブシステムについて「`ravel-widgets` へ自前移行するもの」と「意図的に残す最小境界」を棚卸しし、二重テーマ変換と `ravel-dock` へのメニュー間借りを解消する。
-
-## MED-APP-49 | debt | パネル固有キーバインドがユーザー設定で上書きできず、コマンド/パネル追加に 6〜9 ファイルの同期編集が必要
-
-**該当**: `crates/ravel-app/src/workspace.rs` (`PANEL_BINDINGS`, `for_each_command!`), `crates/ravel-ui/src/{command.rs, panel.rs, shell.rs, menu.rs}`, `crates/ravel-app/src/panels/mod.rs:1500-1514`, `assets/keybindings/default.toml`
-
-- `assets/keybindings/default.toml` が GPUI キーコンテキストを表現できないため、パネル固有バインドが `workspace.rs` の `PANEL_BINDINGS` にハードコードされており、ユーザーの `keybindings.toml` で上書きできない（`docs/dev/add-command.md:60-62` にも記載）。
-- コマンド 1 件（現在 106 種）の追加に 6〜8 ファイル、パネル 1 件（現在 17 種）の追加に 7〜9 ファイルの手動同期が必要。しかも `PanelKind` 17 種のうち **9 種**（`Dopesheet`, `CurveEditor`, `Waveform`, `Vectorscope`, `Histogram`, `Parade`, `TextEditor`, `ShaderEditor`, `LuaConsole`）は未実装の `PlaceholderPanel` のままメニュー・コマンド・プリセット表を膨らませている。
-
-**修正方針**: `keybindings.toml` スキーマにオプションの `context` フィールドを足して `PANEL_BINDINGS` をデータ駆動へ統合する。未実装プレースホルダパネルは機能フラグまたはメニュー非表示にして表の肥大を抑える。
-
 ## MED-APP-51 | bug | 実行時の言語切替で `NodeEditorPanel` のキャッシュが旧言語のまま残り、`ravel-i18n` も全 2,426 箇所でグローバル `RwLock` を取る
 
 **該当**: `crates/ravel-app/src/app_settings.rs:322`, `crates/ravel-app/src/panels/node_editor.rs:814-832, 847, 2634-2656`, `crates/ravel-i18n/src/lib.rs:16-25, 56-58`

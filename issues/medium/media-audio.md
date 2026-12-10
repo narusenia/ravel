@@ -26,14 +26,6 @@
 **修正方針**: 単一画像入力では HW デバイス作成をスキップする
 （`open` ではなく最初の映像デコード呼び出し時に遅延生成する）。
 
-## MED-MED-11 | debt | 音声トラック書き出しパイプラインが `ravel-app` と `ravel-cli` にほぼ丸ごと重複実装されている
-
-**該当**: `crates/ravel-app/src/export.rs:608-700`, `crates/ravel-cli/src/audio.rs:186-280`
-
-`PendingAudio`、一時ファイルへの書き出しとアトミック公開（`temporary_path`）、`WavWriter` の駆動、スキップされたソースのレイヤー/アセット名解決、上書きチェックが `ravel-app/src/export.rs` と `ravel-cli/src/audio.rs` にほぼ行単位でコピーされている（`PendingAudio` の doc コメントまで同一）。
-
-**修正方針**: 共通の音声書き出しオーケストレーションを `ravel-audio`（または `ravel-core` のレンダーランタイム側）へ抽出し、`ravel-app` と `ravel-cli` の両方から呼ぶ。
-
 ## MED-MED-12 | perf | `FfmpegEncoder` と `ImageSequenceEncoder` が書き出しフレームごとに巨大な一時確保・単一スレッド量子化・全量 RAM バッファリングを行う
 
 **該当**: `crates/ravel-media/src/encoder.rs:154-182`, `crates/ravel-media/src/encode/sequence.rs:520-566`

@@ -24,7 +24,7 @@
 | KIT-0b | `simulate_next_frame` と `ArenaClearNeeded::clear(cx)` を前送りして `gpui-base` のテストを 761/764 pass に（残り 3 本は上流のバグ） | — | KIT-0 | ✅ | — |
 | KIT-1 | Ravel の土台差し替え（PR #525。palette 追随 78 箇所、`.flex_grow_1()` 37 箇所。`Table` → `DataTable` は既に済んでいた） | — | KIT-0b ✅ | ✅ | — |
 | KIT-2 | gpui-component フォークの棚卸し（**上流 PR は範囲外** — 2026-09-08 の決定） | — | KIT-1 ✅ | 🟡 | — |
-| KIT-3 | 最初の Ravel コンポーネントを `gpui-base` で作り、作り方を `docs/dev/` に残す（`UIX-4` が実質これ） | — | KIT-1 ✅ | 🟡 | — |
+| KIT-3 | 最初の Ravel コンポーネントを `gpui-base` で作り、作り方を `docs/dev/` に残す（`UIX-4` が実質これ） | — | KIT-1 ✅ | ✅ | #682 |
 | KIT-4 | `ravel-dock`（2191 行）と `gpui-base` の `dock`（13251 行）の比較（判断の単位） | — | KIT-1 ✅ | 🟡 | — |
 | KIT-6 | 借りられる primitive の採否を 1 つずつ決める（`focus_trap` / `virtual_list` / `undo_history` / `tree` ほか） | — | KIT-1 ✅ | 🟡 | — |
 | KIT-5 | 文書更新（`architecture.md` のフォーク方針、`gpui-ui-guide.md`） | — | KIT-1 ✅ | ⬜ | — |

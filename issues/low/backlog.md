@@ -313,19 +313,6 @@ ActiveComposition` を保つため）。問題は**そう見えないこと** �
 → 位置を固定（キャンバス左上）にするか、少なくとも下のノードと重なるときは
 出さない。再生中だけ出す案も実機報告に含まれている。
 
-**LOW-APP-25 | bug | 環境設定のキーバインド一覧が Windows / Linux でも `Cmd+` と表示する**
-`crates/ravel-ui/src/keybindings/mod.rs:190-198`（`impl Display for KeyChord`）
-`KeyChord::command` は「macOS では Cmd、Windows / Linux では Ctrl」と型の
-docstring が定義しているのに、`Display` はどのプラットフォームでも `Cmd+` と
-書く。アセットの表記でもあるので**この形自体は正しい**（`default.toml` は
-`Cmd+S` と書く）が、環境設定のキーバインド一覧はこの `Display` をそのまま
-画面に出しているため、**Windows のユーザーは押せないキーの名前を読む**。
-gpui へ渡す側は `chord_to_gpui_string` が `secondary-` へ変換して解決済み
-（`fix/windows-primary-modifier`）。残っているのは表示だけ。
-→ 保存形（`Display`）と表示形を分ける。表示側で `cfg!(target_os = "macos")` に
-応じて `Cmd+` / `Ctrl+` を出す。**`Display` を触ると資産の書式が変わる**ので、
-そちらは動かさないこと。
-
 **LOW-APP-30 | bug | ノードを動かして元の位置へ戻したドラッグが、z だけを変える undo ステップを残す**
 `crates/ravel-app/src/panels/node_editor.rs`（`canvas_mouse_moved` の
 `DragMode::MoveNodes` 腕と、マウスアップの `moved: true` ゲート）
@@ -441,34 +428,6 @@ UI 側で種別判定を書き足すな」と書いており、`is_color_paramet
 `open` は**復元された** placement しか尊重しないので、タブをどこで離しても
 新しい窓は 640×480 で中央に出る。掴んだものが手元から飛ぶ挙動になる。
 → 新規 detach ではドロップ位置を初期 placement に使う。
-
-**LOW-APP-20 | debt | 設定フィールドの書き込み配線がテストから叩けない**
-`crates/ravel-app/src/settings_dialog.rs`（`fields_for` の各フィールド）
-`gpui_component` の `SettingField::set_value` は `pub(crate)` で、公開トレイト
-`AnySettingField` にも出ていない（`is_resettable` / `reset` は出ている）。
-このため **「その dropdown を選ぶとその設定が書かれる」配線だけが無カバレッジ**で、
-フィールドが別の設定へ書いていても気づけない。reset 側は
-`AnySettingField::reset` を実際に呼ぶテストで配線ごと固定できているので、
-非対称はライブラリ側にある。書き込みのロジック自体は `app_settings::update` を
-直接呼ぶテストが覆っている。
-→ fork（`narusenia/gpui-kit-ravel`）の `AnySettingField` に値の取得 / 設定を
-足して配線をテストする。**pinned git dependency の変更**なので着手前に要確認
-（`.agents/rules/rust.md`）。`SET-12`（キーバインドの割り当て編集）が同じ
-seam を必要とするので、その前が自然なタイミング。
-
-**LOW-APP-21 | bug | `is_default` を持つテーマファイルは 2 回目以降のホットリロードで自分自身がスキップされる**
-`assets/themes/ravel.json`（`"Ravel Light"` / `"Ravel Dark"` の `is_default: true`）
-gpui-component の `ThemeRegistry::reload()` は `themes` を clear → `default_themes` を
-先に挿入 → **ファイル由来のうち同名のものを `continue` でスキップ**という順序。
-`is_default: true` のテーマは初回 reload で `default_themes` に昇格するため、
-2 回目の reload では自分の名前が既に `themes` にあり、**ファイルの変更が捨てられる**。
-テーマファイルを編集しながら見た目を詰める作業が 1 回しか効かない形になる。
-**コードを読んで辿った筋道で、実機では未確認。**
-→ まず実機で再現を確認する。再現するなら (a) 資産から `is_default` を外す
-（既定テーマが gpui-component のものに戻るので、`app_settings` 側の
-フォールバックが同梱テーマを名前で拾えることを確認したうえで）か、
-(b) fork の `reload()` の順序を直す。開発時のみの影響で、リリース版の挙動には
-出ない。
 
 **LOW-APP-22 | debt | rustdoc の警告が誰にも見られていない（ワークスペース 30 件）**
 `mise run check` は fmt / パターン lint / clippy / テストを回すが **`cargo doc` を

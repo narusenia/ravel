@@ -375,3 +375,15 @@ runner で通る（macOS は `brew install ffmpeg`、Windows は vcpkg か
 runner の FFmpeg を固定して入れる方が安定する。
 
 **備考**: `WARN-2`（#467）の独立レビュー中に見つけた。
+
+---
+
+## MED-MED-11 | debt | 音声トラック書き出しパイプラインが `ravel-app` と `ravel-cli` にほぼ丸ごと重複実装されている
+
+> **解決済み**: `OVERHAUL-3-04` / `SWEEP-3-22`（#682）。`PendingAudio`・`PreparedAudio`・`SkippedAudioSource`・`AudioExportError`・`prepare_soundtrack`・`stage_wav_buffer`・`temporary_path` を `crates/ravel-audio/src/export.rs` へ抽出し、`crates/ravel-app/src/export.rs` と `crates/ravel-cli/src/audio.rs` の重複実装を削除して共有経路へ一本化した（バイト一致テスト付き）。
+
+**該当**: `crates/ravel-app/src/export.rs:608-700`, `crates/ravel-cli/src/audio.rs:186-280`
+
+`PendingAudio`、一時ファイルへの書き出しとアトミック公開（`temporary_path`）、`WavWriter` の駆動、スキップされたソースのレイヤー/アセット名解決、上書きチェックが `ravel-app/src/export.rs` と `crates/ravel-cli/src/audio.rs` にほぼ行単位でコピーされている（`PendingAudio` の doc コメントまで同一）。
+
+**修正方針**: 共通の音声書き出しオーケストレーションを `ravel-audio`（または `ravel-core` のレンダーランタイム側）へ抽出し、`ravel-app` と `ravel-cli` の両方から呼ぶ。

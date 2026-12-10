@@ -493,6 +493,13 @@ struct PathInterner {
     free: Vec<PathId>,
     /// The reverse direction, so re-entering a scope reuses its id.
     ids: HashMap<Vec<PathSegment>, PathId>,
+    /// Strict prefix → every live interned descendant [`PathId`] strictly
+    /// deeper than that prefix.
+    ///
+    /// Keeps scope invalidation (`invalidate_changed_bindings`,
+    /// `invalidate_scope`) proportional to the affected scope's own
+    /// descendants instead of scanning every interned path (`MED-CORE-20`).
+    by_prefix: HashMap<Vec<PathSegment>, HashSet<PathId>>,
 }
 
 impl Default for PathInterner {
@@ -504,6 +511,7 @@ impl Default for PathInterner {
             paths: vec![Some(Vec::new())],
             free: Vec::new(),
             ids,
+            by_prefix: HashMap::new(),
         }
     }
 }
@@ -517,14 +525,21 @@ impl PathInterner {
         if let Some(id) = self.ids.get(path) {
             return *id;
         }
+        let owned = path.to_vec();
         let id = if let Some(id) = self.free.pop() {
-            self.paths[id.0 as usize] = Some(path.to_vec());
+            self.paths[id.0 as usize] = Some(owned.clone());
             id
         } else {
-            self.paths.push(Some(path.to_vec()));
+            self.paths.push(Some(owned.clone()));
             PathId(u32::try_from(self.paths.len() - 1).expect("path count fits in u32"))
         };
-        self.ids.insert(path.to_vec(), id);
+        for prefix_len in 0..owned.len() {
+            self.by_prefix
+                .entry(owned[..prefix_len].to_vec())
+                .or_default()
+                .insert(id);
+        }
+        self.ids.insert(owned, id);
         id
     }
 
@@ -533,6 +548,14 @@ impl PathInterner {
     fn release(&mut self, released: &HashSet<PathId>) {
         for id in released {
             if let Some(path) = self.paths[id.0 as usize].take() {
+                for prefix_len in 0..path.len() {
+                    if let Some(descendants) = self.by_prefix.get_mut(&path[..prefix_len]) {
+                        descendants.remove(id);
+                        if descendants.is_empty() {
+                            self.by_prefix.remove(&path[..prefix_len]);
+                        }
+                    }
+                }
                 self.ids.remove(&path);
                 self.free.push(*id);
             }
@@ -557,35 +580,38 @@ impl PathInterner {
         self.ids.get(path).copied()
     }
 
-    /// Every interned path, with its id.
-    fn iter(&self) -> impl Iterator<Item = (PathId, &[PathSegment])> {
-        self.paths
-            .iter()
-            .enumerate()
-            .filter_map(|(index, path)| path.as_deref().map(|path| (PathId(index as u32), path)))
+    /// Every live interned path strictly deeper than `prefix`.
+    fn strict_descendants(&self, prefix: &[PathSegment]) -> Option<&HashSet<PathId>> {
+        self.by_prefix.get(prefix)
     }
 
     /// The ids of every interned path that starts with `prefix`.
     ///
-    /// Scope-wide invalidation is expressed as a path prefix, and the keys it
-    /// has to match are ids — so the prefix is resolved to a set of ids once
-    /// and the predicate over the cache stays a lookup.
+    /// Uses [`Self::by_prefix`] so lookup costs `O(descendants)` rather than
+    /// scanning every interned path.
     fn ids_under(&self, prefix: &[PathSegment]) -> HashSet<PathId> {
-        self.iter()
-            .filter(|(_, path)| path.starts_with(prefix))
-            .map(|(id, _)| id)
-            .collect()
+        let mut out = HashSet::new();
+        if let Some(id) = self.ids.get(prefix) {
+            out.insert(*id);
+        }
+        if let Some(descendants) = self.by_prefix.get(prefix) {
+            out.extend(descendants.iter().copied());
+        }
+        out
     }
 
-    /// [`Self::ids_under`] for several prefixes in one pass over the table.
+    /// [`Self::ids_under`] for several prefixes without scanning unrelated paths.
     fn ids_under_any(&self, prefixes: &[&[PathSegment]]) -> HashSet<PathId> {
-        if prefixes.is_empty() {
-            return HashSet::new();
+        let mut out = HashSet::new();
+        for prefix in prefixes {
+            if let Some(id) = self.ids.get(*prefix) {
+                out.insert(*id);
+            }
+            if let Some(descendants) = self.by_prefix.get(*prefix) {
+                out.extend(descendants.iter().copied());
+            }
         }
-        self.iter()
-            .filter(|(_, path)| prefixes.iter().any(|prefix| path.starts_with(prefix)))
-            .map(|(id, _)| id)
-            .collect()
+        out
     }
 
     /// Forget every path, keeping only the root.
@@ -750,57 +776,6 @@ fn binding_delta(
     changed
 }
 
-/// Whether `key` names a cached value that the `affected` nodes of `scope`
-/// invalidate.
-///
-/// Keys outside the scope are untouched. A key *in* the scope is decided by
-/// its own node; a key in a nested scope beneath it is decided by the node
-/// that opened that nested scope, so a subnet's inner cache follows the
-/// subnet node.
-fn binding_change_affects(
-    scope: &[PathSegment],
-    affected: &HashSet<NodeId>,
-    path: &[PathSegment],
-) -> PathVerdict {
-    if !path.starts_with(scope) {
-        return PathVerdict::Keep;
-    }
-    match path.get(scope.len()) {
-        None => PathVerdict::ByNode,
-        Some(segment) => match scope_owner_node(segment) {
-            Some(owner) => {
-                if affected.contains(&owner) {
-                    PathVerdict::Drop
-                } else {
-                    PathVerdict::Keep
-                }
-            }
-            // A layer or composition segment names no node of this graph, so
-            // there is nothing to compare it against. A `layer.ref` inside a
-            // network opens exactly such a scope, so this arm is reachable —
-            // drop conservatively rather than guess.
-            None => PathVerdict::Drop,
-        },
-    }
-}
-
-/// What a binding change does to every key sharing one path.
-///
-/// The decision splits cleanly in two: for most paths it depends only on the
-/// path (the whole nested scope goes, or none of it does), and for keys
-/// *directly* in the changed scope it depends on the node. Classifying paths
-/// once and consulting the node only where it matters is what lets the cache
-/// predicate stay a pair of set lookups.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PathVerdict {
-    /// Nothing under this path is affected.
-    Keep,
-    /// Everything under this path is affected.
-    Drop,
-    /// Affected exactly when the key's node is in the `affected` set.
-    ByNode,
-}
-
 /// The node of the enclosing graph that owns the scope `segment` opens, if
 /// the segment names one.
 fn scope_owner_node(segment: &PathSegment) -> Option<NodeId> {
@@ -858,22 +833,29 @@ pub enum ResolvedValue {
 /// Processors therefore never capture parameter values at construction.
 #[derive(Clone, Debug, Default)]
 pub struct ResolvedParams {
-    values: Vec<(String, ResolvedValue)>,
+    /// Sorted by key so lookups use binary search (`O(log P)`) and inline
+    /// `SmolStr` avoids per-parameter key heap allocations (`LOW-CORE-09`).
+    values: Vec<(smol_str::SmolStr, ResolvedValue)>,
 }
 
 impl ResolvedParams {
     /// Look up a parameter by key.
     pub fn get(&self, key: &str) -> Option<&ResolvedValue> {
-        self.values.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+        self.values
+            .binary_search_by(|(k, _)| k.as_str().cmp(key))
+            .ok()
+            .map(|idx| &self.values[idx].1)
     }
 
     /// Replace (or insert) the resolved value for `key`. Used by the
     /// evaluator to overlay connected parameter-port values over the
     /// node's stored parameters.
     pub fn set(&mut self, key: &str, value: ResolvedValue) {
-        match self.values.iter_mut().find(|(k, _)| k == key) {
-            Some((_, slot)) => *slot = value,
-            None => self.values.push((key.to_string(), value)),
+        match self.values.binary_search_by(|(k, _)| k.as_str().cmp(key)) {
+            Ok(idx) => self.values[idx].1 = value,
+            Err(idx) => self
+                .values
+                .insert(idx, (smol_str::SmolStr::new(key), value)),
         }
     }
 
@@ -1522,6 +1504,13 @@ mod cache_store {
         /// every parameter tick — costs the node's own paths instead of a
         /// walk over the whole cache (MED-CORE-07).
         by_node: HashMap<NodeId, HashMap<PathId, Presence>>,
+        /// `PathId → the nodes cached or dirty at that path`, maintained in
+        /// lockstep with `by_node`.
+        ///
+        /// Exists so [`Self::forget_path`] — reached from scoped binding and
+        /// scope invalidation — costs the entries at that path instead of a
+        /// walk over the whole cache (`MED-CORE-20`).
+        by_path: HashMap<PathId, HashSet<NodeId>>,
         /// Reservation → the key that owns it, so an eviction list can be
         /// turned back into cache keys.
         by_reservation: HashMap<ReservationId, NodeKey>,
@@ -1760,42 +1749,35 @@ mod cache_store {
                 let key = NodeKey { path: *path, node };
                 self.drop_value(&key);
                 self.dirty.remove(&key);
+                if let Some(nodes) = self.by_path.get_mut(path) {
+                    nodes.remove(&node);
+                    if nodes.is_empty() {
+                        self.by_path.remove(path);
+                    }
+                }
             }
             paths
         }
 
-        /// Keep only the entries `keep` accepts, in the cache and the dirty
-        /// set alike.
+        /// Drop every cached value and dirty flag stored directly at `path`.
         ///
-        /// **O(cache).** Every caller is an invalidation whose extent is a
-        /// path predicate rather than a node — a scope drop, a binding
-        /// change — and the reverse index is keyed by node, so there is
-        /// nothing to look up. `CACHE-7` narrows these callers by time range;
-        /// a path index would be the move if they stay hot after that.
-        pub(super) fn retain(&mut self, keep: impl Fn(&NodeKey) -> bool) {
-            self.examine(self.entries.len() + self.dirty.len());
-            let dropped: Vec<NodeKey> = self
-                .entries
-                .keys()
-                .filter(|key| !keep(key))
-                .copied()
-                .collect();
-            for key in dropped {
+        /// **O(nodes at `path`)**, not O(cache): uses `by_path` so scope and
+        /// binding invalidation never scans unrelated scopes (`MED-CORE-20`).
+        pub(super) fn forget_path(&mut self, path: PathId) {
+            let Some(nodes) = self.by_path.remove(&path) else {
+                return;
+            };
+            self.examine(nodes.len());
+            for node in nodes {
+                let key = NodeKey { path, node };
                 self.drop_value(&key);
-                self.prune_index(&key);
-            }
-            let undirtied: Vec<NodeKey> = self
-                .dirty
-                .iter()
-                .filter(|key| !keep(key))
-                .copied()
-                .collect();
-            for key in undirtied {
                 self.dirty.remove(&key);
-                if let Some(presence) = self.index_get_mut(&key) {
-                    presence.dirty = false;
+                if let Some(paths) = self.by_node.get_mut(&node) {
+                    paths.remove(&path);
+                    if paths.is_empty() {
+                        self.by_node.remove(&node);
+                    }
                 }
-                self.prune_index(&key);
             }
         }
 
@@ -1806,6 +1788,7 @@ mod cache_store {
             self.entries.clear();
             self.dirty.clear();
             self.by_node.clear();
+            self.by_path.clear();
             self.by_reservation.clear();
             self.used = [0; 3];
         }
@@ -1833,6 +1816,7 @@ mod cache_store {
         }
 
         fn index_mut(&mut self, key: &NodeKey) -> &mut Presence {
+            self.by_path.entry(key.path).or_default().insert(key.node);
             self.by_node
                 .entry(key.node)
                 .or_default()
@@ -1851,6 +1835,12 @@ mod cache_store {
             };
             if paths.get(&key.path).is_some_and(|p| p.is_empty()) {
                 paths.remove(&key.path);
+                if let Some(nodes) = self.by_path.get_mut(&key.path) {
+                    nodes.remove(&key.node);
+                    if nodes.is_empty() {
+                        self.by_path.remove(&key.path);
+                    }
+                }
             }
             if paths.is_empty() {
                 self.by_node.remove(&key.node);
@@ -1865,6 +1855,7 @@ mod cache_store {
         #[cfg(test)]
         pub(super) fn index_is_consistent(&self) -> bool {
             let mut expected: HashMap<NodeId, HashMap<PathId, Presence>> = HashMap::new();
+            let mut expected_by_path: HashMap<PathId, HashSet<NodeId>> = HashMap::new();
             for key in self.entries.keys() {
                 expected
                     .entry(key.node)
@@ -1872,6 +1863,10 @@ mod cache_store {
                     .entry(key.path)
                     .or_default()
                     .cached = true;
+                expected_by_path
+                    .entry(key.path)
+                    .or_default()
+                    .insert(key.node);
             }
             for key in &self.dirty {
                 expected
@@ -1880,8 +1875,12 @@ mod cache_store {
                     .entry(key.path)
                     .or_default()
                     .dirty = true;
+                expected_by_path
+                    .entry(key.path)
+                    .or_default()
+                    .insert(key.node);
             }
-            if expected != self.by_node {
+            if expected != self.by_node || expected_by_path != self.by_path {
                 return false;
             }
             let mut used = [0u64; 3];
@@ -2180,6 +2179,9 @@ pub struct Evaluator {
     /// it is compiled out of production builds.
     #[cfg(test)]
     param_materializations: usize,
+    /// Reusable scratch buffers for `eval_node`'s per-port input slots so
+    /// node visits avoid per-visit `Vec` heap allocations (`LOW-CORE-09`).
+    input_scratch: Vec<Vec<Option<Arc<dyn NodeData>>>>,
     /// Node pulls served from cache, and the reasons the rest were not.
     ///
     /// Compiled into production builds and read through
@@ -2768,10 +2770,12 @@ impl Evaluator {
     /// scope — are dropped as well: their recompute marks them fresh, which
     /// cascades to their downstream in the parent graph on the next pull.
     pub fn invalidate_scope(&mut self, prefix: &[PathSegment]) {
-        // The prefix names a set of interned paths; resolving it once keeps
-        // the per-entry predicate a lookup.
+        // The prefix names a set of interned paths; drop each path through the
+        // path index in `O(entries under prefix)` rather than scanning the cache.
         let under = self.paths.ids_under(prefix);
-        self.store.retain(|k| !under.contains(&k.path));
+        for &path_id in &under {
+            self.store.forget_path(path_id);
+        }
         // Before the prune: the owner of the scope named by `prefix` is
         // itself recorded under `prefix`, and dropping the record first would
         // leave its cached value behind.
@@ -2818,7 +2822,9 @@ impl Evaluator {
         if under.is_empty() {
             return;
         }
-        self.store.retain(|k| !under.contains(&k.path));
+        for &path_id in &under {
+            self.store.forget_path(path_id);
+        }
         self.drop_sim_under(&under);
         self.prune_scope_state(&under);
     }
@@ -2840,7 +2846,9 @@ impl Evaluator {
         }
         let paths: Vec<&[PathSegment]> = owned.iter().map(|id| self.paths.path(*id)).collect();
         let under = self.paths.ids_under_any(&paths);
-        self.store.retain(|k| !under.contains(&k.path));
+        for &path_id in &under {
+            self.store.forget_path(path_id);
+        }
         self.drop_sim_under(&under);
         self.prune_scope_state(&under);
     }
@@ -2881,7 +2889,9 @@ impl Evaluator {
             .map(|id| self.paths.path(*id))
             .collect();
         let under = self.paths.ids_under_any(&dead);
-        self.store.retain(|k| !under.contains(&k.path));
+        for &path_id in &under {
+            self.store.forget_path(path_id);
+        }
         // Before `release` below hands the ids out again: a track left under
         // a released id would be found by whatever path gets it next.
         self.drop_sim_under(&under);
@@ -2949,7 +2959,9 @@ impl Evaluator {
                  dropping every scoped cache"
             );
             let under = self.paths.ids_under(scope);
-            self.store.retain(|k| !under.contains(&k.path));
+            for &path_id in &under {
+                self.store.forget_path(path_id);
+            }
             return;
         }
         if affected.is_empty() {
@@ -2960,25 +2972,39 @@ impl Evaluator {
             affected = affected.len(),
             "scope re-entered with changed bindings; dropping what they reach"
         );
-        // Classify each interned path once, then let the per-entry predicate
-        // be two set lookups (see [`PathVerdict`]).
-        let mut drop_paths: HashSet<PathId> = HashSet::new();
-        let mut by_node_paths: HashSet<PathId> = HashSet::new();
-        for (id, path) in self.paths.iter() {
-            match binding_change_affects(scope, &affected, path) {
-                PathVerdict::Keep => {}
-                PathVerdict::Drop => {
-                    drop_paths.insert(id);
-                }
-                PathVerdict::ByNode => {
-                    by_node_paths.insert(id);
-                }
-            }
+        // Drop affected nodes directly inside `scope_id` (`O(|affected|)`)
+        // and only descendant paths of `scope` whose entry segment is owned by
+        // an affected node (`O(affected descendants)`), leaving unrelated
+        // scopes and unaffected nodes completely untouched (`MED-CORE-20`).
+        let scope_len = scope.len();
+        let drop_paths: Vec<PathId> = self
+            .paths
+            .strict_descendants(scope)
+            .map(|descendants| {
+                descendants
+                    .iter()
+                    .copied()
+                    .filter(|&desc_id| {
+                        let desc_path = self.paths.path(desc_id);
+                        desc_path
+                            .get(scope_len)
+                            .is_some_and(|seg| match scope_owner_node(seg) {
+                                Some(owner) => affected.contains(&owner),
+                                None => true,
+                            })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        for node in affected {
+            self.store.remove(&NodeKey {
+                path: scope_id,
+                node,
+            });
         }
-        self.store.retain(|k| {
-            !(drop_paths.contains(&k.path)
-                || (by_node_paths.contains(&k.path) && affected.contains(&k.node)))
-        });
+        for path_id in drop_paths {
+            self.store.forget_path(path_id);
+        }
     }
 
     /// Make `self.scope_reach[scope]` describe `graph`, rebuilding it only
@@ -3142,6 +3168,20 @@ impl Evaluator {
 
     /// Returns `(value, fresh)` where `fresh` is `true` if the node was
     /// recomputed during this pull (as opposed to served from cache).
+    fn take_input_buffer(&mut self, len: usize) -> Vec<Option<Arc<dyn NodeData>>> {
+        let mut buf = self.input_scratch.pop().unwrap_or_default();
+        buf.clear();
+        buf.resize(len, None);
+        buf
+    }
+
+    fn return_input_buffer(&mut self, mut buf: Vec<Option<Arc<dyn NodeData>>>) {
+        buf.clear();
+        if self.input_scratch.len() < 64 {
+            self.input_scratch.push(buf);
+        }
+    }
+
     fn eval_node(
         &mut self,
         graph: &Graph,
@@ -3150,6 +3190,24 @@ impl Evaluator {
         run: &mut HashMap<NodeKey, (Arc<dyn NodeData>, bool)>,
         visiting: &mut HashSet<NodeKey>,
         depth: usize,
+    ) -> Result<(Arc<dyn NodeData>, bool), EvalError> {
+        let mut input_values = self.take_input_buffer(0);
+        let outcome =
+            self.eval_node_with_inputs(graph, node, ctx, run, visiting, depth, &mut input_values);
+        self.return_input_buffer(input_values);
+        outcome
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn eval_node_with_inputs(
+        &mut self,
+        graph: &Graph,
+        node: NodeId,
+        ctx: &EvalContext,
+        run: &mut HashMap<NodeKey, (Arc<dyn NodeData>, bool)>,
+        visiting: &mut HashSet<NodeKey>,
+        depth: usize,
+        input_values: &mut Vec<Option<Arc<dyn NodeData>>>,
     ) -> Result<(Arc<dyn NodeData>, bool), EvalError> {
         if depth >= MAX_EVALUATION_DEPTH {
             return Err(EvalError::DepthLimitExceeded {
@@ -3197,7 +3255,8 @@ impl Evaluator {
             None
         };
 
-        let mut input_values: Vec<Option<Arc<dyn NodeData>>> = vec![None; node_ref.inputs.len()];
+        input_values.clear();
+        input_values.resize(node_ref.inputs.len(), None);
         let mut any_input_fresh = false;
 
         if let Some(plan) = &bypass_plan {
@@ -3212,14 +3271,14 @@ impl Evaluator {
                     *source,
                     *source_port,
                     ctx,
-                    &mut input_values,
+                    input_values,
                     &mut any_input_fresh,
                     run,
                     visiting,
                     depth,
                 )?;
             }
-            if let Some(passed) = bypass_passthrough(&node_ref, &input_values, plan) {
+            if let Some(passed) = bypass_passthrough(&node_ref, input_values, plan) {
                 // Pass-through path: no parameter resolution, no processor
                 // (no timing recorded — no work was done). Cache validity
                 // consumes the freshness of the used inputs pulled above:
@@ -3286,7 +3345,7 @@ impl Evaluator {
                 *source,
                 *source_port,
                 ctx,
-                &mut input_values,
+                input_values,
                 &mut any_input_fresh,
                 run,
                 visiting,
@@ -3321,7 +3380,7 @@ impl Evaluator {
         // stays visible and can still be disconnected — an existing document
         // must keep opening — and `ravel-cli render` reports every parameter
         // this drops (`docs/implementation/M1-correctness/render-warning-channel.md`).
-        let overlays = parameter_overlays(&node_ref, &mut input_values);
+        let overlays = parameter_overlays(&node_ref, input_values);
         let overridden =
             |key: &str| -> bool { overlays.iter().any(|(overlaid, _)| overlaid == key) };
 
@@ -3471,7 +3530,7 @@ impl Evaluator {
             self.pull_log.remove(&key);
             let started = std::time::Instant::now();
             let produced = processor
-                .process(&node_ref, ctx, &input_values, &params, self)
+                .process(&node_ref, ctx, input_values, &params, self)
                 .map_err(|source| EvalError::ProcessFailed { node, source });
             self.timings.push((node, started.elapsed()));
             self.processing.pop();
@@ -3816,8 +3875,9 @@ impl Evaluator {
                     | ParameterValue::IntChannel(_) => continue,
                 },
             };
-            values.push((p.key.clone(), value));
+            values.push((smol_str::SmolStr::new(&p.key), value));
         }
+        values.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         ResolvedParams { values }
     }
 
@@ -4255,14 +4315,12 @@ fn parameter_overlays(
     node: &Node,
     input_values: &mut [Option<Arc<dyn NodeData>>],
 ) -> Vec<(String, ResolvedValue)> {
-    let mut overlays: Vec<(String, ResolvedValue)> = node
-        .parameters
-        .iter()
-        .filter(|param| {
-            crate::composition::validate::is_identifier_parameter(&node.type_key, &param.key)
-        })
-        .map(|param| (param.key.clone(), identifier_overlay(&param.value)))
-        .collect();
+    let mut overlays: Vec<(String, ResolvedValue)> = Vec::new();
+    for param in &node.parameters {
+        if crate::composition::validate::is_identifier_parameter(&node.type_key, &param.key) {
+            overlays.push((param.key.clone(), identifier_overlay(&param.value)));
+        }
+    }
     for (index, port) in node.inputs.iter().enumerate() {
         if !port.is_param {
             continue;
@@ -10265,15 +10323,20 @@ mod tests {
             params: &ResolvedParams,
             _scope: &mut dyn EvalScope,
         ) -> anyhow::Result<Arc<dyn NodeData>> {
-            *self.seen.lock().unwrap() = params.values.clone();
+            *self.seen.lock().unwrap() = params
+                .values
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect();
             Ok(Arc::new(Scalar(0.0)))
         }
     }
 
     #[test]
-    fn materialised_parameters_keep_stored_order_and_values() {
-        // Resolving in two passes must not reorder or drop anything:
-        // constants and channels interleave in the node's own order.
+    fn materialised_parameters_keep_every_key_and_value() {
+        // Resolving in two passes must not drop or corrupt any constant or
+        // channel parameter; `ResolvedParams` stores keys sorted for binary
+        // search.
         let mut curve = KeyframeCurve::new();
         curve.insert(0, 1.0, Interpolation::Linear);
         curve.insert(10, 11.0, Interpolation::Linear);
@@ -10303,9 +10366,9 @@ mod tests {
             seen,
             vec![
                 ("first".to_string(), ResolvedValue::Int(7)),
+                ("fourth".to_string(), ResolvedValue::Bool(true)),
                 ("second".to_string(), ResolvedValue::Float(6.0)),
                 ("third".to_string(), ResolvedValue::Str("x".into())),
-                ("fourth".to_string(), ResolvedValue::Bool(true)),
             ]
         );
     }
@@ -10638,6 +10701,44 @@ mod tests {
         assert_eq!(
             small, large,
             "register() examined {small} entries with 11 cached and {large} with 101"
+        );
+    }
+
+    #[test]
+    fn binding_invalidation_does_not_walk_unrelated_cache_entries() {
+        // MED-CORE-20 regression: re-entering a nested scope with changed
+        // bindings must only touch entries in that scope (and affected
+        // descendants), never scanning unrelated sibling scopes or the full
+        // cache.
+        let examined_for = |sibling_scopes: u64| -> usize {
+            let mut ev = Evaluator::new();
+            let graph = frame_source_graph(&mut ev, 4, 8);
+            for s in 0..sibling_scopes {
+                let sibling = vec![PathSegment::Subnet(NodeId::new(500 + s))];
+                for n in 0..4u64 {
+                    ev.evaluate_at(&sibling, &graph, NodeId::new(100 + n), &ctx_at(0))
+                        .unwrap();
+                }
+            }
+            let target_scope = vec![PathSegment::Subnet(NodeId::new(999))];
+            ev.evaluate_at(&target_scope, &graph, NodeId::new(100), &ctx_at(0))
+                .unwrap();
+            assert!(ev.store.index_is_consistent());
+
+            ev.path = target_scope.clone();
+            ev.path_id = ev.paths.intern(&target_scope);
+            let before = ev.store.entries_examined();
+            ev.invalidate_changed_bindings(&graph, &["source".to_string()]);
+            let examined = ev.store.entries_examined() - before;
+            assert!(ev.store.index_is_consistent());
+            examined
+        };
+
+        let small = examined_for(5);
+        let large = examined_for(60);
+        assert_eq!(
+            small, large,
+            "invalidate_changed_bindings examined {small} entries with 5 sibling scopes and {large} with 60"
         );
     }
 

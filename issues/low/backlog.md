@@ -250,22 +250,6 @@ UI では選択からロック済みを除く意図で妥当だが、理由を�
 
 ## ravel-app / ravel-ui（軽微な負債）
 
-**LOW-APP-12 | debt | パネル間で重複したヘルパー（乖離リスク）**
-- `field_label` のロケールフォールバック: `panels/properties.rs:75-87` = `composition_form.rs:33-41`
-- `hsla_from_rgba`: `properties.rs:500-502` = `composition_form.rs:226-233`
-- `with_node_editor`（クロスウィンドウ遅延ヘルパー）: `properties.rs:905-922` = `outliner.rs:555-572`（バイト単位で同一）
-- シェイプ / ペンのノード生成 + 配線 約40行: `viewer.rs:2218-2263` vs `:2311-2355`（+ 2つのレイヤーラッパー）
-- パネルの `duplicate_layer` が `ravel_ui::document::duplicate_layers` を再実装: `timeline.rs:585-609`
-
-→ それぞれ共有モジュール / ヘルパーへ引き上げる。
-
-**LOW-APP-13 | debt | 文字列型のノード / パラメータキーがリテラルで散在**
-`crates/ravel-app/src/panels/viewer.rs:2319`, `:2389` vs `node_editor.rs:53`
-（`CUSTOM_PATH_TYPE_KEY` が存在するのに viewer がリテラルを繰り返す）。
-`"points"`, `"closed"`, `"center_x"/"center_y"`（`ravel-ui/src/document.rs:335-338` にも）、
-`"rasterize"`, `"output"` に共有定数が無い — ravel-core でのリネームが無言で bounds / 配線を壊す。
-→ ravel-core または共通モジュールに共有キー定数を置く。
-
 **LOW-APP-16 | debt | Timeline の壊れやすい panic 箇所**
 - `crates/ravel-app/src/panels/timeline.rs:3940` — `.expect("builtin layer command")`。
   現状は安全だが、コマンド配列が `layer_template_key` と乖離するとメニュー展開時に panic。
@@ -594,12 +578,6 @@ Detail / Primitive / Point / Instance のどれかに書く値）の分だけ矩
 `crates/ravel-app/src/panels/outliner.rs:1301-1304`
 Timeline と異なり、`OutlinerGpuiPanel::render` は毎回 `self.rows` を丸ごとクローンし、スクロール領域外の行も含めて全行分の GPUI 要素を生成している。
 → `Arc` 共有と可視範囲のみの仮想化（または `uniform_list`）にする。
-
-**LOW-APP-34 | debt | 3 パネルに `Rc<Cell<...>>` の prepaint 捕捉セルが 10 個重複し、`ravel-ui` のクレート doc も古い**
-（**一部解決**: `OVERHAUL-0-03` / `SWEEP-1-04`（#668）で `ravel-ui/src/lib.rs` のクレート doc を `ravel-dock` / `ravel-widgets` 構成へ更新済み。残りは 3 パネルの `Rc<Cell<...>>` 共通化）
-`crates/ravel-app/src/panels/{timeline.rs, node_editor.rs, viewer.rs}`, `crates/ravel-ui/src/lib.rs:14`
-`timeline.rs`（5 個）・`node_editor.rs`（3 個）・`viewer.rs`（2 個）で prepaint ジオメトリをイベントハンドラへ渡す `Rc<Cell<...>>` パターンが重複している。また `ravel-ui/src/lib.rs:14` が今も「built on `gpui_component`'s dock/sheet」と旧構成を記述している。
-→ 共通ヘルパーへ集約し、クレート doc を `ravel-dock` / `ravel-widgets` 構成へ更新する。
 
 **LOW-APP-35 | ui | Timeline のレイヤー名フォントサイズ（14px）が Outliner / MediaBin（12px）と食い違い、パネル各所が `text_xs()` を直書きしている**
 `crates/ravel-app/src/panels/{timeline.rs:5046, outliner.rs:886, media_bin.rs:605, properties.rs}`

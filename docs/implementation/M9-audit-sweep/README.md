@@ -75,9 +75,9 @@
 | SWEEP-3-08 | 選択状態の統合（設計） | — | 波 2 | ✅ | #679 |
 | SWEEP-3-09 | SelectionState の実装 | — | SWEEP-3-08, SWEEP-3-02 | ✅ | #679 |
 | SWEEP-3-10 | シングルトンハンドルの廃止と DI | — | SWEEP-3-09 | ✅ | #679 |
-| SWEEP-3-11 | ProjectState とパネルの分割（設計） | — | 波 2 | ⬜ | — |
-| SWEEP-3-12 | ProjectState の分割 | — | SWEEP-3-10, SWEEP-3-11 | ⬜ | — |
-| SWEEP-3-13 | パネル横断の重複を共有化する | — | SWEEP-3-12 | ⬜ | — |
+| SWEEP-3-11 | ProjectState とパネルの分割（設計） | — | 波 2 | ✅ | #680 |
+| SWEEP-3-12 | ProjectState の分割 | — | SWEEP-3-10, SWEEP-3-11 | ✅ | #680 |
+| SWEEP-3-13 | パネル横断の重複を共有化する | — | SWEEP-3-12 | ✅ | #680 |
 | SWEEP-3-14 | Viewer の分割 | — | SWEEP-3-13 | ⬜ | — |
 | SWEEP-3-15 | Timeline の分割と行レイアウトの一本化 | — | SWEEP-3-13 | ⬜ | — |
 | SWEEP-3-16 | Properties の分割 | — | SWEEP-3-13 | ⬜ | — |

@@ -1,5 +1,7 @@
 # [HIGH-38] `ProjectState` の 6 責務混在と主要 4 パネル（4.5k〜6.7k プロダクション LOC）の巨大化
 
+> **一部解決（前半完了）**: `OVERHAUL-3-02` / `SWEEP-3-11`〜`3-13`（#680）により `ProjectState` をコーディネータ＋5 責務別 GPUI Entity（`DocumentState` / `ViewerDisplayState` / `GpuDeviceSession` / `EvalSession` / `PersistenceState`）へ分割し、`mirror_epoch` / `MirrorEpoch` 手動ゲートを完全撤去した（`crates/ravel-app/src/project_state/`）。残りは主要 4 パネルのモジュール分割（`OVERHAUL-3-03` / `SWEEP-3-14`〜`3-17`）。
+
 | 項目 | 内容 |
 | --- | --- |
 | 深刻度 | high |

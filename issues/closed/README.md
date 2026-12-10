@@ -15,7 +15,7 @@
 | critical | 4 | 1件1ファイル |
 | high | 42 | 1件1ファイル |
 | medium | 98 | 領域別7ファイル（`medium-*.md`） |
-| low | 21 | [low.md](low.md) 1ファイル |
+| low | 24 | [low.md](low.md) 1ファイル |
 
 ## critical（4件 — 起票分すべて解決）
 
@@ -87,6 +87,6 @@
 - [medium-build-ci-deps.md](medium-build-ci-deps.md) — `MED-BLD-01` `02` `04` `05` `06`
 - [medium-docs-repo.md](medium-docs-repo.md) — `MED-DOC-01` `02` `03` `04`（起票分すべて解決）
 
-## low（21件）
+## low（24件）
 
-[low.md](low.md) — `LOW-GPU-01` `02` `03` `04` `06` `07` / `LOW-AUD-01` / `LOW-CORE-05` `06` / `LOW-APP-01` `02` `07` `08` `11` `14` `15` `17` `18` `24` / `LOW-BLD-01` `02`
+[low.md](low.md) — `LOW-GPU-01` `02` `03` `04` `06` `07` / `LOW-AUD-01` / `LOW-CORE-05` `06` / `LOW-APP-01` `02` `07` `08` `11` `12` `13` `14` `15` `17` `18` `24` `34` / `LOW-BLD-01` `02`

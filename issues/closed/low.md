@@ -314,3 +314,27 @@ acquire/release/evict で LRU / idle / by_key が整合、`GpuFrameBuffer` は�
 リースをちょうど1回返す。）
 → 空になった `by_key` エントリを削除。プールが大きくなるなら `LruBudget` を順序付きマップか
 intrusive list に変更。
+
+**LOW-APP-12 | debt | パネル間で重複したヘルパー（乖離リスク）**
+（**解決済み**: `OVERHAUL-3-02` / `SWEEP-3-13`（#680）。`crates/ravel-app/src/panels/shared.rs` へ `field_label` / `hsla_from_linear_rgba` / `linear_rgba_from_hsla` / `with_active_node_editor` を統合し、`viewer.rs` のシェイプ/パス生成を `create_shape_layer_with` に、`timeline.rs::duplicate_layer` を `ravel_ui::document::duplicate_layers` に一本化）
+- `field_label` のロケールフォールバック: `panels/properties.rs:75-87` = `composition_form.rs:33-41`
+- `hsla_from_rgba`: `properties.rs:500-502` = `composition_form.rs:226-233`
+- `with_node_editor`（クロスウィンドウ遅延ヘルパー）: `properties.rs:905-922` = `outliner.rs:555-572`（バイト単位で同一）
+- シェイプ / ペンのノード生成 + 配線 約40行: `viewer.rs:2218-2263` vs `:2311-2355`（+ 2つのレイヤーラッパー）
+- パネルの `duplicate_layer` が `ravel_ui::document::duplicate_layers` を再実装: `timeline.rs:585-609`
+
+→ それぞれ共有モジュール / ヘルパーへ引き上げる。
+
+**LOW-APP-13 | debt | 文字列型のノード / パラメータキーがリテラルで散在**
+（**解決済み**: `OVERHAUL-3-02` / `SWEEP-3-13`（#680）。`crates/ravel-core/src/network.rs` に `SHAPE_TYPE_PREFIX` / `PARAM_CENTER`、新設 `crates/ravel-nodes/src/keys.rs` に `TYPE_SHAPE_*` / `TYPE_IMAGE_RASTERIZE` / `PORT_*` / `PARAM_*` を集約し、`ravel-app/src/` 本番コードの散在リテラルを置換）
+`crates/ravel-app/src/panels/viewer.rs:2319`, `:2389` vs `node_editor.rs:53`
+（`CUSTOM_PATH_TYPE_KEY` が存在するのに viewer がリテラルを繰り返す）。
+`"points"`, `"closed"`, `"center_x"/"center_y"`（`ravel-ui/src/document.rs:335-338` にも）、
+`"rasterize"`, `"output"` に共有定数が無い — ravel-core でのリネームが無言で bounds / 配線を壊す。
+→ ravel-core または共通モジュールに共有キー定数を置く。
+
+**LOW-APP-34 | debt | 3 パネルに `Rc<Cell<...>>` の prepaint 捕捉セルが 10 個重複し、`ravel-ui` のクレート doc も古い**
+（**解決済み**: `OVERHAUL-0-03` / `SWEEP-1-04`（#668）で `ravel-ui/src/lib.rs` を更新済み、`OVERHAUL-3-02` / `SWEEP-3-13`（#680）で `crates/ravel-app/src/panels/shared.rs` に `CapturedCell<T>` を追加して 3 パネル 10 箇所の `Rc<Cell<...>>` を置換完了）
+`crates/ravel-app/src/panels/{timeline.rs, node_editor.rs, viewer.rs}`, `crates/ravel-ui/src/lib.rs:14`
+`timeline.rs`（5 個）・`node_editor.rs`（3 個）・`viewer.rs`（2 個）で prepaint ジオメトリをイベントハンドラへ渡す `Rc<Cell<...>>` パターンが重複している。また `ravel-ui/src/lib.rs:14` が今も「built on `gpui_component`'s dock/sheet」と旧構成を記述している。
+→ 共通ヘルパーへ集約し、クレート doc を `ravel-dock` / `ravel-widgets` 構成へ更新する。

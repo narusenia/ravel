@@ -6026,6 +6026,7 @@ dependencies = [
  "imbl",
  "log",
  "ravel-core",
+ "rayon",
  "ron",
  "serde",
  "serde_json",
@@ -6095,6 +6096,7 @@ name = "ravel-media"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bytemuck",
  "criterion",
  "exr",
  "ffmpeg-the-third",

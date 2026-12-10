@@ -364,6 +364,25 @@ done < <(rg -n --no-heading \
     -e '\bhsla\(' \
     crates -g '*.rs' 2>/dev/null)
 
+# ---------------------------------------------------------------------------
+# encoder-prod-unwrap: no `.unwrap()` in non-test code of ravel-media/src/encoder.rs.
+# FFmpeg encoder state transitions must return explicit MediaError rather than
+# panicking on partial init, missing streams, or double close (MED-MED-13).
+# ---------------------------------------------------------------------------
+if [ -f "crates/ravel-media/src/encoder.rs" ]; then
+    test_line=$(rg -n '^#\[cfg\(test\)\]' crates/ravel-media/src/encoder.rs | head -n1 | cut -d: -f1)
+    while IFS=: read -r line content; do
+        [ -z "${line:-}" ] && continue
+        if [ -n "${test_line:-}" ] && [ "$line" -ge "$test_line" ]; then
+            continue
+        fi
+        if ! allowed encoder-prod-unwrap "crates/ravel-media/src/encoder.rs" "unwrap"; then
+            report encoder-prod-unwrap "crates/ravel-media/src/encoder.rs" "$line" \
+                "production .unwrap() in FFmpeg encoder (${content#"${content%%[![:space:]]*}"}) — return MediaError instead (MED-MED-13)"
+        fi
+    done < <(rg -n --no-heading '\.unwrap\(' crates/ravel-media/src/encoder.rs 2>/dev/null)
+fi
+
 if [ "$violations" -gt 0 ]; then
     echo >&2
     echo "lint-patterns: $violations violation(s). Fix them or add a justified entry to $ALLOW_FILE." >&2

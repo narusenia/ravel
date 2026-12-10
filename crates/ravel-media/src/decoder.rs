@@ -216,7 +216,11 @@ pub struct FfmpegDecoder {
     /// Cached audio decoder, created on first decode call.
     audio_decoder: Option<CachedAudioDecoder>,
     /// Hardware device context, shared across all video decoders.
+    /// Hardware device context, lazily created on the first video decode when
+    /// `allow_hw_accel` is true (`MED-MED-02`).
     hw_device_ctx: Option<HwDeviceContext>,
+    hw_device_probed: bool,
+    allow_hw_accel: bool,
     /// The colour space the file's samples are in.
     ///
     /// Defaults to [`ColorSpace::LINEAR_REC709`], which makes the decode
@@ -228,30 +232,44 @@ pub struct FfmpegDecoder {
     input_color_space: ColorSpace,
 }
 
+/// Pure format selection for [`hw_get_format`], testable without FFmpeg FFI.
+///
+/// Picks `target` when offered; otherwise falls back to the first non-hardware
+/// format (`!is_hw`) so a mixed list starting with another HW format degrades
+/// cleanly to software instead of failing codec open (`LOW-MED-01`).
+fn select_hw_or_sw_format(offered: &[(i32, bool)], target: i32, none: i32) -> i32 {
+    if let Some(&(fmt, _)) = offered.iter().find(|&&(fmt, _)| fmt == target) {
+        return fmt;
+    }
+    if let Some(&(fmt, _)) = offered.iter().find(|&&(_, is_hw)| !is_hw) {
+        return fmt;
+    }
+    offered.first().map_or(none, |&(fmt, _)| fmt)
+}
+
 /// C-callable `get_format` callback for FFmpeg codec context.
 ///
 /// Selects the hardware pixel format matching the target stored in `opaque`.
 /// Falls back to the first offered software format if the target is not
-/// in the list.
+/// in the list (`LOW-MED-01`).
 unsafe extern "C" fn hw_get_format(
     ctx: *mut ffi::AVCodecContext,
     pix_fmts: *const ffi::AVPixelFormat,
 ) -> ffi::AVPixelFormat {
     let target_raw = unsafe { (*ctx).opaque as i32 };
-    let target = ffi::AVPixelFormat(target_raw);
-
+    let mut offered: Vec<(i32, bool)> = Vec::new();
     let mut p = pix_fmts;
     unsafe {
         while *p != ffi::AVPixelFormat::NONE {
-            if *p == target {
-                return *p;
-            }
+            let desc = ffi::av_pix_fmt_desc_get(*p);
+            let is_hw =
+                !desc.is_null() && ((*desc).flags & ffi::AV_PIX_FMT_FLAG_HWACCEL as u64) != 0;
+            offered.push(((*p).0, is_hw));
             p = p.add(1);
         }
     }
-
-    // HW format not offered — return first SW format.
-    unsafe { *pix_fmts }
+    let chosen = select_hw_or_sw_format(&offered, target_raw, ffi::AVPixelFormat::NONE.0);
+    ffi::AVPixelFormat(chosen)
 }
 
 /// Try to find a matching HW config for the codec that is compatible
@@ -467,11 +485,57 @@ impl FfmpegDecoder {
         self.hw_device_ctx.as_ref().map(|ctx| ctx.backend().name())
     }
 
+    /// Open a media file with hardware acceleration disabled (used for single
+    /// still images and image-sequence frames, `MED-MED-02`).
+    pub fn open_software(path: &Path) -> MediaResult<Self> {
+        Self::open_with_hw(path, false)
+    }
+
+    fn open_with_hw(path: &Path, allow_hw_accel: bool) -> MediaResult<Self> {
+        init_ffmpeg();
+
+        let input_ctx = ffmpeg::format::input(path)
+            .map_err(|e| MediaError::Other(format!("cannot open {}: {e}", path.display())))?;
+
+        let info = build_media_info(&input_ctx);
+
+        let video_stream_index = input_ctx
+            .streams()
+            .best(MediaType::Video)
+            .map(|s| s.index());
+
+        let audio_stream_index = input_ctx
+            .streams()
+            .best(MediaType::Audio)
+            .map(|s| s.index());
+
+        Ok(Self {
+            input_ctx,
+            info,
+            video_stream_index,
+            audio_stream_index,
+            video_decoder: None,
+            audio_decoder: None,
+            hw_device_ctx: None,
+            hw_device_probed: !allow_hw_accel,
+            allow_hw_accel,
+            input_color_space: ColorSpace::WORKING,
+        })
+    }
+
     /// Ensure a video decoder is cached for the given stream index.
     fn ensure_video_decoder(&mut self, stream_index: usize) -> MediaResult<()> {
         let needs_create =
             !matches!(&self.video_decoder, Some(cached) if cached.stream_index == stream_index);
         if needs_create {
+            if self.allow_hw_accel && !self.hw_device_probed {
+                self.hw_device_probed = true;
+                let config = HwAccelConfig::default();
+                self.hw_device_ctx = HwDeviceContext::try_create(&config).unwrap_or_else(|e| {
+                    warn!("HW device context creation failed: {e}");
+                    None
+                });
+            }
             let cached = create_video_decoder(&self.input_ctx, stream_index, &self.hw_device_ctx)?;
             self.video_decoder = Some(cached);
         }
@@ -492,40 +556,7 @@ impl FfmpegDecoder {
 
 impl MediaReader for FfmpegDecoder {
     fn open(path: &Path) -> MediaResult<Self> {
-        init_ffmpeg();
-
-        let input_ctx = ffmpeg::format::input(path)
-            .map_err(|e| MediaError::Other(format!("cannot open {}: {e}", path.display())))?;
-
-        let info = build_media_info(&input_ctx);
-
-        let video_stream_index = input_ctx
-            .streams()
-            .best(MediaType::Video)
-            .map(|s| s.index());
-
-        let audio_stream_index = input_ctx
-            .streams()
-            .best(MediaType::Audio)
-            .map(|s| s.index());
-
-        // Try to initialize hardware acceleration.
-        let config = HwAccelConfig::default();
-        let hw_device_ctx = HwDeviceContext::try_create(&config).unwrap_or_else(|e| {
-            warn!("HW device context creation failed: {e}");
-            None
-        });
-
-        Ok(Self {
-            input_ctx,
-            info,
-            video_stream_index,
-            audio_stream_index,
-            video_decoder: None,
-            audio_decoder: None,
-            hw_device_ctx,
-            input_color_space: ColorSpace::WORKING,
-        })
+        Self::open_with_hw(path, true)
     }
 
     fn info(&self) -> &MediaInfo {
@@ -711,6 +742,11 @@ impl MediaReader for FfmpegDecoder {
             .seek(absolute_target_micros, ..=absolute_target_micros)
             .map_err(|_| MediaError::SeekFailed(start_sample))?;
 
+        let estimated_frames = self
+            .info
+            .duration_secs
+            .filter(|d| d.is_finite() && *d > 0.0)
+            .map(|secs| (secs * f64::from(sample_rate)).ceil() as usize);
         let mut collector = AudioChunkCollector::new(
             channels,
             sample_rate,
@@ -718,6 +754,7 @@ impl MediaReader for FfmpegDecoder {
             start_pts,
             start_sample,
             sample_count,
+            estimated_frames,
         );
         let mut decoded_frame = frame::Audio::empty();
 
@@ -786,6 +823,31 @@ struct AudioChunkCollector {
     collected: Vec<f32>,
 }
 
+/// Default initial frame reservation when stream duration is unknown (`LOW-AUD-02`).
+const DEFAULT_AUDIO_COLLECTOR_INITIAL_FRAMES: usize = 65_536;
+
+/// Compute the initial `Vec<f32>` capacity for [`AudioChunkCollector`].
+///
+/// `sample_count` is a hard upper bound (often the 128 MiB full-decode cap),
+/// not a promise that the stream is that long. Reserve from the stream's
+/// estimated remaining length when known, or a modest default otherwise, so a
+/// 3-second file never pre-allocates 128 MiB (`LOW-AUD-02`).
+fn initial_collector_capacity(
+    sample_count: usize,
+    channels: u32,
+    start_sample: u64,
+    estimated_stream_frames: Option<usize>,
+) -> usize {
+    let remaining_est = estimated_stream_frames
+        .map(|total| total.saturating_sub(usize::try_from(start_sample).unwrap_or(usize::MAX)))
+        .filter(|&n| n > 0);
+    let initial_frames = match remaining_est {
+        Some(est) => sample_count.min(est),
+        None => sample_count.min(DEFAULT_AUDIO_COLLECTOR_INITIAL_FRAMES),
+    };
+    initial_frames.saturating_mul(channels as usize)
+}
+
 impl AudioChunkCollector {
     fn new(
         channels: u32,
@@ -794,7 +856,14 @@ impl AudioChunkCollector {
         stream_start_pts: i64,
         target_sample: u64,
         sample_count: usize,
+        estimated_stream_frames: Option<usize>,
     ) -> Self {
+        let initial_cap = initial_collector_capacity(
+            sample_count,
+            channels,
+            target_sample,
+            estimated_stream_frames,
+        );
         Self {
             channels,
             sample_rate,
@@ -803,7 +872,7 @@ impl AudioChunkCollector {
             target_sample,
             sample_count,
             next_frame_sample: None,
-            collected: Vec::with_capacity(sample_count.saturating_mul(channels as usize)),
+            collected: Vec::with_capacity(initial_cap),
         }
     }
 
@@ -1550,8 +1619,15 @@ mod tests {
 
     #[test]
     fn audio_collector_normalizes_start_pts_and_places_gaps_and_overlaps() {
-        let mut collector =
-            AudioChunkCollector::new(1, 48_000, ffmpeg::Rational::new(1, 48_000), 96_000, 2, 8);
+        let mut collector = AudioChunkCollector::new(
+            1,
+            48_000,
+            ffmpeg::Rational::new(1, 48_000),
+            96_000,
+            2,
+            8,
+            None,
+        );
 
         assert!(!collector.push_positioned_samples(0, &[0.0, 1.0, 2.0, 3.0]));
         // Position 4 is absent, so it becomes silence. The frame then starts
@@ -1576,8 +1652,15 @@ mod tests {
 
     #[test]
     fn audio_collector_snaps_coarse_timestamp_quantization_to_contiguous_frames() {
-        let mut collector =
-            AudioChunkCollector::new(1, 44_100, ffmpeg::Rational::new(1, 1_000), 2_000, 0, 20_000);
+        let mut collector = AudioChunkCollector::new(
+            1,
+            44_100,
+            ffmpeg::Rational::new(1, 1_000),
+            2_000,
+            0,
+            20_000,
+            None,
+        );
 
         assert_eq!(collector.frame_start_sample(Some(2_000)), 0);
         collector.next_frame_sample = Some(4_608);
@@ -1601,6 +1684,75 @@ mod tests {
         // Degenerate numerators must not panic or yield a zero-width window.
         assert_eq!(ticks_per_second(ffmpeg::Rational::new(0, 600)), 600);
         assert!(ticks_per_second(ffmpeg::Rational::new(1, 0)) >= 1);
+    }
+
+    #[test]
+    fn hw_format_fallback_picks_first_software_format_from_mixed_list() {
+        // Offered list starts with two non-target HW formats, then SW formats.
+        let offered = [(100, true), (101, true), (0, false), (23, false)];
+        assert_eq!(
+            select_hw_or_sw_format(&offered, 999, -1),
+            0,
+            "missing target must fall back to the first non-HW format, not offered[0]"
+        );
+        assert_eq!(
+            select_hw_or_sw_format(&offered, 101, -1),
+            101,
+            "matching target HW format is chosen when present"
+        );
+        assert_eq!(
+            select_hw_or_sw_format(&[], 999, -1),
+            -1,
+            "empty list yields NONE"
+        );
+    }
+
+    #[test]
+    fn audio_collector_initial_capacity_uses_stream_estimate_not_128mib_cap() {
+        // 128 MiB limit in stereo f32 frames = 16,777,216 frames (~349s @ 48kHz),
+        // while the stream itself is 3 seconds (144,000 frames).
+        let cap_frames = 128 * 1024 * 1024 / (2 * std::mem::size_of::<f32>());
+        let est_3s_frames = 3 * 48_000;
+        let samples = initial_collector_capacity(cap_frames, 2, 0, Some(est_3s_frames));
+        assert_eq!(samples, est_3s_frames * 2);
+        assert!(samples * std::mem::size_of::<f32>() < 2 * 1024 * 1024);
+
+        // Unknown duration still stays bounded well below 128 MiB.
+        let unknown_samples = initial_collector_capacity(cap_frames, 2, 0, None);
+        assert_eq!(unknown_samples, DEFAULT_AUDIO_COLLECTOR_INITIAL_FRAMES * 2);
+    }
+
+    #[test]
+    fn open_software_never_initializes_hw_device_context() {
+        let dir = tempfile::tempdir().unwrap();
+        let png_path = dir.path().join("still.png");
+        let frame =
+            ravel_core::types::FrameBuffer::from_f32(8, 8, [0.5, 0.25, 0.75, 1.0].repeat(8 * 8));
+        let output = ravel_core::media::encode::ImageSequenceOutput::new(
+            dir.path(),
+            "still_",
+            "",
+            ravel_core::media::encode::SequenceCodec::Png(
+                ravel_core::media::encode::PngDepth::Eight,
+            ),
+            1,
+        )
+        .unwrap();
+        let mut enc = crate::encode::ImageSequenceEncoder::new(output);
+        use ravel_core::media::encode::Encoder as _;
+        enc.begin().unwrap();
+        enc.write_frame(&frame, 0).unwrap();
+        enc.finish().unwrap();
+        std::fs::rename(dir.path().join("still_0.png"), &png_path).unwrap();
+
+        let mut dec = FfmpegDecoder::open_software(&png_path).unwrap();
+        assert!(dec.hw_device_ctx.is_none());
+        let stream = dec.info().first_video().unwrap().stream_index;
+        let _ = dec.decode_video_frame(stream, 0).unwrap();
+        assert!(
+            dec.hw_device_ctx.is_none(),
+            "software-only still decode must never create a HW device context"
+        );
     }
 
     #[test]

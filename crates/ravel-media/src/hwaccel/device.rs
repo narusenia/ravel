@@ -13,21 +13,37 @@ use tracing::{info, warn};
 use super::{HwAccelConfig, HwBackend};
 use ravel_core::media::MediaError;
 
+/// Narrow `Send` newtype around a raw FFmpeg `AVBufferRef*`.
+///
+/// Keeping `unsafe impl Send` confined to the raw FFI pointer lets
+/// [`HwDeviceContext`] derive `Send` structurally so any future `!Send` Rust
+/// field cannot silently bypass the compiler (`LOW-MED-02`).
+struct SendAvBufferRef(*mut AVBufferRef);
+
+// SAFETY: `AVHWDeviceContext` buffers are reference-counted and have no thread
+// affinity in FFmpeg; exclusive ownership is moved with `FfmpegDecoder` and
+// never shared concurrently across threads.
+unsafe impl Send for SendAvBufferRef {}
+
+impl Drop for SendAvBufferRef {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                av_buffer_unref(&mut self.0);
+            }
+        }
+    }
+}
+
 /// Owns an `AVBufferRef*` pointing to an `AVHWDeviceContext`.
 ///
 /// Calls `av_buffer_unref` on drop to release the hardware device.
 pub(crate) struct HwDeviceContext {
-    device_ref: *mut AVBufferRef,
+    device_ref: SendAvBufferRef,
     backend: HwBackend,
     #[allow(dead_code)]
     device_type: AVHWDeviceType,
 }
-
-// SAFETY: The HwDeviceContext is only ever used by a single FfmpegDecoder
-// instance which is accessed sequentially.  FFmpeg's hw device contexts
-// are reference-counted and safe to move between threads as long as they
-// are not concurrently accessed.
-unsafe impl Send for HwDeviceContext {}
 
 impl HwDeviceContext {
     /// Try to create a hardware device context by iterating over the
@@ -54,7 +70,7 @@ impl HwDeviceContext {
             if ret >= 0 && !device_ref.is_null() {
                 info!(backend = backend.name(), "hardware decoder initialized");
                 return Ok(Some(Self {
-                    device_ref,
+                    device_ref: SendAvBufferRef(device_ref),
                     backend,
                     device_type,
                 }));
@@ -94,17 +110,7 @@ impl HwDeviceContext {
     /// The returned pointer is valid as long as this `HwDeviceContext`
     /// (or the new ref) is alive.
     pub(crate) unsafe fn new_ref(&self) -> *mut AVBufferRef {
-        unsafe { av_buffer_ref(self.device_ref) }
-    }
-}
-
-impl Drop for HwDeviceContext {
-    fn drop(&mut self) {
-        if !self.device_ref.is_null() {
-            unsafe {
-                av_buffer_unref(&mut self.device_ref);
-            }
-        }
+        unsafe { av_buffer_ref(self.device_ref.0) }
     }
 }
 

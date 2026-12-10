@@ -269,7 +269,7 @@ fn the_synthetic_application_menu_only_duplicates_headless_entries() {
 #[test]
 fn viewer_tool_keybindings_are_free_of_the_global_chords() {
     let viewer_scope = format!(
-        "{} && !Input && !PopupMenu && !AppMenuBar && !ColorPickerSurface",
+        "{} && !Input && !PopupMenu && !AppMenuBar && !RavelMenu && !ColorPickerSurface",
         ravel_app::panels::viewer::KEY_CONTEXT
     );
     let global_scope = ravel_app::workspace::workspace_binding_context();
@@ -298,20 +298,20 @@ fn viewer_tool_keybindings_are_free_of_the_global_chords() {
             .collect()
     };
 
-    let viewer = chords(&viewer_scope);
-    assert_eq!(
-        viewer,
-        [
-            ("v".to_owned(), false, "ravel::ToolSelect".to_owned()),
-            ("p".to_owned(), false, "ravel::ToolPen".to_owned()),
-            ("r".to_owned(), false, "ravel::ToolRect".to_owned()),
-            ("e".to_owned(), false, "ravel::ToolEllipse".to_owned()),
-            ("g".to_owned(), false, "ravel::ToolPolygon".to_owned()),
-            ("s".to_owned(), false, "ravel::ToolStar".to_owned()),
-            ("h".to_owned(), false, "ravel::ToolHand".to_owned()),
-            ("z".to_owned(), false, "ravel::ToolZoom".to_owned()),
-        ]
-    );
+    let mut viewer = chords(&viewer_scope);
+    viewer.sort();
+    let mut expected = vec![
+        ("v".to_owned(), false, "ravel::ToolSelect".to_owned()),
+        ("p".to_owned(), false, "ravel::ToolPen".to_owned()),
+        ("r".to_owned(), false, "ravel::ToolRect".to_owned()),
+        ("e".to_owned(), false, "ravel::ToolEllipse".to_owned()),
+        ("g".to_owned(), false, "ravel::ToolPolygon".to_owned()),
+        ("s".to_owned(), false, "ravel::ToolStar".to_owned()),
+        ("h".to_owned(), false, "ravel::ToolHand".to_owned()),
+        ("z".to_owned(), false, "ravel::ToolZoom".to_owned()),
+    ];
+    expected.sort();
+    assert_eq!(viewer, expected);
 
     // Distinct within the context: two tools on one letter would make the
     // second unreachable.
@@ -340,10 +340,11 @@ fn node_editor_keybindings_are_context_scoped() {
     // open colour picker, whose popup owns the arrows — the same way every
     // other binding is (`MED-APP-31`). Spelled out rather than read from
     // `build_keybindings`, so a narrowing that silently goes away fails here.
-    let scope =
-        format!("{KEY_CONTEXT} && !Input && !PopupMenu && !AppMenuBar && !ColorPickerSurface");
+    let scope = format!(
+        "{KEY_CONTEXT} && !Input && !PopupMenu && !AppMenuBar && !RavelMenu && !ColorPickerSurface"
+    );
     let bindings = build_keybindings(&AppShell::default());
-    let scoped: Vec<_> = bindings
+    let mut scoped: Vec<_> = bindings
         .iter()
         .filter(|binding| {
             binding
@@ -367,18 +368,18 @@ fn node_editor_keybindings_are_context_scoped() {
             )
         })
         .collect();
+    scoped.sort();
+    let mut expected = vec![
+        ("d", true, true, "ravel::EditDuplicate"),
+        ("f", false, false, "ravel::ViewFit"),
+        ("tab", false, false, "ravel::NodeSearchPalette"),
+        ("delete", false, false, "ravel::EditDelete"),
+        ("backspace", false, false, "ravel::EditDelete"),
+        ("l", false, false, "ravel::NodeAutoLayout"),
+    ];
+    expected.sort();
 
-    assert_eq!(
-        scoped,
-        [
-            ("d", true, true, "ravel::EditDuplicate"),
-            ("f", false, false, "ravel::ViewFit"),
-            ("tab", false, false, "ravel::NodeSearchPalette"),
-            ("delete", false, false, "ravel::EditDelete"),
-            ("backspace", false, false, "ravel::EditDelete"),
-            ("l", false, false, "ravel::NodeAutoLayout"),
-        ]
-    );
+    assert_eq!(scoped, expected);
 }
 
 /// `command_action` produces the very action `for_each_command!` declared for

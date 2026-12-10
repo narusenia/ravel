@@ -17,6 +17,8 @@ default = []
 # FFmpeg-backed decoding for media nodes and thumbnails. Off by default so
 # development builds do not require FFmpeg shared libraries; enable for distribution.
 ffmpeg = ["ravel-audio/ffmpeg", "ravel-media/ffmpeg", "ravel-nodes/ffmpeg"]
+# Expose placeholder panels in menus and workspace presets.
+experimental-panels = ["ravel-ui/experimental-panels"]
 
 [dependencies]
 gpui-kit-assets = { workspace = true }

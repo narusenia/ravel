@@ -94,9 +94,8 @@ pub enum KeybindingOrigin {
     Default,
     /// From the user's `<config_base>/ravel/keybindings.toml`.
     User,
-    /// Registered in code and confined to a panel's key context
-    /// ([`workspace::PANEL_BINDINGS`]). Not overridable from a file: the
-    /// definition format cannot express a key context.
+    /// Read from `assets/keybindings/default.toml` (and user overrides), scoped
+    /// to a panel's key context.
     Panel,
     /// The command has no chord at all. Reachable from a menu only.
     Unassigned,
@@ -177,29 +176,24 @@ fn row(command: CommandId, loaded: &LoadedKeybindings) -> KeybindingRow {
         .filter(|(_, bound)| *bound == command)
         .map(|(chord, _)| *chord)
         .min_by_key(|chord| chord.to_string());
-    // Read from the one code-side table, so a panel shortcut added there shows
-    // up here without a second list to remember.
-    let panel_chords: Vec<PanelChord> = workspace::PANEL_BINDINGS
-        .iter()
+    // Panel-scoped chords come from the same merged KeyBindings set, so user
+    // overrides of context-scoped bindings show up here automatically.
+    let panel_chords: Vec<PanelChord> = loaded
+        .bindings
+        .scoped_iter()
         .filter(|binding| binding.command == command)
         .filter_map(|binding| {
-            // An unparseable table entry is a code bug the suite catches
-            // (`panel_binding_chords_parse`); it is not registered with GPUI
-            // either, so leaving it out of the list keeps the two agreeing.
-            binding
-                .chord
-                .parse::<KeyChord>()
-                .ok()
-                .map(|chord| PanelChord {
-                    chord,
-                    panel: binding.panel,
-                })
+            workspace::panel_for_key_context(&binding.context).map(|panel| PanelChord {
+                chord: binding.chord,
+                panel,
+            })
         })
         .collect();
     let origin = match (chord, loaded.from_user.contains(&command)) {
         (Some(_), true) => KeybindingOrigin::User,
         (Some(_), false) => KeybindingOrigin::Default,
-        (None, _) if !panel_chords.is_empty() => KeybindingOrigin::Panel,
+        (None, true) if !panel_chords.is_empty() => KeybindingOrigin::User,
+        (None, false) if !panel_chords.is_empty() => KeybindingOrigin::Panel,
         (None, _) => KeybindingOrigin::Unassigned,
     };
     KeybindingRow {
@@ -244,9 +238,9 @@ pub fn read_keybindings_at(path: Option<PathBuf>) -> LoadedKeybindings {
         return LoadedKeybindings::defaults(defaults, path);
     };
 
-    // The commands the file must not reassign, derived from the one code-side
-    // table (`workspace::PANEL_BINDINGS`) rather than listed again here.
-    match parser::overlay_user_toml(&defaults, &text, &workspace::panel_bound_commands()) {
+    // Context-scoped bindings live in `keybindings.toml` alongside global
+    // ones, so user files may override panel shortcuts by specifying `context`.
+    match parser::overlay_user_toml(&defaults, &text, &HashSet::new()) {
         Ok(overlay) => {
             // Each skipped entry is named on its own line: "the file had three
             // mistakes" is not actionable, "file.frobnicate is not a command"
@@ -459,39 +453,52 @@ mod tests {
         );
     }
 
-    /// Every command a panel binds in code is reported as panel-scoped, and no
-    /// other command is. This is the assertion that would have caught the list
-    /// calling `tool.pen` unassigned.
+    /// Every command that has only panel-scoped default bindings is reported as
+    /// `KeybindingOrigin::Panel`.
     #[test]
-    fn the_panel_origin_covers_exactly_the_code_side_table() {
-        let listed = rows(&read_keybindings_at(None));
-        let reserved = workspace::panel_bound_commands();
+    fn the_panel_origin_covers_exactly_the_scoped_default_bindings() {
+        let defaults = read_keybindings_at(None);
+        let listed = rows(&defaults);
+        let scoped_cmds: HashSet<CommandId> = defaults
+            .bindings()
+            .scoped_iter()
+            .map(|binding| binding.command)
+            .collect();
         for row in &listed {
             assert_eq!(
                 row.origin == KeybindingOrigin::Panel,
-                reserved.contains(&row.command),
+                scoped_cmds.contains(&row.command),
                 "{row:?}"
             );
         }
     }
 
-    /// A user file cannot reassign a panel-scoped command: the entry is skipped
-    /// and the row still reads as panel-scoped rather than as the user's.
+    /// A user file can override a panel-scoped shortcut by specifying its
+    /// `context`, and the list reports `KeybindingOrigin::User` with the new
+    /// chord confined to that panel.
     #[test]
-    fn a_user_file_cannot_take_over_a_panel_scoped_command() {
+    fn a_user_file_can_override_a_panel_scoped_command() {
         let dir = tempfile::tempdir().unwrap();
         let path = write(
             &dir,
-            "[tool]\npen = \"D\"\n\n[file]\nimport = \"Cmd+Alt+I\"\n",
+            "[tool]\npen = { chord = \"D\", context = \"Viewer\" }\n\n[file]\nimport = \"Cmd+Alt+I\"\n",
         );
         let loaded = read_keybindings_at(Some(path));
 
         assert_eq!(loaded.bindings().resolve(&"D".parse().unwrap()), None);
+        assert_eq!(
+            loaded
+                .bindings()
+                .resolve_in("Viewer", &"D".parse().unwrap()),
+            Some(CommandId::ToolPen)
+        );
         let listed = rows(&loaded);
         let pen = row_of(&listed, CommandId::ToolPen);
-        assert_eq!(pen.origin, KeybindingOrigin::Panel);
+        assert_eq!(pen.origin, KeybindingOrigin::User);
         assert_eq!(pen.chord, None);
-        // The allowed entry in the same file still applies.
+        assert_eq!(pen.panel_chords.len(), 1);
+        assert_eq!(pen.panel_chords[0].chord.to_string(), "D");
+        assert_eq!(pen.panel_chords[0].panel, PanelKind::Viewer);
         assert_eq!(
             row_of(&listed, CommandId::FileImport).origin,
             KeybindingOrigin::User

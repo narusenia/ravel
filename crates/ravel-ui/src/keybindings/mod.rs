@@ -94,6 +94,44 @@ impl KeyChord {
     pub fn new(modifiers: Modifiers, key: Key) -> Self {
         Self { modifiers, key }
     }
+
+    /// Formats this chord for human display on the given platform
+    /// (`LOW-APP-25`).
+    ///
+    /// Unlike [`fmt::Display`], which is the canonical asset/serialization
+    /// format (`Cmd+S` on every platform), this renders the primary modifier
+    /// (`command`) as `Cmd+` on macOS and `Ctrl+` on Windows/Linux so users on
+    /// non-macOS systems read the key they actually press.
+    pub fn display_for_platform(self, is_macos: bool) -> String {
+        let mut out = String::new();
+        let m = self.modifiers;
+        if is_macos {
+            if m.command {
+                out.push_str("Cmd+");
+            }
+            if m.control {
+                out.push_str("Ctrl+");
+            }
+        } else if m.command || m.control {
+            out.push_str("Ctrl+");
+        }
+        if m.alt {
+            out.push_str("Alt+");
+        }
+        if m.shift {
+            out.push_str("Shift+");
+        }
+        match self.key {
+            Key::Char(c) => out.push(c.to_ascii_uppercase()),
+            Key::Named(named) => out.push_str(&named_key_label(named)),
+        }
+        out
+    }
+
+    /// Formats this chord for human display on the current target platform.
+    pub fn display_label(self) -> String {
+        self.display_for_platform(cfg!(target_os = "macos"))
+    }
 }
 
 /// Error returned when a chord string cannot be parsed.
@@ -245,10 +283,24 @@ pub struct KeyConflict {
 #[error("key chord '{}' is already bound to '{}' (cannot bind '{}')", .0.chord, .0.existing, .0.incoming)]
 pub struct ConflictError(pub KeyConflict);
 
-/// A set of chord-to-command bindings.
+/// One keybinding confined to a GPUI key context (e.g. `"Viewer"`,
+/// `"Timeline"`, `"NodeEditor"`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ScopedBinding {
+    /// GPUI key context name.
+    pub context: String,
+    /// Triggering chord.
+    pub chord: KeyChord,
+    /// Command dispatched when pressed inside `context`.
+    pub command: CommandId,
+}
+
+/// A set of chord-to-command bindings (global workspace bindings plus
+/// context-scoped panel bindings).
 #[derive(Debug, Clone, Default)]
 pub struct KeyBindings {
     map: HashMap<KeyChord, CommandId>,
+    scoped: Vec<ScopedBinding>,
 }
 
 impl KeyBindings {
@@ -257,9 +309,9 @@ impl KeyBindings {
         Self::default()
     }
 
-    /// Binds `chord` to `command`, returning an error if the chord is already
-    /// bound to a different command. Re-binding a chord to the same command is
-    /// a no-op success.
+    /// Binds `chord` globally to `command`, returning an error if the chord is
+    /// already bound to a different command. Re-binding a chord to the same
+    /// command is a no-op success.
     pub fn bind(&mut self, chord: KeyChord, command: CommandId) -> Result<(), ConflictError> {
         if let Some(&existing) = self.map.get(&chord) {
             if existing != command {
@@ -275,7 +327,38 @@ impl KeyBindings {
         Ok(())
     }
 
-    /// Binds `chord` to `command`, replacing any previous binding.
+    /// Binds `chord` to `command` within `context`, returning an error if the
+    /// same `(context, chord)` is already bound to a different command.
+    pub fn bind_scoped(
+        &mut self,
+        context: impl Into<String>,
+        chord: KeyChord,
+        command: CommandId,
+    ) -> Result<(), ConflictError> {
+        let context = context.into();
+        if let Some(existing) = self
+            .scoped
+            .iter()
+            .find(|entry| entry.context == context && entry.chord == chord)
+        {
+            if existing.command != command {
+                return Err(ConflictError(KeyConflict {
+                    chord,
+                    existing: existing.command,
+                    incoming: command,
+                }));
+            }
+            return Ok(());
+        }
+        self.scoped.push(ScopedBinding {
+            context,
+            chord,
+            command,
+        });
+        Ok(())
+    }
+
+    /// Binds `chord` globally to `command`, replacing any previous binding.
     ///
     /// Crate-private on purpose: it is [`Self::bind`] with the conflict check
     /// removed, so a public version would be a way to bypass
@@ -288,24 +371,65 @@ impl KeyBindings {
         self.map.insert(chord, command);
     }
 
-    /// Resolves a chord to its bound command, if any.
+    /// Binds `chord` to `command` within `context`, replacing any previous
+    /// binding for the same `(context, chord)`.
+    pub(crate) fn force_bind_scoped(
+        &mut self,
+        context: String,
+        chord: KeyChord,
+        command: CommandId,
+    ) {
+        if let Some(existing) = self
+            .scoped
+            .iter_mut()
+            .find(|entry| entry.context == context && entry.chord == chord)
+        {
+            existing.command = command;
+            return;
+        }
+        self.scoped.push(ScopedBinding {
+            context,
+            chord,
+            command,
+        });
+    }
+
+    /// Resolves a global chord to its bound command, if any.
     pub fn resolve(&self, chord: &KeyChord) -> Option<CommandId> {
         self.map.get(chord).copied()
     }
 
-    /// Returns the number of bindings.
+    /// Resolves a chord within `context` to its bound command, if any.
+    pub fn resolve_in(&self, context: &str, chord: &KeyChord) -> Option<CommandId> {
+        self.scoped
+            .iter()
+            .find(|entry| entry.context == context && &entry.chord == chord)
+            .map(|entry| entry.command)
+    }
+
+    /// Returns the number of global bindings.
     pub fn len(&self) -> usize {
         self.map.len()
     }
 
-    /// Returns `true` if there are no bindings.
-    pub fn is_empty(&self) -> bool {
-        self.map.is_empty()
+    /// Returns the number of context-scoped bindings.
+    pub fn scoped_len(&self) -> usize {
+        self.scoped.len()
     }
 
-    /// Iterates over all bindings.
+    /// Returns `true` if there are no global or scoped bindings.
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty() && self.scoped.is_empty()
+    }
+
+    /// Iterates over all global bindings.
     pub fn iter(&self) -> impl Iterator<Item = (&KeyChord, CommandId)> {
         self.map.iter().map(|(c, cmd)| (c, *cmd))
+    }
+
+    /// Iterates over all context-scoped bindings in declaration order.
+    pub fn scoped_iter(&self) -> impl Iterator<Item = &ScopedBinding> {
+        self.scoped.iter()
     }
 }
 
@@ -399,5 +523,51 @@ mod tests {
         kb.force_bind(chord, CommandId::EditRedo);
         assert_eq!(kb.resolve(&chord), Some(CommandId::EditRedo));
         assert_eq!(kb.len(), 1);
+    }
+
+    /// `Display` is the persisted asset spelling (`Cmd+S` everywhere);
+    /// `display_for_platform` switches the primary modifier for UI rendering
+    /// (`LOW-APP-25`).
+    #[test]
+    fn display_keeps_storage_format_while_platform_display_branches() {
+        let save: KeyChord = "Cmd+S".parse().unwrap();
+        assert_eq!(save.to_string(), "Cmd+S");
+        assert_eq!(save.display_for_platform(true), "Cmd+S");
+        assert_eq!(save.display_for_platform(false), "Ctrl+S");
+
+        let save_as: KeyChord = "Cmd+Shift+S".parse().unwrap();
+        assert_eq!(save_as.to_string(), "Cmd+Shift+S");
+        assert_eq!(save_as.display_for_platform(true), "Cmd+Shift+S");
+        assert_eq!(save_as.display_for_platform(false), "Ctrl+Shift+S");
+
+        let plain: KeyChord = "Alt+1".parse().unwrap();
+        assert_eq!(plain.display_for_platform(true), "Alt+1");
+        assert_eq!(plain.display_for_platform(false), "Alt+1");
+    }
+
+    #[test]
+    fn scoped_bindings_allow_same_chord_in_distinct_contexts_and_detect_same_context_conflict() {
+        let mut kb = KeyBindings::new();
+        let dup: KeyChord = "Cmd+D".parse().unwrap();
+        kb.bind_scoped("NodeEditor", dup, CommandId::EditDuplicate)
+            .unwrap();
+        kb.bind_scoped("Timeline", dup, CommandId::EditDuplicate)
+            .unwrap();
+        assert_eq!(kb.scoped_len(), 2);
+        assert_eq!(
+            kb.resolve_in("NodeEditor", &dup),
+            Some(CommandId::EditDuplicate)
+        );
+        assert_eq!(
+            kb.resolve_in("Timeline", &dup),
+            Some(CommandId::EditDuplicate)
+        );
+        assert_eq!(kb.resolve_in("Viewer", &dup), None);
+
+        let err = kb
+            .bind_scoped("NodeEditor", dup, CommandId::EditDelete)
+            .unwrap_err();
+        assert_eq!(err.0.existing, CommandId::EditDuplicate);
+        assert_eq!(err.0.incoming, CommandId::EditDelete);
     }
 }

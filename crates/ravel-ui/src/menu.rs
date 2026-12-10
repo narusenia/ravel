@@ -130,91 +130,98 @@ impl MenuBar {
             ],
         );
 
-        let view = Menu::new(
-            "menu.view",
-            vec![
-                MenuItem::check(
-                    CommandId::ViewToggleOutliner,
-                    visibility.is_visible(PanelKind::Outliner),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleTimeline,
-                    visibility.is_visible(PanelKind::Timeline),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleNodeGraph,
-                    visibility.is_visible(PanelKind::NodeGraph),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleViewer,
-                    visibility.is_visible(PanelKind::Viewer),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleDopesheet,
-                    visibility.is_visible(PanelKind::Dopesheet),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleProperties,
-                    visibility.is_visible(PanelKind::Properties),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleCurveEditor,
-                    visibility.is_visible(PanelKind::CurveEditor),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleScopes,
-                    visibility.is_visible(PanelKind::Waveform),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleMediaBin,
-                    visibility.is_visible(PanelKind::MediaBin),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleTextEditor,
-                    visibility.is_visible(PanelKind::TextEditor),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleShaderEditor,
-                    visibility.is_visible(PanelKind::ShaderEditor),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleLuaConsole,
-                    visibility.is_visible(PanelKind::LuaConsole),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleRenderQueue,
-                    visibility.is_visible(PanelKind::RenderQueue),
-                ),
-                MenuItem::check(
-                    CommandId::ViewToggleAttributeSpreadsheet,
-                    visibility.is_visible(PanelKind::AttributeSpreadsheet),
-                ),
-                MenuItem::Separator,
-                // Not a `check` item: the only checkboxes the menu carries
-                // come from state this headless model owns (panel visibility,
-                // the active preset), and the node bodies' parameter rows are
-                // application UI state the shell does not hold. The canvas
-                // answers instead — the rows appear or the nodes shrink —
-                // which is a stronger signal than a tick in a closed menu.
-                MenuItem::action(CommandId::ViewToggleNodeParamValues),
-                // Not a `check` item either: the direction is a persisted
-                // setting the shell does not hold, and the canvas answers.
-                MenuItem::action(CommandId::ViewToggleNodeFlowDirection),
-                MenuItem::action(CommandId::ViewCycleNodeEdgeStyle),
-                // Also not a `check` item, and it could not be one: it cycles
-                // through three states rather than toggling, and the factor
-                // lives in the application's project state, not in this
-                // headless model.
-                MenuItem::action(CommandId::ViewCyclePreviewResolution),
-                MenuItem::action(CommandId::ViewFit),
-                // Detaching had a label key and a keybinding but no menu row,
-                // so it was reachable by chord alone. A panel-scoped chord can
-                // shadow that one (`UX-7` binds the Timeline's split to the
-                // same combination), which would have left it unreachable
-                // while that panel had focus.
-                MenuItem::action(CommandId::PanelDetach),
-            ],
-        );
+        let mut view_items = vec![
+            MenuItem::check(
+                CommandId::ViewToggleOutliner,
+                visibility.is_visible(PanelKind::Outliner),
+            ),
+            MenuItem::check(
+                CommandId::ViewToggleTimeline,
+                visibility.is_visible(PanelKind::Timeline),
+            ),
+            MenuItem::check(
+                CommandId::ViewToggleNodeGraph,
+                visibility.is_visible(PanelKind::NodeGraph),
+            ),
+            MenuItem::check(
+                CommandId::ViewToggleViewer,
+                visibility.is_visible(PanelKind::Viewer),
+            ),
+        ];
+        #[cfg(feature = "experimental-panels")]
+        view_items.push(MenuItem::check(
+            CommandId::ViewToggleDopesheet,
+            visibility.is_visible(PanelKind::Dopesheet),
+        ));
+        view_items.push(MenuItem::check(
+            CommandId::ViewToggleProperties,
+            visibility.is_visible(PanelKind::Properties),
+        ));
+        #[cfg(feature = "experimental-panels")]
+        {
+            view_items.push(MenuItem::check(
+                CommandId::ViewToggleCurveEditor,
+                visibility.is_visible(PanelKind::CurveEditor),
+            ));
+            view_items.push(MenuItem::check(
+                CommandId::ViewToggleScopes,
+                visibility.is_visible(PanelKind::Waveform),
+            ));
+        }
+        view_items.push(MenuItem::check(
+            CommandId::ViewToggleMediaBin,
+            visibility.is_visible(PanelKind::MediaBin),
+        ));
+        #[cfg(feature = "experimental-panels")]
+        {
+            view_items.push(MenuItem::check(
+                CommandId::ViewToggleTextEditor,
+                visibility.is_visible(PanelKind::TextEditor),
+            ));
+            view_items.push(MenuItem::check(
+                CommandId::ViewToggleShaderEditor,
+                visibility.is_visible(PanelKind::ShaderEditor),
+            ));
+            view_items.push(MenuItem::check(
+                CommandId::ViewToggleLuaConsole,
+                visibility.is_visible(PanelKind::LuaConsole),
+            ));
+        }
+        view_items.extend([
+            MenuItem::check(
+                CommandId::ViewToggleRenderQueue,
+                visibility.is_visible(PanelKind::RenderQueue),
+            ),
+            MenuItem::check(
+                CommandId::ViewToggleAttributeSpreadsheet,
+                visibility.is_visible(PanelKind::AttributeSpreadsheet),
+            ),
+            MenuItem::Separator,
+            // Not a `check` item: the only checkboxes the menu carries
+            // come from state this headless model owns (panel visibility,
+            // the active preset), and the node bodies' parameter rows are
+            // application UI state the shell does not hold. The canvas
+            // answers instead — the rows appear or the nodes shrink —
+            // which is a stronger signal than a tick in a closed menu.
+            MenuItem::action(CommandId::ViewToggleNodeParamValues),
+            // Not a `check` item either: the direction is a persisted
+            // setting the shell does not hold, and the canvas answers.
+            MenuItem::action(CommandId::ViewToggleNodeFlowDirection),
+            MenuItem::action(CommandId::ViewCycleNodeEdgeStyle),
+            // Also not a `check` item, and it could not be one: it cycles
+            // through three states rather than toggling, and the factor
+            // lives in the application's project state, not in this
+            // headless model.
+            MenuItem::action(CommandId::ViewCyclePreviewResolution),
+            MenuItem::action(CommandId::ViewFit),
+            // Detaching had a label key and a keybinding but no menu row,
+            // so it was reachable by chord alone. A panel-scoped chord can
+            // shadow that one (`UX-7` binds the Timeline's split to the
+            // same combination), which would have left it unreachable
+            // while that panel had focus.
+            MenuItem::action(CommandId::PanelDetach),
+        ]);
+        let view = Menu::new("menu.view", view_items);
 
         // Composition management (REQ-UI-013). The Outliner's buttons and
         // context menu dispatch these same commands.
@@ -384,6 +391,21 @@ mod tests {
         assert!(edit.contains(&CommandId::EditDelete));
         assert!(edit.contains(&CommandId::EditDuplicate));
         assert!(view.contains(&CommandId::ViewFit));
+
+        #[cfg(not(feature = "experimental-panels"))]
+        for hidden in [
+            CommandId::ViewToggleDopesheet,
+            CommandId::ViewToggleCurveEditor,
+            CommandId::ViewToggleScopes,
+            CommandId::ViewToggleTextEditor,
+            CommandId::ViewToggleShaderEditor,
+            CommandId::ViewToggleLuaConsole,
+        ] {
+            assert!(
+                !view.contains(&hidden),
+                "placeholder panel toggle {hidden:?} must be hidden without experimental-panels"
+            );
+        }
     }
 
     /// `MED-APP-23` was a *menu* gap: the layout model and the shell could
@@ -399,6 +421,18 @@ mod tests {
 
         let toggles: Vec<CommandId> = CommandId::all()
             .filter(|cmd| cmd.as_str().starts_with("view.toggle_"))
+            .filter(|cmd| {
+                cfg!(feature = "experimental-panels")
+                    || !matches!(
+                        cmd,
+                        CommandId::ViewToggleDopesheet
+                            | CommandId::ViewToggleCurveEditor
+                            | CommandId::ViewToggleScopes
+                            | CommandId::ViewToggleTextEditor
+                            | CommandId::ViewToggleShaderEditor
+                            | CommandId::ViewToggleLuaConsole
+                    )
+            })
             .collect();
         assert!(!toggles.is_empty(), "no view.toggle_* commands at all");
 

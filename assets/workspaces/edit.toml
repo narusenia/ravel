@@ -3,22 +3,22 @@ name = "workspace.preset.edit"
 [layout]
 type = "split"
 orientation = "horizontal"
-ratio = 0.8199999928474426
+ratio = 0.82
 
 [layout.first]
 type = "split"
 orientation = "vertical"
-ratio = 0.6499999761581421
+ratio = 0.65
 
 [layout.first.first]
 type = "split"
 orientation = "horizontal"
-ratio = 0.20000000298023224
+ratio = 0.2
 
 [layout.first.first.first]
 type = "split"
 orientation = "vertical"
-ratio = 0.550000011920929
+ratio = 0.55
 
 [layout.first.first.first.first]
 type = "area"
@@ -47,7 +47,7 @@ kind = "viewer"
 [layout.first.second]
 type = "split"
 orientation = "horizontal"
-ratio = 0.3499999940395355
+ratio = 0.35
 
 [layout.first.second.first]
 type = "area"

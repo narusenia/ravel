@@ -3,17 +3,17 @@ name = "workspace.preset.color"
 [layout]
 type = "split"
 orientation = "vertical"
-ratio = 0.8799999952316284
+ratio = 0.82
 
 [layout.first]
 type = "split"
 orientation = "horizontal"
-ratio = 0.699999988079071
+ratio = 0.72
 
 [layout.first.first]
 type = "split"
 orientation = "vertical"
-ratio = 0.5
+ratio = 0.55
 
 [layout.first.first.first]
 type = "area"
@@ -32,56 +32,17 @@ id = 1
 kind = "node_graph"
 
 [layout.first.second]
-type = "split"
-orientation = "vertical"
-ratio = 0.5
-
-[layout.first.second.first]
-type = "split"
-orientation = "vertical"
-ratio = 0.5
-
-[layout.first.second.first.first]
 type = "area"
 active = 0
 
-[[layout.first.second.first.first.tabs]]
+[[layout.first.second.tabs]]
 id = 2
-kind = "waveform"
-
-[layout.first.second.first.second]
-type = "area"
-active = 0
-
-[[layout.first.second.first.second.tabs]]
-id = 3
-kind = "vectorscope"
-
-[layout.first.second.second]
-type = "split"
-orientation = "vertical"
-ratio = 0.5
-
-[layout.first.second.second.first]
-type = "area"
-active = 0
-
-[[layout.first.second.second.first.tabs]]
-id = 4
-kind = "histogram"
-
-[layout.first.second.second.second]
-type = "area"
-active = 0
-
-[[layout.first.second.second.second.tabs]]
-id = 5
-kind = "parade"
+kind = "properties"
 
 [layout.second]
 type = "area"
 active = 0
 
 [[layout.second.tabs]]
-id = 6
-kind = "dopesheet"
+id = 3
+kind = "timeline"

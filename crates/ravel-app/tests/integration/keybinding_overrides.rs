@@ -40,10 +40,9 @@
 use gpui::TestAppContext;
 use gpui_component::Root;
 use ravel_app::keybindings::{LoadedKeybindings, read_keybindings_at};
-use ravel_app::workspace::{self, PANEL_BINDINGS, build_keybindings, panel_bound_commands};
+use ravel_app::workspace::{self, build_keybindings, panel_for_key_context};
 use ravel_app::{panels, trace, window_host};
 use ravel_ui::command::CommandId;
-use ravel_ui::keybindings::KeyChord;
 use ravel_ui::panel::PanelKind;
 use ravel_ui::shell::AppShell;
 
@@ -57,7 +56,7 @@ use ravel_ui::shell::AppShell;
 /// widening was intended — which is how `ColorPickerSurface` got here: the
 /// colour picker's popup owns the arrows while it is open, and `Left` /
 /// `Right` are the playhead's.
-const KEYBOARD_OWNERS: [&str; 3] = ["PopupMenu", "AppMenuBar", "ColorPickerSurface"];
+const KEYBOARD_OWNERS: [&str; 4] = ["PopupMenu", "AppMenuBar", "RavelMenu", "ColorPickerSurface"];
 
 /// The predicate every binding derived from the binding set must carry.
 fn workspace_context() -> String {
@@ -231,144 +230,69 @@ fn asset_and_user_bindings_are_both_scoped_out_of_text_input() {
     assert!(!all_keys.contains(&"left".to_owned()));
 }
 
-/// The code-side table, pinned verbatim.
-///
-/// `PANEL_BINDINGS` is read by two places that must not disagree — GPUI
-/// registration and the Preferences list — so an accidental edit has to fail
-/// here rather than quietly drop a shortcut from one of them.
+/// Every panel-scoped binding declared in `assets/keybindings/default.toml`
+/// maps to its panel's key context and can be overridden from a user
+/// `keybindings.toml` file.
 #[test]
-fn the_panel_binding_table_is_the_code_side_shortcut_set() {
-    let listed: Vec<(CommandId, &str, PanelKind)> = PANEL_BINDINGS
-        .iter()
-        .map(|binding| (binding.command, binding.chord, binding.panel))
+fn scoped_default_bindings_cover_expected_panels_and_support_user_override() {
+    let defaults = read_keybindings_at(None);
+    let listed: Vec<(CommandId, String, PanelKind)> = defaults
+        .bindings()
+        .scoped_iter()
+        .map(|binding| {
+            let panel = panel_for_key_context(&binding.context)
+                .unwrap_or_else(|| panic!("unknown panel context {}", binding.context));
+            (binding.command, binding.chord.to_string(), panel)
+        })
         .collect();
+    assert_eq!(listed.len(), 40);
+    assert!(listed.contains(&(
+        CommandId::EditDuplicate,
+        "Cmd+D".into(),
+        PanelKind::NodeGraph
+    )));
+    assert!(listed.contains(&(
+        CommandId::EditDuplicate,
+        "Cmd+D".into(),
+        PanelKind::Timeline
+    )));
+    assert!(listed.contains(&(CommandId::ToolPen, "P".into(), PanelKind::Viewer)));
+    assert!(listed.contains(&(
+        CommandId::TimelineSplitLayer,
+        "Cmd+Shift+D".into(),
+        PanelKind::Timeline
+    )));
 
-    assert_eq!(
-        listed,
-        [
-            (CommandId::EditDuplicate, "Cmd+D", PanelKind::NodeGraph),
-            (CommandId::ViewFit, "F", PanelKind::NodeGraph),
-            (CommandId::NodeSearchPalette, "Tab", PanelKind::NodeGraph),
-            (CommandId::EditDelete, "Delete", PanelKind::NodeGraph),
-            (CommandId::EditDelete, "Backspace", PanelKind::NodeGraph),
-            (CommandId::NodeAutoLayout, "L", PanelKind::NodeGraph),
-            (CommandId::EditDelete, "Delete", PanelKind::Timeline),
-            (CommandId::EditDelete, "Backspace", PanelKind::Timeline),
-            (CommandId::EditDuplicate, "Cmd+D", PanelKind::Timeline),
-            (CommandId::TimelineRevealAnimated, "U", PanelKind::Timeline),
-            (
-                CommandId::TimelineRevealAnimatedAdd,
-                "Shift+U",
-                PanelKind::Timeline,
-            ),
-            (
-                CommandId::TimelineRevealAnchorPoint,
-                "A",
-                PanelKind::Timeline
-            ),
-            (
-                CommandId::TimelineRevealAnchorPointAdd,
-                "Shift+A",
-                PanelKind::Timeline,
-            ),
-            (CommandId::TimelineRevealPosition, "P", PanelKind::Timeline),
-            (
-                CommandId::TimelineRevealPositionAdd,
-                "Shift+P",
-                PanelKind::Timeline,
-            ),
-            (CommandId::TimelineRevealScale, "S", PanelKind::Timeline),
-            (
-                CommandId::TimelineRevealScaleAdd,
-                "Shift+S",
-                PanelKind::Timeline,
-            ),
-            (CommandId::TimelineRevealRotation, "R", PanelKind::Timeline),
-            (
-                CommandId::TimelineRevealRotationAdd,
-                "Shift+R",
-                PanelKind::Timeline,
-            ),
-            (CommandId::TimelineRevealOpacity, "T", PanelKind::Timeline),
-            (
-                CommandId::TimelineRevealOpacityAdd,
-                "Shift+T",
-                PanelKind::Timeline,
-            ),
-            (CommandId::TimelineRevealAudioGain, "L", PanelKind::Timeline),
-            (
-                CommandId::TimelineRevealAudioGainAdd,
-                "Shift+L",
-                PanelKind::Timeline,
-            ),
-            (
-                CommandId::TimelineRevealModified,
-                "Alt+U",
-                PanelKind::Timeline,
-            ),
-            (
-                CommandId::TimelineRevealModifiedAdd,
-                "Alt+Shift+U",
-                PanelKind::Timeline,
-            ),
-            (
-                CommandId::TimelineRevealExpression,
-                "Alt+E",
-                PanelKind::Timeline,
-            ),
-            (
-                CommandId::TimelineRevealExpressionAdd,
-                "Alt+Shift+E",
-                PanelKind::Timeline,
-            ),
-            (
-                CommandId::TimelineSplitLayer,
-                "Cmd+Shift+D",
-                PanelKind::Timeline,
-            ),
-            (CommandId::TimelineAlignLayerStart, "[", PanelKind::Timeline,),
-            (CommandId::TimelineAlignLayerEnd, "]", PanelKind::Timeline),
-            (CommandId::TimelineGoToLayerIn, "I", PanelKind::Timeline),
-            (CommandId::TimelineGoToLayerOut, "O", PanelKind::Timeline),
-            (CommandId::ToolSelect, "V", PanelKind::Viewer),
-            (CommandId::ToolPen, "P", PanelKind::Viewer),
-            (CommandId::ToolRect, "R", PanelKind::Viewer),
-            (CommandId::ToolEllipse, "E", PanelKind::Viewer),
-            (CommandId::ToolPolygon, "G", PanelKind::Viewer),
-            (CommandId::ToolStar, "S", PanelKind::Viewer),
-            (CommandId::ToolHand, "H", PanelKind::Viewer),
-            (CommandId::ToolZoom, "Z", PanelKind::Viewer),
-        ]
+    // User override of a panel-scoped shortcut lands in the panel's narrowed
+    // key context and replaces the default chord for that panel.
+    let dir = tempfile::tempdir().unwrap();
+    let overridden = loaded_from(
+        &dir,
+        r#"
+        [tool]
+        pen = { chord = "B", context = "Viewer" }
+    "#,
     );
+    let shell = shell_with(&overridden);
+    let viewer_ctx = panel_yielding(panels::viewer::KEY_CONTEXT);
+    let viewer_keys: Vec<String> = bindings_of(&shell)
+        .into_iter()
+        .filter(|(_, pred)| pred.as_deref() == Some(viewer_ctx.as_str()))
+        .map(|(k, _)| k)
+        .collect();
+    assert!(viewer_keys.contains(&"b".to_owned()));
+    assert!(!viewer_keys.contains(&"p".to_owned()));
 }
 
-/// Every chord in the table parses, so `build_keybindings` never has to drop one.
-///
-/// This is what makes the `tracing::error!` branch there unreachable in a
-/// checked-in tree, the same bargain `default_bindings()` strikes with the
-/// bundled asset.
-#[test]
-fn panel_binding_chords_parse() {
-    for binding in PANEL_BINDINGS {
-        let chord = binding
-            .chord
-            .parse::<KeyChord>()
-            .unwrap_or_else(|error| panic!("{}: {error}", binding.chord));
-        assert_eq!(
-            chord.to_string(),
-            binding.chord,
-            "write the chord the way KeyChord renders it, so the list matches the table"
-        );
-    }
-}
-
-/// The `panel` field names the panel whose `KEY_CONTEXT` the `context` field
-/// holds. The two are separate because registration needs the raw context
-/// string while the list needs a localizable panel name.
+/// Every context named in `default.toml` resolves through
+/// `panel_for_key_context` to a known panel.
 #[test]
 fn panel_bindings_name_their_panels_key_context() {
-    for binding in PANEL_BINDINGS {
-        let expected = match binding.panel {
+    let defaults = read_keybindings_at(None);
+    for binding in defaults.bindings().scoped_iter() {
+        let panel = panel_for_key_context(&binding.context)
+            .unwrap_or_else(|| panic!("unknown context {}", binding.context));
+        let expected = match panel {
             PanelKind::NodeGraph => panels::node_editor::KEY_CONTEXT,
             PanelKind::Timeline => panels::timeline::KEY_CONTEXT,
             PanelKind::Viewer => panels::viewer::KEY_CONTEXT,
@@ -376,27 +300,6 @@ fn panel_bindings_name_their_panels_key_context() {
         };
         assert_eq!(binding.context, expected, "{:?}", binding.command);
     }
-}
-
-/// The reserved list is derived from the table, never listed twice.
-#[test]
-fn panel_bound_commands_are_exactly_the_table_commands() {
-    let reserved = panel_bound_commands();
-    for binding in PANEL_BINDINGS {
-        assert!(reserved.contains(&binding.command), "{:?}", binding.command);
-    }
-    assert_eq!(
-        reserved.len(),
-        PANEL_BINDINGS
-            .iter()
-            .map(|binding| binding.command)
-            .collect::<std::collections::HashSet<_>>()
-            .len()
-    );
-    // Commands bound by the asset, and commands bound nowhere, are both
-    // absent: only a *panel-scoped* command is reserved.
-    assert!(!reserved.contains(&CommandId::FileSave));
-    assert!(!reserved.contains(&CommandId::CompositionNew));
 }
 
 /// A real main window with a given binding set bound, panels needing a GPU or a

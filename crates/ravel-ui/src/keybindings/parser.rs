@@ -99,12 +99,17 @@ pub fn parse_toml(input: &str) -> Result<KeyBindings, KeybindError> {
         let section_table = section_value
             .as_table()
             .ok_or_else(|| KeybindError::BadSection(section.clone()))?;
-        for (action, chord_value) in section_table {
-            let chord_str = chord_value.as_str().ok_or_else(|| KeybindError::BadValue {
-                section: section.clone(),
-                action: action.clone(),
-            })?;
-            insert_binding(&mut bindings, section, action, chord_str)?;
+        for (action, entry_value) in section_table {
+            let specs = parse_toml_binding_specs(section, action, entry_value)?;
+            for (context, chord_str) in specs {
+                insert_binding(
+                    &mut bindings,
+                    section,
+                    action,
+                    context.as_deref(),
+                    chord_str,
+                )?;
+            }
         }
     }
     Ok(bindings)
@@ -124,21 +129,130 @@ pub fn parse_json(input: &str) -> Result<KeyBindings, KeybindError> {
         let section_object = section_value
             .as_object()
             .ok_or_else(|| KeybindError::BadSection(section.clone()))?;
-        for (action, chord_value) in section_object {
-            let chord_str = chord_value.as_str().ok_or_else(|| KeybindError::BadValue {
-                section: section.clone(),
-                action: action.clone(),
-            })?;
-            insert_binding(&mut bindings, section, action, chord_str)?;
+        for (action, entry_value) in section_object {
+            let specs = parse_json_binding_specs(section, action, entry_value)?;
+            for (context, chord_str) in specs {
+                insert_binding(
+                    &mut bindings,
+                    section,
+                    action,
+                    context.as_deref(),
+                    chord_str,
+                )?;
+            }
         }
     }
     Ok(bindings)
+}
+
+fn bad_value(section: &str, action: &str) -> KeybindError {
+    KeybindError::BadValue {
+        section: section.to_owned(),
+        action: action.to_owned(),
+    }
+}
+
+fn parse_toml_single_spec<'a>(
+    section: &str,
+    action: &str,
+    value: &'a toml::Value,
+) -> Result<(Option<String>, &'a str), KeybindError> {
+    if let Some(chord) = value.as_str() {
+        return Ok((None, chord));
+    }
+    let Some(table) = value.as_table() else {
+        return Err(bad_value(section, action));
+    };
+    let Some(chord) = table.get("chord").and_then(toml::Value::as_str) else {
+        return Err(bad_value(section, action));
+    };
+    let context = match table.get("context") {
+        None => None,
+        Some(ctx_val) => {
+            let Some(ctx) = ctx_val.as_str() else {
+                return Err(bad_value(section, action));
+            };
+            let trimmed = ctx.trim();
+            if trimmed.is_empty() {
+                return Err(bad_value(section, action));
+            }
+            Some(trimmed.to_owned())
+        }
+    };
+    Ok((context, chord))
+}
+
+fn parse_toml_binding_specs<'a>(
+    section: &str,
+    action: &str,
+    value: &'a toml::Value,
+) -> Result<Vec<(Option<String>, &'a str)>, KeybindError> {
+    if let Some(items) = value.as_array() {
+        if items.is_empty() {
+            return Err(bad_value(section, action));
+        }
+        let mut out = Vec::with_capacity(items.len());
+        for item in items {
+            out.push(parse_toml_single_spec(section, action, item)?);
+        }
+        return Ok(out);
+    }
+    Ok(vec![parse_toml_single_spec(section, action, value)?])
+}
+
+fn parse_json_single_spec<'a>(
+    section: &str,
+    action: &str,
+    value: &'a serde_json::Value,
+) -> Result<(Option<String>, &'a str), KeybindError> {
+    if let Some(chord) = value.as_str() {
+        return Ok((None, chord));
+    }
+    let Some(object) = value.as_object() else {
+        return Err(bad_value(section, action));
+    };
+    let Some(chord) = object.get("chord").and_then(serde_json::Value::as_str) else {
+        return Err(bad_value(section, action));
+    };
+    let context = match object.get("context") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(ctx_val) => {
+            let Some(ctx) = ctx_val.as_str() else {
+                return Err(bad_value(section, action));
+            };
+            let trimmed = ctx.trim();
+            if trimmed.is_empty() {
+                return Err(bad_value(section, action));
+            }
+            Some(trimmed.to_owned())
+        }
+    };
+    Ok((context, chord))
+}
+
+fn parse_json_binding_specs<'a>(
+    section: &str,
+    action: &str,
+    value: &'a serde_json::Value,
+) -> Result<Vec<(Option<String>, &'a str)>, KeybindError> {
+    if let Some(items) = value.as_array() {
+        if items.is_empty() {
+            return Err(bad_value(section, action));
+        }
+        let mut out = Vec::with_capacity(items.len());
+        for item in items {
+            out.push(parse_json_single_spec(section, action, item)?);
+        }
+        return Ok(out);
+    }
+    Ok(vec![parse_json_single_spec(section, action, value)?])
 }
 
 fn insert_binding(
     bindings: &mut KeyBindings,
     section: &str,
     action: &str,
+    context: Option<&str>,
     chord_str: &str,
 ) -> Result<(), KeybindError> {
     let id = format!("{section}.{action}");
@@ -147,7 +261,10 @@ fn insert_binding(
         id: id.clone(),
         source,
     })?;
-    bindings.bind(chord, command)?;
+    match context {
+        None => bindings.bind(chord, command)?,
+        Some(ctx) => bindings.bind_scoped(ctx, chord, command)?,
+    }
     Ok(())
 }
 
@@ -223,7 +340,7 @@ pub fn overlay_user_toml(
     let table = value.as_table().ok_or(KeybindError::NotSectioned)?;
 
     let mut skipped = Vec::new();
-    let mut entries: Vec<(String, &str)> = Vec::new();
+    let mut entries: Vec<(String, Option<String>, &str)> = Vec::new();
     for (section, section_value) in table {
         if section == META_SECTION {
             continue;
@@ -232,42 +349,44 @@ pub fn overlay_user_toml(
             skipped.push(KeybindError::BadSection(section.clone()));
             continue;
         };
-        for (action, chord_value) in section_table {
-            let Some(chord_str) = chord_value.as_str() else {
-                skipped.push(KeybindError::BadValue {
-                    section: section.clone(),
-                    action: action.clone(),
-                });
-                continue;
-            };
-            entries.push((format!("{section}.{action}"), chord_str));
+        for (action, entry_value) in section_table {
+            match parse_toml_binding_specs(section, action, entry_value) {
+                Ok(specs) => {
+                    let id = format!("{section}.{action}");
+                    for (context, chord_str) in specs {
+                        entries.push((id.clone(), context, chord_str));
+                    }
+                }
+                Err(error) => skipped.push(error),
+            }
         }
     }
-    entries.sort_by(|(a, _), (b, _)| a.cmp(b));
+    entries.sort_by(|(a_id, a_ctx, _), (b_id, b_ctx, _)| a_id.cmp(b_id).then(a_ctx.cmp(b_ctx)));
 
     let mut user = KeyBindings::new();
-    for (id, chord_str) in &entries {
-        if let Err(error) = insert_user_binding(&mut user, id, chord_str, reserved) {
+    for (id, context, chord_str) in &entries {
+        if let Err(error) =
+            insert_user_binding(&mut user, id, context.as_deref(), chord_str, reserved)
+        {
             skipped.push(error);
         }
     }
 
+    let mut from_user: HashSet<CommandId> = user.iter().map(|(_, cmd)| cmd).collect();
+    from_user.extend(user.scoped_iter().map(|entry| entry.command));
+
     Ok(UserOverlay {
-        bindings: merge_over_base(base, user.clone()),
-        from_user: user.iter().map(|(_, cmd)| cmd).collect(),
+        bindings: merge_over_base(base, user),
+        from_user,
         skipped,
     })
 }
 
 /// Inserts one entry of a user document, refusing the reserved commands.
-///
-/// Separate from [`insert_binding`] so the strict asset path keeps exactly the
-/// rules it had: the asset may bind anything, including the panel-scoped
-/// commands, because a reserved command is only reserved against *files the
-/// user edits*.
 fn insert_user_binding(
     bindings: &mut KeyBindings,
     id: &str,
+    context: Option<&str>,
     chord_str: &str,
     reserved: &HashSet<CommandId>,
 ) -> Result<(), KeybindError> {
@@ -280,26 +399,63 @@ fn insert_user_binding(
         id: id.to_owned(),
         source,
     })?;
-    bindings.bind(chord, command)?;
+    match context {
+        None => bindings.bind(chord, command)?,
+        Some(ctx) => bindings.bind_scoped(ctx, chord, command)?,
+    }
     Ok(())
 }
 
 /// Fills `user` out with the entries of `base` that it neither replaced nor
 /// displaced.
-///
-/// Both skips implement the rules documented on [`overlay_user_toml`]: a base
-/// entry for a command the user rebound would be a duplicate shortcut, and a
-/// base entry on a chord the user claimed would be a conflict the user already
-/// resolved in their favour.
 fn merge_over_base(base: &KeyBindings, user: KeyBindings) -> KeyBindings {
-    let claimed: HashSet<CommandId> = user.iter().map(|(_, cmd)| cmd).collect();
-    let mut merged = user;
+    let claimed_global: HashSet<CommandId> = user.iter().map(|(_, cmd)| cmd).collect();
+    let claimed_scoped: HashSet<(String, CommandId)> = user
+        .scoped_iter()
+        .map(|entry| (entry.context.clone(), entry.command))
+        .collect();
+
+    let mut merged = KeyBindings::new();
+    // Global bindings: user first, then untouched base entries.
+    for (chord, cmd) in user.iter() {
+        merged.force_bind(*chord, cmd);
+    }
     for (chord, cmd) in base.iter() {
-        if claimed.contains(&cmd) || merged.resolve(chord).is_some() {
+        if claimed_global.contains(&cmd) || merged.resolve(chord).is_some() {
             continue;
         }
-        // Cannot conflict: the chord is unbound in `merged` as just checked.
         merged.force_bind(*chord, cmd);
+    }
+
+    // Scoped bindings: keep base order, substituting user overrides in place
+    // and appending any brand-new `(context, command)` pairs at the end.
+    let mut emitted_user_pairs: HashSet<(String, CommandId)> = HashSet::new();
+    for entry in base.scoped_iter() {
+        let key = (entry.context.clone(), entry.command);
+        if claimed_global.contains(&entry.command) {
+            continue;
+        }
+        if claimed_scoped.contains(&key) {
+            if emitted_user_pairs.insert(key.clone()) {
+                for u in user
+                    .scoped_iter()
+                    .filter(|u| u.context == entry.context && u.command == entry.command)
+                {
+                    merged.force_bind_scoped(u.context.clone(), u.chord, u.command);
+                }
+            }
+            continue;
+        }
+        if user.resolve_in(&entry.context, &entry.chord).is_some() {
+            continue;
+        }
+        merged.force_bind_scoped(entry.context.clone(), entry.chord, entry.command);
+    }
+    for u in user.scoped_iter() {
+        let key = (u.context.clone(), u.command);
+        if !emitted_user_pairs.contains(&key) {
+            merged.force_bind_scoped(u.context.clone(), u.chord, u.command);
+        }
     }
     merged
 }
@@ -743,6 +899,50 @@ mod tests {
     }
 
     /// An empty or metadata-only document is a no-op, not an empty binding set.
+    #[test]
+    fn a_user_file_can_override_a_panel_scoped_binding_with_context() {
+        let base = default_bindings();
+        let result = overlay(
+            &base,
+            r#"
+            [tool]
+            pen = { chord = "B", context = "Viewer" }
+
+            [edit]
+            delete = [
+                { chord = "X", context = "NodeEditor" },
+            ]
+        "#,
+        )
+        .unwrap();
+
+        assert!(result.skipped.is_empty(), "{:?}", result.skipped);
+        assert_eq!(
+            result.bindings.resolve_in("Viewer", &chord("B")),
+            Some(CommandId::ToolPen)
+        );
+        assert_eq!(
+            result.bindings.resolve_in("Viewer", &chord("P")),
+            None,
+            "the default Viewer pen binding must be replaced"
+        );
+        assert_eq!(
+            result.bindings.resolve_in("NodeEditor", &chord("X")),
+            Some(CommandId::EditDelete)
+        );
+        assert_eq!(
+            result.bindings.resolve_in("NodeEditor", &chord("Delete")),
+            None,
+            "the old NodeEditor delete binding must be replaced"
+        );
+        assert_eq!(
+            result.bindings.resolve_in("Timeline", &chord("Delete")),
+            Some(CommandId::EditDelete),
+            "overriding NodeEditor delete must leave Timeline delete untouched"
+        );
+        assert!(result.from_user.contains(&CommandId::ToolPen));
+        assert!(result.from_user.contains(&CommandId::EditDelete));
+    }
     #[test]
     fn an_empty_document_leaves_the_base_in_force() {
         let base = default_bindings();

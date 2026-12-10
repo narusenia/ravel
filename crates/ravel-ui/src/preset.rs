@@ -234,96 +234,151 @@ impl BuiltinPreset {
             ),
             // Node: [Outliner | Viewer          | Properties]
             //       [    Node Graph             |           ]
-            //       [    Dopesheet              |           ]
+            //       [    Timeline (or Dopesheet)|           ]
             // Properties 18%, Outliner 20%
-            BuiltinPreset::Node => LegacyLayoutNode::split(
-                Horizontal,
-                0.82,
-                LegacyLayoutNode::split(
-                    Vertical,
-                    0.35,
-                    LegacyLayoutNode::split(
-                        Horizontal,
-                        0.2,
-                        LegacyLayoutNode::leaf(Outliner),
-                        LegacyLayoutNode::leaf(Viewer),
-                    ),
-                    LegacyLayoutNode::split(
-                        Vertical,
-                        0.82,
-                        LegacyLayoutNode::leaf(NodeGraph),
-                        LegacyLayoutNode::leaf(Dopesheet),
-                    ),
-                ),
-                LegacyLayoutNode::leaf(Properties),
-            ),
-            // Color: [Viewer    | Waveform   ]
-            //        [          | Vectorscope]
-            //        [NodeGraph | Histogram  ]
-            //        [          | Parade     ]
-            //        [Dopesheet              ]
-            // Scopes 30%, Dopesheet 12%
-            BuiltinPreset::Color => LegacyLayoutNode::split(
-                Vertical,
-                0.88,
+            BuiltinPreset::Node => {
+                let bottom_panel = if cfg!(feature = "experimental-panels") {
+                    Dopesheet
+                } else {
+                    Timeline
+                };
                 LegacyLayoutNode::split(
                     Horizontal,
-                    0.7,
+                    0.82,
                     LegacyLayoutNode::split(
                         Vertical,
-                        0.5,
-                        LegacyLayoutNode::leaf(Viewer),
-                        LegacyLayoutNode::leaf(NodeGraph),
-                    ),
-                    LegacyLayoutNode::split(
-                        Vertical,
-                        0.5,
-                        LegacyLayoutNode::split(
-                            Vertical,
-                            0.5,
-                            LegacyLayoutNode::leaf(Waveform),
-                            LegacyLayoutNode::leaf(Vectorscope),
-                        ),
-                        LegacyLayoutNode::split(
-                            Vertical,
-                            0.5,
-                            LegacyLayoutNode::leaf(Histogram),
-                            LegacyLayoutNode::leaf(Parade),
-                        ),
-                    ),
-                ),
-                LegacyLayoutNode::leaf(Dopesheet),
-            ),
-            // Motion: [Outliner | Viewer     | TextEditor]
-            //         [    Node Graph        | Properties]
-            //         [    Dopesheet                     ]
-            // Right column 30%, Outliner 20%, Dopesheet 12%
-            BuiltinPreset::Motion => LegacyLayoutNode::split(
-                Vertical,
-                0.88,
-                LegacyLayoutNode::split(
-                    Horizontal,
-                    0.7,
-                    LegacyLayoutNode::split(
-                        Vertical,
-                        0.45,
+                        0.35,
                         LegacyLayoutNode::split(
                             Horizontal,
                             0.2,
                             LegacyLayoutNode::leaf(Outliner),
                             LegacyLayoutNode::leaf(Viewer),
                         ),
-                        LegacyLayoutNode::leaf(NodeGraph),
+                        LegacyLayoutNode::split(
+                            Vertical,
+                            0.82,
+                            LegacyLayoutNode::leaf(NodeGraph),
+                            LegacyLayoutNode::leaf(bottom_panel),
+                        ),
                     ),
+                    LegacyLayoutNode::leaf(Properties),
+                )
+            }
+            // Color: implemented-panels default places Viewer / NodeGraph beside
+            // Properties with Timeline below; `experimental-panels` restores
+            // the four scope placeholders and Dopesheet.
+            BuiltinPreset::Color => {
+                if cfg!(feature = "experimental-panels") {
                     LegacyLayoutNode::split(
                         Vertical,
-                        0.5,
-                        LegacyLayoutNode::leaf(TextEditor),
-                        LegacyLayoutNode::leaf(Properties),
-                    ),
-                ),
-                LegacyLayoutNode::leaf(Dopesheet),
-            ),
+                        0.88,
+                        LegacyLayoutNode::split(
+                            Horizontal,
+                            0.7,
+                            LegacyLayoutNode::split(
+                                Vertical,
+                                0.5,
+                                LegacyLayoutNode::leaf(Viewer),
+                                LegacyLayoutNode::leaf(NodeGraph),
+                            ),
+                            LegacyLayoutNode::split(
+                                Vertical,
+                                0.5,
+                                LegacyLayoutNode::split(
+                                    Vertical,
+                                    0.5,
+                                    LegacyLayoutNode::leaf(Waveform),
+                                    LegacyLayoutNode::leaf(Vectorscope),
+                                ),
+                                LegacyLayoutNode::split(
+                                    Vertical,
+                                    0.5,
+                                    LegacyLayoutNode::leaf(Histogram),
+                                    LegacyLayoutNode::leaf(Parade),
+                                ),
+                            ),
+                        ),
+                        LegacyLayoutNode::leaf(Dopesheet),
+                    )
+                } else {
+                    LegacyLayoutNode::split(
+                        Vertical,
+                        0.82,
+                        LegacyLayoutNode::split(
+                            Horizontal,
+                            0.72,
+                            LegacyLayoutNode::split(
+                                Vertical,
+                                0.55,
+                                LegacyLayoutNode::leaf(Viewer),
+                                LegacyLayoutNode::leaf(NodeGraph),
+                            ),
+                            LegacyLayoutNode::leaf(Properties),
+                        ),
+                        LegacyLayoutNode::leaf(Timeline),
+                    )
+                }
+            }
+            // Motion: implemented-panels default places Outliner / Viewer /
+            // NodeGraph beside AttributeSpreadsheet + Properties, with Timeline
+            // below; `experimental-panels` restores TextEditor + Dopesheet.
+            BuiltinPreset::Motion => {
+                if cfg!(feature = "experimental-panels") {
+                    LegacyLayoutNode::split(
+                        Vertical,
+                        0.88,
+                        LegacyLayoutNode::split(
+                            Horizontal,
+                            0.7,
+                            LegacyLayoutNode::split(
+                                Vertical,
+                                0.45,
+                                LegacyLayoutNode::split(
+                                    Horizontal,
+                                    0.2,
+                                    LegacyLayoutNode::leaf(Outliner),
+                                    LegacyLayoutNode::leaf(Viewer),
+                                ),
+                                LegacyLayoutNode::leaf(NodeGraph),
+                            ),
+                            LegacyLayoutNode::split(
+                                Vertical,
+                                0.5,
+                                LegacyLayoutNode::leaf(TextEditor),
+                                LegacyLayoutNode::leaf(Properties),
+                            ),
+                        ),
+                        LegacyLayoutNode::leaf(Dopesheet),
+                    )
+                } else {
+                    LegacyLayoutNode::split(
+                        Vertical,
+                        0.82,
+                        LegacyLayoutNode::split(
+                            Horizontal,
+                            0.7,
+                            LegacyLayoutNode::split(
+                                Vertical,
+                                0.45,
+                                LegacyLayoutNode::split(
+                                    Horizontal,
+                                    0.2,
+                                    LegacyLayoutNode::leaf(Outliner),
+                                    LegacyLayoutNode::leaf(Viewer),
+                                ),
+                                LegacyLayoutNode::leaf(NodeGraph),
+                            ),
+                            LegacyLayoutNode::split(
+                                Vertical,
+                                0.5,
+                                LegacyLayoutNode::leaf(AttributeSpreadsheet),
+                                LegacyLayoutNode::leaf(Properties),
+                            ),
+                        ),
+                        LegacyLayoutNode::leaf(Timeline),
+                    )
+                }
+            }
         };
 
         WorkspacePreset {
@@ -435,24 +490,40 @@ mod tests {
         let panels = node.panels();
         assert!(panels.contains(&PanelKind::Outliner));
         assert!(panels.contains(&PanelKind::NodeGraph));
-        assert!(panels.contains(&PanelKind::Dopesheet));
         assert!(panels.contains(&PanelKind::Properties));
+        if cfg!(feature = "experimental-panels") {
+            assert!(panels.contains(&PanelKind::Dopesheet));
+        } else {
+            assert!(panels.contains(&PanelKind::Timeline));
+            assert!(panels.iter().all(|p| p.is_implemented()));
+        }
 
         let color = BuiltinPreset::Color.preset();
-        for scope in [
-            PanelKind::Waveform,
-            PanelKind::Vectorscope,
-            PanelKind::Histogram,
-            PanelKind::Parade,
-        ] {
-            assert!(color.panels().contains(&scope), "color missing {scope:?}");
-        }
         assert!(color.panels().contains(&PanelKind::NodeGraph));
+        if cfg!(feature = "experimental-panels") {
+            for scope in [
+                PanelKind::Waveform,
+                PanelKind::Vectorscope,
+                PanelKind::Histogram,
+                PanelKind::Parade,
+            ] {
+                assert!(color.panels().contains(&scope), "color missing {scope:?}");
+            }
+        } else {
+            assert!(color.panels().contains(&PanelKind::Viewer));
+            assert!(color.panels().contains(&PanelKind::Properties));
+            assert!(color.panels().iter().all(|p| p.is_implemented()));
+        }
 
         let motion = BuiltinPreset::Motion.preset();
-        assert!(motion.panels().contains(&PanelKind::TextEditor));
         assert!(motion.panels().contains(&PanelKind::Outliner));
         assert!(motion.panels().contains(&PanelKind::NodeGraph));
+        if cfg!(feature = "experimental-panels") {
+            assert!(motion.panels().contains(&PanelKind::TextEditor));
+        } else {
+            assert!(motion.panels().contains(&PanelKind::AttributeSpreadsheet));
+            assert!(motion.panels().iter().all(|p| p.is_implemented()));
+        }
     }
 
     #[test]
@@ -555,9 +626,14 @@ mod tests {
 
         lib.switch_builtin(BuiltinPreset::Color);
         assert_eq!(lib.active_builtin(), Some(BuiltinPreset::Color));
-        assert!(lib.active().panels().contains(&PanelKind::Waveform));
-        // Timeline is not part of the Color preset.
-        assert!(!lib.active().panels().contains(&PanelKind::Timeline));
+        if cfg!(feature = "experimental-panels") {
+            assert!(lib.active().panels().contains(&PanelKind::Waveform));
+            // Timeline is not part of the experimental Color preset.
+            assert!(!lib.active().panels().contains(&PanelKind::Timeline));
+        } else {
+            assert!(lib.active().panels().contains(&PanelKind::Viewer));
+            assert!(!lib.active().panels().contains(&PanelKind::MediaBin));
+        }
     }
 
     #[test]
@@ -661,6 +737,7 @@ mod export_assets {
     }
 
     #[test]
+    #[cfg(not(feature = "experimental-panels"))]
     fn asset_files_match_builtin_presets() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/workspaces");
         for (preset, file) in PRESET_FILES {

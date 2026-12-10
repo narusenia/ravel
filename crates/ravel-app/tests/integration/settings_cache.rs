@@ -153,7 +153,7 @@ fn lowering_the_memory_limit_evicts_what_no_longer_fits(cx: &mut TestAppContext)
 #[gpui::test]
 fn a_settings_edit_moves_the_ceiling_of_the_session_budget(cx: &mut TestAppContext) {
     let (project, _dir, _path) = start(cx);
-    let budget = project.read_with(cx, |project, _| project.cache_budget().clone());
+    let budget = project.read_with(cx, |project, cx| project.cache_budget(cx).clone());
     assert_eq!(
         budget.stats().limit(Tier::Ram),
         ravel_project::settings::ResolvedSettings::default().cache_ram_limit_mb * MIB,
@@ -524,7 +524,7 @@ fn a_persisted_limit_outside_the_usable_range_falls_back_to_the_default(cx: &mut
     assert_eq!(resolved.cache_ram_limit_mb, 99_999_999);
 
     let defaults = ravel_project::settings::ResolvedSettings::default();
-    let stats = project.read_with(cx, |project, _| project.cache_budget().stats());
+    let stats = project.read_with(cx, |project, cx| project.cache_budget(cx).stats());
     assert_eq!(
         stats.limit(Tier::Vram),
         defaults.cache_vram_limit_mb * MIB,
@@ -551,7 +551,7 @@ fn a_persisted_simulation_reserve_that_is_not_a_number_keeps_the_default(cx: &mu
             .is_nan()
     );
 
-    let budget = project.read_with(cx, |project, _| project.cache_budget().clone());
+    let budget = project.read_with(cx, |project, cx| project.cache_budget(cx).clone());
     assert_eq!(budget.stats().limit(Tier::Ram), 100 * MIB);
 
     // The default share is 0.25, so ordinary entries get 75 MiB of the 100.

@@ -168,7 +168,7 @@ fn the_view_command_cycles_the_preview_resolution(cx: &mut TestAppContext) {
                 .upgrade()
                 .expect("the session's project state is alive")
                 .read(cx)
-                .viewer_resolution()
+                .viewer_resolution(cx)
         })
     }
 

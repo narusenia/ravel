@@ -561,7 +561,7 @@ fn apply_resolved_cache_budget(cx: &mut App) {
         else {
             return;
         };
-        let budget = project.read(cx).cache_budget().clone();
+        let budget = project.read(cx).cache_budget(cx).clone();
         apply_cache_budget(&budget, cx);
     });
 }
@@ -1072,7 +1072,7 @@ mod tests {
             "the global settings file is untouched by a project edit"
         );
         assert!(
-            project.read_with(cx, |project, _| project.is_dirty()),
+            project.read_with(cx, |project, cx| project.is_dirty(cx)),
             "an unsaved project-layer edit is an unsaved change"
         );
     }

@@ -70,13 +70,14 @@ impl Harness {
     fn bypass_displayed_node(&self, cx: &mut TestAppContext) {
         let (node, layer) = (self.displayed_node, self.layer);
         self.project.update(cx, |project, cx| {
-            let comp = project.document().root_comp.expect("root composition");
-            let document = ravel_ui::document::update_layer(project.document(), comp, layer, |l| {
-                let mut updated = (**l.network.node(node).expect("displayed node")).clone();
-                updated.metadata.bypassed = true;
-                l.network = l.network.clone().replace_node(std::sync::Arc::new(updated));
-            })
-            .expect("bypass applies");
+            let comp = project.document(cx).root_comp.expect("root composition");
+            let document =
+                ravel_ui::document::update_layer(project.document(cx), comp, layer, |l| {
+                    let mut updated = (**l.network.node(node).expect("displayed node")).clone();
+                    updated.metadata.bypassed = true;
+                    l.network = l.network.clone().replace_node(std::sync::Arc::new(updated));
+                })
+                .expect("bypass applies");
             project.commit_document(document, InvalidationHint::Structural, cx);
         });
     }
@@ -100,7 +101,7 @@ fn open_node_editor(cx: &mut TestAppContext) -> Harness {
     let displayed_node = NodeId::next();
     let layer_id = LayerId::next();
     let path = project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.expect("root composition");
+        let comp = project.document(cx).root_comp.expect("root composition");
         let mut registry = NodeRegistry::new();
         register_builtins(&mut registry);
         let node = registry
@@ -109,7 +110,7 @@ fn open_node_editor(cx: &mut TestAppContext) -> Harness {
         let network = Graph::new().add_node(node).expect("valid network");
         let layer = Layer::new(layer_id, "Timing Test", network).with_time(0, 0, 300);
         let path = NetworkPath::layer(comp, layer.id);
-        let document = ravel_ui::document::add_layer(project.document(), comp, layer)
+        let document = ravel_ui::document::add_layer(project.document(cx), comp, layer)
             .expect("layer can be added");
         project.commit_document(document, InvalidationHint::Structural, cx);
         path
@@ -149,14 +150,14 @@ fn open_node_editor(cx: &mut TestAppContext) -> Harness {
 #[gpui::test]
 fn timings_publication_repaints_the_node_editor(cx: &mut TestAppContext) {
     let harness = open_node_editor(cx);
-    let baseline = harness.probe.read_with(cx, |probe, _| probe.repaints);
+    let baseline = harness.probe.read_with(cx, |probe, _cx| probe.repaints);
 
     // A global the panel does not follow must not wake it: without this the
     // assertion below could pass on unrelated churn.
     cx.update(|cx| panels::set_media_selection(vec![ravel_core::id::AssetId::next()], cx));
     cx.run_until_parked();
     assert_eq!(
-        harness.probe.read_with(cx, |probe, _| probe.repaints),
+        harness.probe.read_with(cx, |probe, _cx| probe.repaints),
         baseline,
         "the Node Editor must not repaint for an unrelated global"
     );
@@ -172,11 +173,11 @@ fn timings_publication_repaints_the_node_editor(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(
-        harness.probe.read_with(cx, |probe, _| probe.repaints) > baseline,
+        harness.probe.read_with(cx, |probe, _cx| probe.repaints) > baseline,
         "publishing per-node timings must repaint the Node Editor load readout"
     );
 
-    let displayed_baseline = harness.probe.read_with(cx, |probe, _| probe.repaints);
+    let displayed_baseline = harness.probe.read_with(cx, |probe, _cx| probe.repaints);
     cx.update(|cx| {
         let mut timings = NodeEvalTimings::default();
         timings
@@ -187,7 +188,7 @@ fn timings_publication_repaints_the_node_editor(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(
-        harness.probe.read_with(cx, |probe, _| probe.repaints),
+        harness.probe.read_with(cx, |probe, _cx| probe.repaints),
         displayed_baseline,
         "timings outside the displayed network must not repaint the Node Editor"
     );
@@ -196,7 +197,7 @@ fn timings_publication_repaints_the_node_editor(cx: &mut TestAppContext) {
         .panel
         .update(cx, |panel, cx| panel.close_network(cx));
     cx.run_until_parked();
-    let closed_baseline = harness.probe.read_with(cx, |probe, _| probe.repaints);
+    let closed_baseline = harness.probe.read_with(cx, |probe, _cx| probe.repaints);
     cx.update(|cx| {
         let mut timings = NodeEvalTimings::default();
         timings
@@ -206,7 +207,7 @@ fn timings_publication_repaints_the_node_editor(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(
-        harness.probe.read_with(cx, |probe, _| probe.repaints),
+        harness.probe.read_with(cx, |probe, _cx| probe.repaints),
         closed_baseline,
         "timings must not repaint the Node Editor while no network is open"
     );
@@ -230,7 +231,7 @@ fn only_a_visible_readout_change_repaints_the_node_editor(cx: &mut TestAppContex
             cx.set_global(timings);
         });
         cx.run_until_parked();
-        harness.probe.read_with(cx, |probe, _| probe.repaints)
+        harness.probe.read_with(cx, |probe, _cx| probe.repaints)
     };
 
     // 12.3ms and 12.4ms are both drawn as `12ms` in the same color.
@@ -264,7 +265,7 @@ fn only_a_visible_readout_change_repaints_the_node_editor(cx: &mut TestAppContex
     // reaching the gate entirely.
     harness.bypass_displayed_node(cx);
     cx.run_until_parked();
-    let bypassed = harness.probe.read_with(cx, |probe, _| probe.repaints);
+    let bypassed = harness.probe.read_with(cx, |probe, _cx| probe.repaints);
     assert_eq!(
         publish(cx, 500),
         bypassed,

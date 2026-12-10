@@ -1215,7 +1215,7 @@ impl Render for WindowHost {
 
 /// Display name of the project the session has open.
 fn project_display_name(session: &Entity<RavelWorkspace>, cx: &App) -> String {
-    crate::title_bar::project_display_name(session.read(cx).project().read(cx).project_path())
+    crate::title_bar::project_display_name(session.read(cx).project().read(cx).project_path(cx))
 }
 
 /// What a window's title says, before any translation. Deciding this without

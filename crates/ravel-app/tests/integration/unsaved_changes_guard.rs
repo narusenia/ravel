@@ -117,14 +117,14 @@ fn new_and_open_prompt_only_when_dirty_and_cancel_is_safe(cx: &mut TestAppContex
     assert!(!has_dialog(harness.window.into(), cx));
 
     add_solid(&harness, cx);
-    let before = cx.read(|cx| project(&harness, cx).read(cx).document().clone());
+    let before = cx.read(|cx| project(&harness, cx).read(cx).document(cx).clone());
 
     dispatch(&harness, CommandId::FileNew, cx);
     assert!(has_dialog(harness.window.into(), cx));
     cx.simulate_keystrokes(harness.window.into(), "escape");
     assert!(!has_dialog(harness.window.into(), cx));
     assert_eq!(
-        cx.read(|cx| project(&harness, cx).read(cx).document().clone()),
+        cx.read(|cx| project(&harness, cx).read(cx).document(cx).clone()),
         before
     );
 
@@ -199,7 +199,7 @@ fn discard_replaces_the_dirty_document(cx: &mut TestAppContext) {
         "clicking the discard button at {last_bounds:?} never closed the dialog"
     );
     assert_eq!(layer_count(&harness, cx), 0);
-    assert!(!cx.read(|cx| project(&harness, cx).read(cx).is_dirty()));
+    assert!(!cx.read(|cx| project(&harness, cx).read(cx).is_dirty(cx)));
 }
 
 #[gpui::test]
@@ -271,7 +271,7 @@ fn failed_save_does_not_replace_the_document(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     assert_eq!(layer_count(&harness, cx), 2);
-    assert!(project.read_with(cx, |project, _| project.is_dirty()));
+    assert!(project.read_with(cx, |project, cx| project.is_dirty(cx)));
     assert!(
         has_dialog(harness.window.into(), cx),
         "a failed guarded save must re-present the unsaved-changes choice"
@@ -308,7 +308,7 @@ fn edit_during_guarded_save_reopens_the_unsaved_dialog(cx: &mut TestAppContext) 
     cx.run_until_parked();
 
     assert_eq!(layer_count(&harness, cx), 3);
-    assert!(project.read_with(cx, |project, _| project.is_dirty()));
+    assert!(project.read_with(cx, |project, cx| project.is_dirty(cx)));
     assert!(
         has_dialog(harness.window.into(), cx),
         "a SavedButDirty guarded save must re-present the unsaved-changes choice"

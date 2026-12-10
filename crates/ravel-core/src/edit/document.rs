@@ -130,11 +130,11 @@ pub fn remove_layer(doc: &Document, comp: CompId, layer: LayerId) -> Option<Docu
 /// default `(0, 0)`. Non-shape nodes and nodes without a center param are
 /// untouched; existing documents are never rewritten.
 pub fn apply_shape_center_default(node: &mut Node, center: (f32, f32)) {
-    if !node.type_key.starts_with("shape.") {
+    if !node.type_key.starts_with(crate::network::SHAPE_TYPE_PREFIX) {
         return;
     }
     for param in node.parameters.iter_mut() {
-        if param.key == "center" {
+        if param.key == crate::network::PARAM_CENTER {
             param.value = ParameterValue::vec2(center.0, center.1);
         }
     }
@@ -146,7 +146,7 @@ fn center_shape_generators(mut network: Graph, resolution: (u32, u32)) -> Graph 
     let center = (resolution.0 as f32 * 0.5, resolution.1 as f32 * 0.5);
     let shapes: Vec<std::sync::Arc<Node>> = network
         .nodes()
-        .filter(|node| node.type_key.starts_with("shape."))
+        .filter(|node| node.type_key.starts_with(crate::network::SHAPE_TYPE_PREFIX))
         .cloned()
         .collect();
     for node in shapes {

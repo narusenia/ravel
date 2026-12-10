@@ -376,7 +376,7 @@ impl AudioService {
         let document = cx
             .try_global::<crate::project_state::ProjectStateHandle>()
             .and_then(|handle| handle.0.upgrade())
-            .map(|project| project.read(cx).document().clone());
+            .map(|project| project.read(cx).document(cx).clone());
         if let Some(document) = document {
             self.sync(&document, cx);
         }
@@ -394,7 +394,7 @@ impl AudioService {
             .and_then(|project| {
                 project
                     .read(cx)
-                    .document()
+                    .document(cx)
                     .get_media_asset(asset_id)
                     .map(|entry| entry.name.clone())
             })

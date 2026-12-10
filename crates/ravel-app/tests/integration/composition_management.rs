@@ -46,7 +46,7 @@ fn settings(name: &str) -> CompositionSettings {
 #[gpui::test]
 fn creating_a_composition_activates_it_and_is_one_undo_step(cx: &mut TestAppContext) {
     let project = project(cx);
-    let root = project.read_with(cx, |project, _| project.document().root_comp.unwrap());
+    let root = project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap());
 
     let created = project.update(cx, |project, cx| {
         project
@@ -56,14 +56,14 @@ fn creating_a_composition_activates_it_and_is_one_undo_step(cx: &mut TestAppCont
 
     project.read_with(cx, |project, cx| {
         assert_eq!(panels::active_composition(cx), Some(created));
-        let comp = project.document().get_composition(created).unwrap();
+        let comp = project.document(cx).get_composition(created).unwrap();
         assert_eq!(comp.name, "Shot 1");
         assert_eq!(comp.resolution, (1280, 720));
         assert_eq!(comp.frame_rate, FrameRate::new(24, 1));
         assert_eq!(comp.duration_frames, 120);
         assert_eq!(comp.background_color, Color::new(0.1, 0.2, 0.3, 1.0));
         assert_eq!(
-            project.document().root_comp,
+            project.document(cx).root_comp,
             Some(root),
             "creating a composition must not move the model root"
         );
@@ -75,9 +75,9 @@ fn creating_a_composition_activates_it_and_is_one_undo_step(cx: &mut TestAppCont
     });
 
     project.update(cx, |project, cx| project.undo(cx));
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert!(
-            project.document().get_composition(created).is_none(),
+            project.document(cx).get_composition(created).is_none(),
             "one undo removes the whole composition"
         );
     });
@@ -87,11 +87,11 @@ fn creating_a_composition_activates_it_and_is_one_undo_step(cx: &mut TestAppCont
 #[gpui::test]
 fn editing_settings_keeps_the_layers_and_is_one_undo_step(cx: &mut TestAppContext) {
     let project = project(cx);
-    let comp = project.read_with(cx, |project, _| project.document().root_comp.unwrap());
+    let comp = project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap());
     let layer = LayerId::next();
     project.update(cx, |project, cx| {
         let doc = add_layer(
-            project.document(),
+            project.document(cx),
             comp,
             Layer::new(layer, "Solid", Graph::new()).with_time(0, 0, 100),
         )
@@ -103,8 +103,8 @@ fn editing_settings_keeps_the_layers_and_is_one_undo_step(cx: &mut TestAppContex
         project.apply_composition_settings(comp, settings("Renamed"), cx);
     });
 
-    project.read_with(cx, |project, _| {
-        let edited = project.document().get_composition(comp).unwrap();
+    project.read_with(cx, |project, cx| {
+        let edited = project.document(cx).get_composition(comp).unwrap();
         assert_eq!(edited.name, "Renamed");
         assert_eq!(edited.resolution, (1280, 720));
         assert_eq!(
@@ -115,8 +115,8 @@ fn editing_settings_keeps_the_layers_and_is_one_undo_step(cx: &mut TestAppContex
     });
 
     project.update(cx, |project, cx| project.undo(cx));
-    project.read_with(cx, |project, _| {
-        let restored = project.document().get_composition(comp).unwrap();
+    project.read_with(cx, |project, cx| {
+        let restored = project.document(cx).get_composition(comp).unwrap();
         assert_eq!(restored.name, "Comp 1");
         assert_eq!(restored.layer_count(), 1);
     });
@@ -127,11 +127,11 @@ fn editing_settings_keeps_the_layers_and_is_one_undo_step(cx: &mut TestAppContex
 #[gpui::test]
 fn duplicating_a_composition_switches_to_the_independent_copy(cx: &mut TestAppContext) {
     let project = project(cx);
-    let comp = project.read_with(cx, |project, _| project.document().root_comp.unwrap());
+    let comp = project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap());
     let layer = LayerId::next();
     project.update(cx, |project, cx| {
         let doc = add_layer(
-            project.document(),
+            project.document(cx),
             comp,
             Layer::new(layer, "Solid", Graph::new()).with_time(0, 0, 100),
         )
@@ -145,7 +145,7 @@ fn duplicating_a_composition_switches_to_the_independent_copy(cx: &mut TestAppCo
 
     project.read_with(cx, |project, cx| {
         assert_eq!(panels::active_composition(cx), Some(copy));
-        let copied = project.document().get_composition(copy).unwrap();
+        let copied = project.document(cx).get_composition(copy).unwrap();
         assert_eq!(copied.name, "Comp 1 copy");
         assert_eq!(copied.layer_count(), 1);
         assert_ne!(
@@ -153,15 +153,15 @@ fn duplicating_a_composition_switches_to_the_independent_copy(cx: &mut TestAppCo
             "a copied layer gets a fresh id, so edits cannot bleed across"
         );
         assert_eq!(
-            project.document().get_composition(comp).unwrap().layers[0].id,
+            project.document(cx).get_composition(comp).unwrap().layers[0].id,
             layer,
             "the source composition is untouched"
         );
     });
 
     project.update(cx, |project, cx| project.undo(cx));
-    project.read_with(cx, |project, _| {
-        assert!(project.document().get_composition(copy).is_none());
+    project.read_with(cx, |project, cx| {
+        assert!(project.document(cx).get_composition(copy).is_none());
     });
 }
 
@@ -170,7 +170,7 @@ fn duplicating_a_composition_switches_to_the_independent_copy(cx: &mut TestAppCo
 #[gpui::test]
 fn deleting_a_composition_moves_the_active_one_to_its_neighbour(cx: &mut TestAppContext) {
     let project = project(cx);
-    let first = project.read_with(cx, |project, _| project.document().root_comp.unwrap());
+    let first = project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap());
     let second = project.update(cx, |project, cx| {
         project
             .create_composition(settings("Second"), cx)
@@ -181,7 +181,7 @@ fn deleting_a_composition_moves_the_active_one_to_its_neighbour(cx: &mut TestApp
     // remaining neighbour.
     project.update(cx, |project, cx| project.delete_composition(second, cx));
     project.read_with(cx, |project, cx| {
-        assert!(project.document().get_composition(second).is_none());
+        assert!(project.document(cx).get_composition(second).is_none());
         assert_eq!(panels::active_composition(cx), Some(first));
         assert_eq!(panels::layer_selection(cx).comp(), Some(first));
     });
@@ -189,8 +189,8 @@ fn deleting_a_composition_moves_the_active_one_to_its_neighbour(cx: &mut TestApp
     // Deleting the last composition leaves a valid, composition-less state.
     project.update(cx, |project, cx| project.delete_composition(first, cx));
     project.read_with(cx, |project, cx| {
-        assert!(project.document().compositions.is_empty());
-        assert_eq!(project.document().root_comp, None);
+        assert!(project.document(cx).compositions.is_empty());
+        assert_eq!(project.document(cx).root_comp, None);
         assert_eq!(panels::active_composition(cx), None);
         assert_eq!(project.playback_params(cx), None);
     });
@@ -204,7 +204,7 @@ fn deleting_a_composition_moves_the_active_one_to_its_neighbour(cx: &mut TestApp
     project.read_with(cx, |project, cx| {
         assert_eq!(panels::active_composition(cx), Some(created));
         assert_eq!(
-            project.document().root_comp,
+            project.document(cx).root_comp,
             Some(created),
             "the first composition of an empty project becomes its root"
         );
@@ -215,7 +215,7 @@ fn deleting_a_composition_moves_the_active_one_to_its_neighbour(cx: &mut TestApp
 #[gpui::test]
 fn deleting_another_composition_keeps_the_active_one(cx: &mut TestAppContext) {
     let project = project(cx);
-    let active = project.read_with(cx, |project, _| project.document().root_comp.unwrap());
+    let active = project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap());
     let other = project.update(cx, |project, cx| {
         let id = project
             .create_composition(settings("Other"), cx)
@@ -228,7 +228,7 @@ fn deleting_another_composition_keeps_the_active_one(cx: &mut TestAppContext) {
     project.update(cx, |project, cx| project.delete_composition(other, cx));
 
     project.read_with(cx, |project, cx| {
-        assert!(project.document().get_composition(other).is_none());
+        assert!(project.document(cx).get_composition(other).is_none());
         assert_eq!(panels::active_composition(cx), Some(active));
     });
 }
@@ -241,7 +241,7 @@ fn composition_commands_target_the_selected_row_then_the_active_composition(
     cx: &mut TestAppContext,
 ) {
     let project = project(cx);
-    let active = project.read_with(cx, |project, _| project.document().root_comp.unwrap());
+    let active = project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap());
     let other = project.update(cx, |project, cx| {
         let id = project
             .create_composition(settings("Other"), cx)
@@ -280,7 +280,7 @@ fn composition_commands_target_the_selected_row_then_the_active_composition(
 #[gpui::test]
 fn deleting_the_inspected_composition_drops_its_properties_target(cx: &mut TestAppContext) {
     let project = project(cx);
-    let active = project.read_with(cx, |project, _| project.document().root_comp.unwrap());
+    let active = project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap());
     let other = project.update(cx, |project, cx| {
         let id = project
             .create_composition(settings("Other"), cx)
@@ -312,7 +312,7 @@ fn deleting_the_inspected_composition_drops_its_properties_target(cx: &mut TestA
 fn operations_on_a_missing_composition_do_nothing(cx: &mut TestAppContext) {
     let project = project(cx);
     let missing = CompId::next();
-    let before = project.read_with(cx, |project, _| project.document().clone());
+    let before = project.read_with(cx, |project, cx| project.document(cx).clone());
 
     project.update(cx, |project, cx| {
         project.apply_composition_settings(missing, settings("Nope"), cx);
@@ -320,7 +320,7 @@ fn operations_on_a_missing_composition_do_nothing(cx: &mut TestAppContext) {
         project.delete_composition(missing, cx);
     });
 
-    project.read_with(cx, |project, _| {
-        assert!(*project.document() == before);
+    project.read_with(cx, |project, cx| {
+        assert!(*project.document(cx) == before);
     });
 }

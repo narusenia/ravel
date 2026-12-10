@@ -38,7 +38,7 @@ pub(crate) fn local_frame_at(
     frame: Option<u64>,
     cx: &App,
 ) -> Option<u64> {
-    let document = project.read(cx).document();
+    let document = project.read(cx).document(cx);
     let layer = document.get_composition(path.comp)?.get_layer(path.layer)?;
     let frame = frame.unwrap_or_else(|| super::playback_frame(cx));
     Some(ravel_ui::keyframes::layer_local_frame(layer, frame))
@@ -52,7 +52,7 @@ pub(crate) fn display_eval_context(
     cx: &App,
 ) -> EvalContext {
     let resolved = (|| {
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         let comp = document.get_composition(path.comp)?;
         let frame = local_frame_at(project, path, None, cx).unwrap_or(0);
         Some(EvalContext::new(frame, comp.frame_rate, comp.resolution))
@@ -74,7 +74,7 @@ pub(crate) fn commit_network_graph(
 ) {
     project.update(cx, |project, cx| {
         let Some(doc) =
-            replace_network_renaming_pin(project.document(), path, graph, pin_rename.as_ref())
+            replace_network_renaming_pin(project.document(cx), path, graph, pin_rename.as_ref())
         else {
             return;
         };
@@ -142,7 +142,7 @@ pub(crate) fn toggle_param_port(
     key: &str,
     cx: &mut App,
 ) -> Option<Graph> {
-    let graph = resolve_network(project.read(cx).document(), path)?.clone();
+    let graph = resolve_network(project.read(cx).document(cx), path)?.clone();
     let node = graph.node(node_id)?;
     let exposed = node.param_port_index(key).is_some();
     if !exposed && ravel_core::composition::validate::is_identifier_parameter(&node.type_key, key) {
@@ -173,7 +173,7 @@ pub(crate) fn edit_custom_ports(
     cx: &mut App,
     edit: impl FnOnce(Graph, NetworkContext) -> Result<PortEdit, NetworkError>,
 ) -> Result<Option<Graph>, NetworkError> {
-    let Some(current) = resolve_network(project.read(cx).document(), path).cloned() else {
+    let Some(current) = resolve_network(project.read(cx).document(cx), path).cloned() else {
         return Ok(None);
     };
     let (graph, key_rename, pin_rename) = edit(current.clone(), path.context())?.into_parts();
@@ -269,8 +269,8 @@ pub(crate) fn set_output_option(
 ) -> Result<Option<Graph>, NetworkError> {
     let options = {
         let proj = project.read(cx);
-        let registry = proj.registry();
-        resolve_network(proj.document(), path)
+        let registry = proj.registry(cx);
+        resolve_network(proj.document(cx), path)
             .and_then(|g| g.node(node_id))
             .map(|node| registry.output_options(&node.type_key).to_vec())
             .unwrap_or_default()
@@ -304,7 +304,7 @@ pub(crate) fn toggle_param_keyframe(
     cx: &mut App,
 ) -> Option<Graph> {
     let local_frame = local_frame_at(project, path, None, cx)?;
-    let graph = resolve_network(project.read(cx).document(), path)?.clone();
+    let graph = resolve_network(project.read(cx).document(cx), path)?.clone();
     let node = graph.node(node_id)?;
     let param = node.parameters.iter().find(|p| p.key == param_key)?;
     if ravel_core::composition::validate::is_identifier_parameter(&node.type_key, param_key) {
@@ -424,7 +424,7 @@ pub(crate) fn toggle_param_expression(
 ) -> Option<Graph> {
     let frame = local_frame_at(project, path, None, cx).unwrap_or(0) as f64;
     let eval = display_eval_context(project, path, cx);
-    let graph = resolve_network(project.read(cx).document(), path)?.clone();
+    let graph = resolve_network(project.read(cx).document(cx), path)?.clone();
     let edited = {
         let node = graph.node(node_id)?;
         let param = node.parameters.iter().find(|p| p.key == param_key)?;
@@ -447,7 +447,7 @@ pub(crate) fn set_param_expression(
     source: &str,
     cx: &mut App,
 ) -> Option<Graph> {
-    let graph = resolve_network(project.read(cx).document(), path)?.clone();
+    let graph = resolve_network(project.read(cx).document(cx), path)?.clone();
     let edited = {
         let node = graph.node(node_id)?;
         let param = node.parameters.iter().find(|p| p.key == param_key)?;

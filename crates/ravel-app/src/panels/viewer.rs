@@ -26,9 +26,7 @@ use ravel_dock::MenuButton as _;
 use ravel_i18n::t;
 use ravel_widgets::ActiveTokens as _;
 use ravel_widgets::{Button, Icon};
-use std::cell::Cell;
 use std::collections::{BTreeMap, HashSet};
-use std::rc::Rc;
 use std::sync::Arc;
 
 use super::{CanvasSelection, ToolState, ViewerFrame, track_panel_focus};
@@ -293,10 +291,10 @@ impl ShapeDrawKind {
 
     fn type_key(self) -> &'static str {
         match self {
-            Self::Rect => "shape.rect",
-            Self::Ellipse => "shape.ellipse",
-            Self::Polygon => "shape.polygon",
-            Self::Star => "shape.star",
+            Self::Rect => ravel_nodes::keys::TYPE_SHAPE_RECT,
+            Self::Ellipse => ravel_nodes::keys::TYPE_SHAPE_ELLIPSE,
+            Self::Polygon => ravel_nodes::keys::TYPE_SHAPE_POLYGON,
+            Self::Star => ravel_nodes::keys::TYPE_SHAPE_STAR,
         }
     }
 
@@ -561,8 +559,8 @@ pub struct ViewerPanel {
     error: Option<SharedString>,
     composition_resolution: Option<(u32, u32)>,
     viewport: ViewerViewport,
-    viewport_origin: Rc<Cell<(f32, f32)>>,
-    viewport_size: Rc<Cell<(f32, f32)>>,
+    viewport_origin: super::shared::CapturedCell<(f32, f32)>,
+    viewport_size: super::shared::CapturedCell<(f32, f32)>,
     pan_drag: Option<PanDrag>,
     zoom_drag: Option<ZoomDrag>,
     move_drag: Option<MoveDrag>,
@@ -732,7 +730,7 @@ impl ViewerPanel {
                 }
                 if this.handle_drag.as_ref().is_some_and(|drag| {
                     this.project(cx).is_none_or(|project| {
-                        !drag.press_edit.target_exists(project.read(cx).document())
+                        !drag.press_edit.target_exists(project.read(cx).document(cx))
                     })
                 }) {
                     this.handle_drag = None;
@@ -884,8 +882,8 @@ impl ViewerPanel {
             error: content.error,
             composition_resolution: content.composition_resolution,
             viewport: ViewerViewport::default(),
-            viewport_origin: Rc::new(Cell::new((0.0, 0.0))),
-            viewport_size: Rc::new(Cell::new((0.0, 0.0))),
+            viewport_origin: super::shared::CapturedCell::new((0.0, 0.0)),
+            viewport_size: super::shared::CapturedCell::new((0.0, 0.0)),
             pan_drag: None,
             zoom_drag: None,
             move_drag: None,
@@ -999,7 +997,7 @@ impl ViewerPanel {
     fn track_readout_pointer(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let enabled = self
             .project(cx)
-            .is_some_and(|project| project.read(cx).pixel_readout());
+            .is_some_and(|project| project.read(cx).pixel_readout(cx));
         let local = self.local_position(position);
         let (width, height) = self.viewport_size.get();
         let on_canvas = local.0 >= 0.0 && local.1 >= 0.0 && local.0 < width && local.1 < height;
@@ -1210,7 +1208,7 @@ impl ViewerPanel {
         let Some(project) = self.project(cx) else {
             return;
         };
-        let document = project.read(cx).document().clone();
+        let document = project.read(cx).document(cx).clone();
         let Some(comp) = document.get_composition(network.comp) else {
             return;
         };
@@ -1254,7 +1252,7 @@ impl ViewerPanel {
         let Some(graph) = ravel_ui::document::resolve_network(&document, &network) else {
             return;
         };
-        let registry = project.read(cx).shared_registry();
+        let registry = project.read(cx).shared_registry(cx);
         let origins: Vec<_> = nodes
             .iter()
             .filter_map(|id| {
@@ -1320,8 +1318,8 @@ impl ViewerPanel {
         let Some(project) = self.project(cx) else {
             return;
         };
-        let document = project.read(cx).document().clone();
-        let registry = project.read(cx).shared_registry();
+        let document = project.read(cx).document(cx).clone();
+        let registry = project.read(cx).shared_registry(cx);
         let Some(comp) = document.get_composition(comp_id) else {
             return;
         };
@@ -1422,7 +1420,7 @@ impl ViewerPanel {
         project.update(cx, |project, cx| {
             // Every target's edit lands in ONE document, so a multi-layer move
             // is one preview and — through `move_ended` — one undo step.
-            let mut document = project.document().clone();
+            let mut document = project.document(cx).clone();
             for target in &drag.targets {
                 let Some(mut graph) =
                     ravel_ui::document::resolve_network(&document, &target.network).cloned()
@@ -1487,7 +1485,7 @@ impl ViewerPanel {
         if let Some(project) = self.project(cx) {
             project.update(cx, |project, cx| {
                 project.commit_document(
-                    project.document().clone(),
+                    project.document(cx).clone(),
                     InvalidationHint::Params(ids),
                     cx,
                 );
@@ -1752,7 +1750,7 @@ impl ViewerPanel {
         let Some(project) = self.project(cx) else {
             return;
         };
-        let original_document = project.read(cx).document().clone();
+        let original_document = project.read(cx).document(cx).clone();
         // The drag writes comp-space coordinates into layer-local node
         // parameters, so — like the move tool — drawing is only possible on
         // layers whose shell transform is identity (inverse-transform
@@ -1768,7 +1766,7 @@ impl ViewerPanel {
             let Some(project) = self.project(cx) else {
                 return;
             };
-            let document = project.read(cx).document();
+            let document = project.read(cx).document(cx);
             let Some(comp) = document.get_composition(path.comp) else {
                 return;
             };
@@ -1850,7 +1848,7 @@ impl ViewerPanel {
             Some(created) => {
                 let mut applied = false;
                 project.update(cx, |project, cx| {
-                    let document = project.document();
+                    let document = project.document(cx);
                     let Some(mut graph) =
                         ravel_ui::document::resolve_network(document, &created.network).cloned()
                     else {
@@ -1862,7 +1860,7 @@ impl ViewerPanel {
                     let updated = drawn_shape_node(node.as_ref().clone(), drag.kind, geo);
                     graph = graph.replace_node(Arc::new(updated));
                     let Some(document) = ravel_ui::document::replace_network(
-                        project.document(),
+                        project.document(cx),
                         &created.network,
                         graph,
                     ) else {
@@ -1892,12 +1890,16 @@ impl ViewerPanel {
                 let active_path = super::canvas_selection(cx).path;
                 let mut created = None;
                 project.update(cx, |project, cx| {
-                    let document = project.document().clone();
+                    let document = project.document(cx).clone();
                     let created_shape = match active_path {
-                        Some(path) => {
-                            create_drawn_shape(&document, &path, project.registry(), drag.kind, geo)
-                                .map(|(doc, node)| (doc, path, node))
-                        }
+                        Some(path) => create_drawn_shape(
+                            &document,
+                            &path,
+                            project.registry(cx),
+                            drag.kind,
+                            geo,
+                        )
+                        .map(|(doc, node)| (doc, path, node)),
                         None => {
                             // No open network: the new template layer goes
                             // into the composition the UI is editing.
@@ -1907,7 +1909,7 @@ impl ViewerPanel {
                             create_layer_with_drawn_shape(
                                 &document,
                                 comp,
-                                project.registry(),
+                                project.registry(cx),
                                 drag.kind,
                                 geo,
                             )
@@ -1951,7 +1953,7 @@ impl ViewerPanel {
         if let Some(project) = self.project(cx) {
             project.update(cx, |project, cx| {
                 project.commit_document(
-                    project.document().clone(),
+                    project.document(cx).clone(),
                     InvalidationHint::Params(vec![node]),
                     cx,
                 );
@@ -2120,7 +2122,7 @@ impl ViewerPanel {
                     .map(|project| {
                         project
                             .read(cx)
-                            .effective_viewer_resolution()
+                            .effective_viewer_resolution(cx)
                             .apply(resolution)
                     })
                     .unwrap_or(resolution)
@@ -2129,7 +2131,7 @@ impl ViewerPanel {
             playback: cx.try_global::<super::PlaybackPosition>().copied(),
             document: self
                 .project(cx)
-                .map(|project| project.read(cx).document().clone()),
+                .map(|project| project.read(cx).document(cx).clone()),
             selection: cx
                 .try_global::<super::SelectionState>()
                 .map(|state| state.canvas().clone()),
@@ -2191,7 +2193,7 @@ impl ViewerPanel {
             results: cx.try_global::<EvalResults>().cloned().unwrap_or_default(),
             registry: self
                 .project(cx)
-                .map(|project| project.read(cx).shared_registry()),
+                .map(|project| project.read(cx).shared_registry(cx)),
             // All three or nothing (`INSP-3`): the readout is on, a pointer
             // has been seen, and the frame on screen brought its evaluated
             // source along. A frame published while the readout was off has no
@@ -2207,8 +2209,8 @@ impl ViewerPanel {
             preview_factors: project.as_ref().map(|project| {
                 let project = project.read(cx);
                 (
-                    project.viewer_resolution(),
-                    project.effective_viewer_resolution(),
+                    project.viewer_resolution(cx),
+                    project.effective_viewer_resolution(cx),
                 )
             }),
             cached_frames: super::cache_band(cx),
@@ -2359,7 +2361,7 @@ impl ViewerPanel {
     fn guide_axis_at(&self, pointer: (f32, f32), cx: &App) -> Option<GuideAxis> {
         let comp = self.active_comp(cx)?;
         let project = self.project(cx)?;
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         let composition = document.get_composition(comp)?;
         let threshold = guides::GUIDE_HIT_PX * self.comp_per_pixel();
         let index = guides::guide_at(&composition.guides, pointer, threshold, self.comp_extent()?)?;
@@ -2430,7 +2432,7 @@ impl ViewerPanel {
         let Some(project) = self.project(cx) else {
             return false;
         };
-        let document = project.read(cx).document().clone();
+        let document = project.read(cx).document(cx).clone();
         let Some(path) = selected_path_overlay(
             &selection,
             &document,
@@ -2489,7 +2491,7 @@ impl ViewerPanel {
         {
             project.update(cx, |project, cx| {
                 project.commit_document(
-                    project.document().clone(),
+                    project.document(cx).clone(),
                     InvalidationHint::Params(vec![node]),
                     cx,
                 );
@@ -2538,14 +2540,14 @@ impl ViewerPanel {
             return;
         };
         let mut created = None;
-        let original_document = project.read(cx).document().clone();
+        let original_document = project.read(cx).document(cx).clone();
         project.update(cx, |project, cx| {
-            let document = project.document().clone();
+            let document = project.document(cx).clone();
             let result = match active_path {
                 Some(ref path) => create_custom_path(
                     &document,
                     path,
-                    project.registry(),
+                    project.registry(cx),
                     vec![corner_path_point(pointer)],
                 )
                 .map(|(doc, node)| (doc, path.clone(), node)),
@@ -2554,7 +2556,7 @@ impl ViewerPanel {
                     create_layer_with_custom_path(
                         &document,
                         comp,
-                        project.registry(),
+                        project.registry(cx),
                         vec![corner_path_point(pointer)],
                     )
                 }
@@ -2585,7 +2587,7 @@ impl ViewerPanel {
         let Some(project) = self.project(cx) else {
             return false;
         };
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         let Some(comp) = document.get_composition(path.comp) else {
             return false;
         };
@@ -2608,7 +2610,7 @@ impl ViewerPanel {
         cx: &App,
     ) -> Option<Vec<ravel_core::graph::PathPoint>> {
         let project = self.project(cx)?;
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         let graph = ravel_ui::document::resolve_network(document, &session.network)?;
         Some(path_points(graph.node(session.node)?)?.to_vec())
     }
@@ -2627,7 +2629,7 @@ impl ViewerPanel {
         let mut applied = false;
         project.update(cx, |project, cx| {
             let Some(mut graph) =
-                ravel_ui::document::resolve_network(project.document(), network).cloned()
+                ravel_ui::document::resolve_network(project.document(cx), network).cloned()
             else {
                 return;
             };
@@ -2637,7 +2639,7 @@ impl ViewerPanel {
             let updated = custom_path_node(current.as_ref().clone(), points.clone(), closed);
             graph = graph.replace_node(Arc::new(updated));
             let Some(document) =
-                ravel_ui::document::replace_network(project.document(), network, graph)
+                ravel_ui::document::replace_network(project.document(cx), network, graph)
             else {
                 return;
             };
@@ -2700,7 +2702,7 @@ impl ViewerPanel {
             if let Some(project) = self.project(cx) {
                 project.update(cx, |project, cx| {
                     project.commit_document(
-                        project.document().clone(),
+                        project.document(cx).clone(),
                         InvalidationHint::Params(vec![session.node]),
                         cx,
                     );
@@ -2767,7 +2769,7 @@ impl ViewerPanel {
         };
         let mut applied = false;
         project.update(cx, |project, cx| {
-            let Some(document) = edit.apply(project.document()) else {
+            let Some(document) = edit.apply(project.document(cx)) else {
                 return;
             };
             project.apply_document(document, edit.invalidation(), cx);
@@ -2787,7 +2789,7 @@ impl ViewerPanel {
             && let Some(project) = self.project(cx)
         {
             project.update(cx, |project, cx| {
-                project.commit_document(project.document().clone(), drag.invalidation, cx);
+                project.commit_document(project.document(cx).clone(), drag.invalidation, cx);
             });
         }
         cx.notify();
@@ -2840,7 +2842,7 @@ impl ViewerPanel {
         let Some(project) = self.project(cx) else {
             return false;
         };
-        let document = project.read(cx).document().clone();
+        let document = project.read(cx).document(cx).clone();
         let Some(composition) = document.get_composition(comp_id) else {
             return false;
         };
@@ -2988,7 +2990,7 @@ impl ViewerPanel {
         }
         if let Some(project) = self.project(cx) {
             project.update(cx, |project, cx| {
-                project.commit_document(project.document().clone(), InvalidationHint::None, cx);
+                project.commit_document(project.document(cx).clone(), InvalidationHint::None, cx);
             });
         }
         cx.notify();
@@ -3015,7 +3017,7 @@ impl ViewerPanel {
         let mut applied = false;
         project.update(cx, |project, cx| {
             let Some(document) = ravel_ui::document::update_composition(
-                project.document(),
+                project.document(cx),
                 drag.comp,
                 |mut comp| {
                     match guide {
@@ -3069,14 +3071,14 @@ impl ViewerPanel {
         project.update(cx, |project, cx| {
             // Nothing to clear is not an undo step.
             if project
-                .document()
+                .document(cx)
                 .get_composition(comp)
                 .is_none_or(|composition| composition.guides.is_empty())
             {
                 return;
             }
             let Some(document) =
-                ravel_ui::document::update_composition(project.document(), comp, |mut comp| {
+                ravel_ui::document::update_composition(project.document(cx), comp, |mut comp| {
                     comp.guides.clear();
                     comp
                 })
@@ -3205,8 +3207,8 @@ impl ViewerPanel {
             .map(|project| {
                 let project = project.read(cx);
                 (
-                    project.viewer_resolution(),
-                    project.effective_viewer_resolution(),
+                    project.viewer_resolution(cx),
+                    project.effective_viewer_resolution(cx),
                 )
             })
             .unwrap_or_default();
@@ -3214,12 +3216,12 @@ impl ViewerPanel {
         let channel_entity = entity.clone();
         let display_channel = self
             .project(cx)
-            .map(|project| project.read(cx).display_channel())
+            .map(|project| project.read(cx).display_channel(cx))
             .unwrap_or_default();
         let readout_entity = entity.clone();
         let (pixel_readout, readout_format) = (
             self.project(cx)
-                .is_some_and(|project| project.read(cx).pixel_readout()),
+                .is_some_and(|project| project.read(cx).pixel_readout(cx)),
             cx.try_global::<super::ViewerReadoutFormat>()
                 .copied()
                 .unwrap_or_default()
@@ -3407,7 +3409,7 @@ impl ViewerPanel {
                     .on_click(cx.listener(|this, _event, _window, cx| {
                         let on = this
                             .project(cx)
-                            .is_some_and(|project| project.read(cx).pixel_readout());
+                            .is_some_and(|project| project.read(cx).pixel_readout(cx));
                         this.set_pixel_readout(!on, cx);
                     }))
                     .with_menu()
@@ -4468,7 +4470,7 @@ fn document_has_node(
     cx: &App,
 ) -> bool {
     project.is_some_and(|project| {
-        ravel_ui::document::resolve_network(project.read(cx).document(), network)
+        ravel_ui::document::resolve_network(project.read(cx).document(cx), network)
             .is_some_and(|graph| graph.node(node).is_some())
     })
 }
@@ -4820,7 +4822,7 @@ fn moved_shape_node(
     if let Some(parameter) = updated
         .parameters
         .iter_mut()
-        .find(|param| param.key == "points")
+        .find(|param| param.key == ravel_nodes::keys::PARAM_POINTS)
         && let ParameterValue::PathPoints(points) = &mut parameter.value
     {
         let original = original_path?;
@@ -4869,7 +4871,7 @@ fn offset_vec2(value: &mut Vec2, delta: (f32, f32)) {
 fn path_points(node: &Node) -> Option<&[PathPoint]> {
     node.parameters
         .iter()
-        .find(|param| param.key == "points")
+        .find(|param| param.key == ravel_nodes::keys::PARAM_POINTS)
         .and_then(|param| match &param.value {
             ParameterValue::PathPoints(points) => Some(points.as_slice()),
             _ => None,
@@ -4879,7 +4881,7 @@ fn path_points(node: &Node) -> Option<&[PathPoint]> {
 fn path_closed(node: &Node) -> bool {
     node.parameters
         .iter()
-        .find(|param| param.key == "closed")
+        .find(|param| param.key == ravel_nodes::keys::PARAM_CLOSED)
         .is_some_and(|param| matches!(&param.value, ParameterValue::Bool(true)))
 }
 
@@ -5161,8 +5163,10 @@ fn path_without_point(points: &[PathPoint], index: usize) -> Option<Vec<PathPoin
 fn custom_path_node(mut node: Node, points: Vec<PathPoint>, closed: bool) -> Node {
     for parameter in &mut node.parameters {
         match parameter.key.as_str() {
-            "points" => parameter.value = ParameterValue::PathPoints(points.clone()),
-            "closed" => parameter.value = ParameterValue::Bool(closed),
+            ravel_nodes::keys::PARAM_POINTS => {
+                parameter.value = ParameterValue::PathPoints(points.clone())
+            }
+            ravel_nodes::keys::PARAM_CLOSED => parameter.value = ParameterValue::Bool(closed),
             _ => {}
         }
     }
@@ -5262,26 +5266,30 @@ fn drag_geometry_degenerate(geo: DragGeometry) -> bool {
 /// The parameter writes that turn a freshly created shape node into the drag
 /// geometry (rect takes full extents, ellipse takes radii).
 fn drawn_shape_params(kind: ShapeDrawKind, geo: DragGeometry) -> BTreeMap<String, ParamInput> {
+    use ravel_nodes::keys;
     let mut values = vec![(
-        "center",
+        keys::PARAM_CENTER,
         ParamInput::Vector(vec![geo.center.0, geo.center.1]),
     )];
     match kind {
         ShapeDrawKind::Rect => {
-            values.push(("width", ParamInput::Float(geo.half.0 * 2.0)));
-            values.push(("height", ParamInput::Float(geo.half.1 * 2.0)));
+            values.push((keys::PARAM_WIDTH, ParamInput::Float(geo.half.0 * 2.0)));
+            values.push((keys::PARAM_HEIGHT, ParamInput::Float(geo.half.1 * 2.0)));
         }
         ShapeDrawKind::Ellipse => {
-            values.push(("radius", ParamInput::Vector(vec![geo.half.0, geo.half.1])));
+            values.push((
+                keys::PARAM_RADIUS,
+                ParamInput::Vector(vec![geo.half.0, geo.half.1]),
+            ));
         }
         // Only the outer radius: the side / point count and the star's inner
         // radius keep the registry defaults and are adjusted in Properties
         // after the shape is committed (`TOOLX-4`).
         ShapeDrawKind::Polygon => {
-            values.push(("radius", ParamInput::Float(geo.half.0)));
+            values.push((keys::PARAM_RADIUS, ParamInput::Float(geo.half.0)));
         }
         ShapeDrawKind::Star => {
-            values.push(("outer_radius", ParamInput::Float(geo.half.0)));
+            values.push((keys::PARAM_OUTER_RADIUS, ParamInput::Float(geo.half.0)));
         }
     }
     values
@@ -5312,14 +5320,14 @@ fn drawn_shape_node(mut node: Node, kind: ShapeDrawKind, geo: DragGeometry) -> N
 fn free_rasterize_geometry_input(graph: &Graph) -> Option<(NodeId, InputPortIndex)> {
     let mut candidates: Vec<_> = graph
         .nodes()
-        .filter(|node| node.type_key == "image.rasterize")
+        .filter(|node| node.type_key == ravel_nodes::keys::TYPE_IMAGE_RASTERIZE)
         .collect();
     candidates.sort_by_key(|node| node.id.raw());
     candidates.into_iter().find_map(|node| {
         let index = node
             .inputs
             .iter()
-            .position(|port| port.name == "geometry")?;
+            .position(|port| port.name == ravel_nodes::keys::PORT_GEOMETRY)?;
         let port = InputPortIndex(index as u32);
         let occupied = graph
             .edges()
@@ -5368,7 +5376,7 @@ fn add_wired_node(
             path: path.clone().into(),
             from: Endpoint {
                 node: NodeRef::Alias(alias),
-                port: PortRef::Name("output".to_string()),
+                port: PortRef::Name(ravel_nodes::keys::PORT_OUTPUT.to_string()),
             },
             to: Endpoint {
                 node: NodeRef::Id(target),
@@ -5389,6 +5397,19 @@ fn add_wired_node(
     Some((applied.document, node))
 }
 
+/// Add a drawn shape or path node to the network at `path`, wiring its
+/// output to a free rasterize geometry input when available.
+fn add_drawn_wired_node(
+    doc: &Document,
+    path: &NetworkPath,
+    registry: &ravel_core::registry::NodeRegistry,
+    type_key: &str,
+    params: BTreeMap<String, ParamInput>,
+) -> Option<(Document, NodeId)> {
+    let target = free_rasterize_geometry_input(ravel_ui::document::resolve_network(doc, path)?);
+    add_wired_node(doc, path, registry, type_key, params, target)
+}
+
 /// Add a drawn shape node to the network at `path` and auto-wire its
 /// geometry output to a free rasterize geometry input, if one exists.
 fn create_drawn_shape(
@@ -5398,14 +5419,12 @@ fn create_drawn_shape(
     kind: ShapeDrawKind,
     geo: DragGeometry,
 ) -> Option<(Document, NodeId)> {
-    let target = free_rasterize_geometry_input(ravel_ui::document::resolve_network(doc, path)?);
-    add_wired_node(
+    add_drawn_wired_node(
         doc,
         path,
         registry,
         kind.type_key(),
         drawn_shape_params(kind, geo),
-        target,
     )
 }
 
@@ -5441,12 +5460,37 @@ fn add_shape_layer(
     }
 }
 
+/// Shared helper for auto-creating a Shape template layer and installing a
+/// drawn shape or custom-path node in place of its placeholder generator.
+fn create_shape_layer_with(
+    doc: &Document,
+    comp: ravel_core::id::CompId,
+    registry: &ravel_core::registry::NodeRegistry,
+    replace_placeholder: impl FnOnce(
+        &Document,
+        &NetworkPath,
+        &Graph,
+        NodeId,
+    ) -> Option<(Document, NodeId)>,
+) -> Option<(Document, NetworkPath, NodeId)> {
+    let (doc, layer) = add_shape_layer(doc, comp, registry)?;
+    let path = NetworkPath::layer(comp, layer);
+    let graph = ravel_ui::document::resolve_network(&doc, &path)?.clone();
+    let placeholder = graph
+        .nodes()
+        .find(|node| {
+            node.type_key
+                .starts_with(ravel_nodes::keys::SHAPE_TYPE_PREFIX)
+        })?
+        .id;
+    let (doc, node) = replace_placeholder(&doc, &path, &graph, placeholder)?;
+    Some((doc, path, node))
+}
+
 /// Auto-create a Shape template layer for a drawing gesture and make the
 /// drawn shape its wired content: the template's placeholder generator is
 /// repurposed when it matches the drawn type, otherwise removed (its edges
 /// with it) so the drawn node takes the freed rasterize geometry input.
-/// Drawing into the freshly stamped layer therefore displays immediately,
-/// and the whole creation still unwinds as one undo step.
 fn create_layer_with_drawn_shape(
     doc: &Document,
     comp: ravel_core::id::CompId,
@@ -5454,28 +5498,19 @@ fn create_layer_with_drawn_shape(
     kind: ShapeDrawKind,
     geo: DragGeometry,
 ) -> Option<(Document, NetworkPath, NodeId)> {
-    let (doc, layer) = add_shape_layer(doc, comp, registry)?;
-    let path = NetworkPath::layer(comp, layer);
-    let graph = ravel_ui::document::resolve_network(&doc, &path)?.clone();
-    let placeholder = graph
-        .nodes()
-        .find(|node| node.type_key.starts_with("shape."))?
-        .id;
-    if graph.node(placeholder)?.type_key == kind.type_key() {
-        // Same generator type: the placeholder becomes the drawn shape.
-        let node = graph.node(placeholder)?;
-        let updated = drawn_shape_node(node.as_ref().clone(), kind, geo);
-        let graph = graph.replace_node(Arc::new(updated));
-        let doc = ravel_ui::document::replace_network(&doc, &path, graph)?;
-        Some((doc, path, placeholder))
-    } else {
-        // Different generator type: dropping the placeholder frees the
-        // rasterize geometry input for the drawn node.
-        let graph = graph.remove_node(placeholder).ok()?;
-        let doc = ravel_ui::document::replace_network(&doc, &path, graph)?;
-        let (doc, node) = create_drawn_shape(&doc, &path, registry, kind, geo)?;
-        Some((doc, path, node))
-    }
+    create_shape_layer_with(doc, comp, registry, |doc, path, graph, placeholder| {
+        if graph.node(placeholder)?.type_key == kind.type_key() {
+            let node = graph.node(placeholder)?;
+            let updated = drawn_shape_node(node.as_ref().clone(), kind, geo);
+            let graph = graph.clone().replace_node(Arc::new(updated));
+            let doc = ravel_ui::document::replace_network(doc, path, graph)?;
+            Some((doc, placeholder))
+        } else {
+            let graph = graph.clone().remove_node(placeholder).ok()?;
+            let doc = ravel_ui::document::replace_network(doc, path, graph)?;
+            create_drawn_shape(&doc, path, registry, kind, geo)
+        }
+    })
 }
 
 fn create_custom_path(
@@ -5484,14 +5519,12 @@ fn create_custom_path(
     registry: &ravel_core::registry::NodeRegistry,
     points: Vec<PathPoint>,
 ) -> Option<(Document, NodeId)> {
-    let target = free_rasterize_geometry_input(ravel_ui::document::resolve_network(doc, path)?);
-    let (doc, node_id) = add_wired_node(
+    let (doc, node_id) = add_drawn_wired_node(
         doc,
         path,
         registry,
-        "shape.custom_path",
+        ravel_nodes::keys::TYPE_SHAPE_CUSTOM_PATH,
         BTreeMap::new(),
-        target,
     )?;
     // `ParamInput` carries no path points, so they are written onto the node
     // the edit layer just made.
@@ -5508,17 +5541,11 @@ fn create_layer_with_custom_path(
     registry: &ravel_core::registry::NodeRegistry,
     points: Vec<PathPoint>,
 ) -> Option<(Document, NetworkPath, NodeId)> {
-    let (doc, layer) = add_shape_layer(doc, comp, registry)?;
-    let path = NetworkPath::layer(comp, layer);
-    let graph = ravel_ui::document::resolve_network(&doc, &path)?.clone();
-    let placeholder = graph
-        .nodes()
-        .find(|node| node.type_key.starts_with("shape."))?
-        .id;
-    let graph = graph.remove_node(placeholder).ok()?;
-    let doc = ravel_ui::document::replace_network(&doc, &path, graph)?;
-    let (doc, node) = create_custom_path(&doc, &path, registry, points)?;
-    Some((doc, path, node))
+    create_shape_layer_with(doc, comp, registry, |doc, path, graph, placeholder| {
+        let graph = graph.clone().remove_node(placeholder).ok()?;
+        let doc = ravel_ui::document::replace_network(doc, path, graph)?;
+        create_custom_path(&doc, path, registry, points)
+    })
 }
 
 /// The compositing chain transform of `layer`, at the context's frame.
@@ -5945,7 +5972,7 @@ mod tests {
     /// else fills it — and since unit 3 the bbox, the click test and the layer
     /// drag all read it rather than the node parameters.
     fn publish_geometry_results(project: &Entity<ProjectState>, cx: &mut TestAppContext) {
-        let document = project.read_with(cx, |project, _| project.document().clone());
+        let document = project.read_with(cx, |project, cx| project.document(cx).clone());
         let mut values = HashMap::new();
         for comp in document.compositions.values() {
             for layer in &comp.layers {
@@ -7775,9 +7802,9 @@ mod tests {
 
         let rect = |center: (f32, f32)| Graph::new().add_node(square_node(center, 100.0)).unwrap();
         let (comp_id, layers) = project.update(cx, |project, cx| {
-            let comp_id = project.document().root_comp.expect("root comp");
+            let comp_id = project.document(cx).root_comp.expect("root comp");
             let ids = vec![LayerId::next(), LayerId::next()];
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             for (index, id) in ids.iter().enumerate() {
                 doc = ravel_ui::document::add_layer(
                     &doc,
@@ -7812,9 +7839,9 @@ mod tests {
         layer: ravel_core::id::LayerId,
         cx: &mut TestAppContext,
     ) -> (f32, f32) {
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let layer = project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .get_layer(layer)
@@ -7870,10 +7897,10 @@ mod tests {
         }
         // One undo was enough for the whole gesture: the layers themselves are
         // still there (the next undo step is their creation).
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert_eq!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layers
@@ -7886,7 +7913,7 @@ mod tests {
     #[gpui::test]
     fn cancelling_a_move_discards_a_foreign_commit_of_its_preview(cx: &mut TestAppContext) {
         let (window, project, comp_id, layers) = multi_layer_setup(cx);
-        let snapshot = project.read_with(cx, |project, _| project.document().clone());
+        let snapshot = project.read_with(cx, |project, cx| project.document(cx).clone());
 
         window
             .update(cx, |panel, _window, cx| {
@@ -7896,11 +7923,13 @@ mod tests {
             .unwrap();
 
         project.update(cx, |project, cx| {
-            let polluted =
-                ravel_ui::document::update_layer(project.document(), comp_id, layers[0], |layer| {
-                    layer.name = "foreign commit".into()
-                })
-                .unwrap();
+            let polluted = ravel_ui::document::update_layer(
+                project.document(cx),
+                comp_id,
+                layers[0],
+                |layer| layer.name = "foreign commit".into(),
+            )
+            .unwrap();
             project.commit_document(polluted, InvalidationHint::Structural, cx);
         });
 
@@ -7908,16 +7937,16 @@ mod tests {
             .update(cx, |panel, _window, cx| panel.cancel_move(cx))
             .unwrap();
         assert_eq!(
-            project.read_with(cx, |project, _| project.document().clone()),
+            project.read_with(cx, |project, cx| project.document(cx).clone()),
             snapshot,
             "Escape restores the gesture-begin document, not the foreign commit"
         );
 
         project.update(cx, |project, cx| assert!(project.undo(cx)));
         assert_eq!(
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layer_count()
@@ -8149,9 +8178,9 @@ mod tests {
         comp: ravel_core::id::CompId,
         cx: &mut TestAppContext,
     ) -> Vec<Guide> {
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             project
-                .document()
+                .document(cx)
                 .get_composition(comp)
                 .expect("the composition")
                 .guides
@@ -8167,7 +8196,7 @@ mod tests {
     ) {
         project.update(cx, |project, cx| {
             let document =
-                ravel_ui::document::update_composition(project.document(), comp, |mut c| {
+                ravel_ui::document::update_composition(project.document(cx), comp, |mut c| {
                     c.guides = guides;
                     c
                 })
@@ -8537,10 +8566,10 @@ mod tests {
                 "one undo restores the snapped gesture"
             );
         }
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert_eq!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layer_count(),
@@ -8861,8 +8890,8 @@ mod tests {
     fn changing_the_selection_while_stopped_posts_a_viewer_evaluation(cx: &mut TestAppContext) {
         let (_window, project, comp_id, layers) = multi_layer_setup(cx);
         let network = NetworkPath::layer(comp_id, layers[0]);
-        let node = project.read_with(cx, |project, _| {
-            ravel_ui::document::resolve_network(project.document(), &network)
+        let node = project.read_with(cx, |project, cx| {
+            ravel_ui::document::resolve_network(project.document(cx), &network)
                 .expect("the layer network")
                 .nodes()
                 .next()
@@ -8941,11 +8970,13 @@ mod tests {
         // The second layer's rect is centered at (100, 0); rotating its shell
         // keeps the bbox but takes it out of the movable set.
         project.update(cx, |project, cx| {
-            let doc =
-                ravel_ui::document::update_layer(project.document(), comp_id, layers[1], |layer| {
-                    layer.transform.rotation = AnimationChannel::constant(45.0)
-                })
-                .unwrap();
+            let doc = ravel_ui::document::update_layer(
+                project.document(cx),
+                comp_id,
+                layers[1],
+                |layer| layer.transform.rotation = AnimationChannel::constant(45.0),
+            )
+            .unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
         cx.run_until_parked();
@@ -9028,10 +9059,10 @@ mod tests {
             Graph::new().add_node(node).unwrap()
         };
         let (comp_id, early, late) = project.update(cx, |project, cx| {
-            let comp_id = project.document().root_comp.expect("root comp");
+            let comp_id = project.document(cx).root_comp.expect("root comp");
             let (early, late) = (LayerId::next(), LayerId::next());
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 comp_id,
                 // local frame 10 under the playhead
                 Layer::new(early, "early", animated_rect()).with_time(0, 0, 300),
@@ -9067,9 +9098,9 @@ mod tests {
         cx.run_until_parked();
 
         let curve_of = |layer: ravel_core::id::LayerId, cx: &mut TestAppContext| {
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 let node = project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .get_layer(layer)
@@ -9151,7 +9182,7 @@ mod tests {
         });
 
         let (comp_id, layer) = project.update(cx, |project, cx| {
-            let comp_id = project.document().root_comp.expect("root comp");
+            let comp_id = project.document(cx).root_comp.expect("root comp");
             let layer = LayerId::next();
             let network = Graph::new()
                 .add_node(
@@ -9167,7 +9198,7 @@ mod tests {
                 )
                 .unwrap();
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 comp_id,
                 Layer::new(layer, "L", network).with_time(0, 0, 300),
             )
@@ -9253,10 +9284,10 @@ mod tests {
         });
 
         let (comp_id, layer) = project.update(cx, |project, cx| {
-            let comp_id = project.document().root_comp.expect("root comp");
+            let comp_id = project.document(cx).root_comp.expect("root comp");
             let layer = LayerId::next();
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 comp_id,
                 Layer::new(layer, "T", network).with_time(0, 0, 300),
             )
@@ -9293,8 +9324,8 @@ mod tests {
         key: &str,
         cx: &mut TestAppContext,
     ) -> Option<(f32, f32)> {
-        project.read_with(cx, |project, _| {
-            let graph = ravel_ui::document::resolve_network(project.document(), network).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = ravel_ui::document::resolve_network(project.document(cx), network).unwrap();
             sample_vec2_param(graph.node(node).unwrap(), key, 0, &eval_ctx())
         })
     }
@@ -9612,9 +9643,9 @@ mod tests {
         layer: ravel_core::id::LayerId,
         cx: &mut TestAppContext,
     ) -> (f32, f32) {
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let transform = &project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .get_layer(layer)
@@ -9664,10 +9695,10 @@ mod tests {
         );
         // That single undo did not eat the layer: the next step back is its
         // creation, so the gesture really was one step.
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert_eq!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layer_count(),
@@ -9743,8 +9774,8 @@ mod tests {
                 .unwrap();
 
             // On the committed document, not just the drag state.
-            project.read_with(cx, |project, _| {
-                let graph = ravel_ui::document::resolve_network(project.document(), &network)
+            project.read_with(cx, |project, cx| {
+                let graph = ravel_ui::document::resolve_network(project.document(cx), &network)
                     .expect("the layer network survived the commit");
                 let node = graph.node(node).expect("the drawn node was committed");
                 assert_eq!(node.type_key, kind.type_key());
@@ -9771,7 +9802,7 @@ mod tests {
                     ..ToolState::default()
                 });
             });
-            let before = project.read_with(cx, |project, _| project.document().clone());
+            let before = project.read_with(cx, |project, cx| project.document(cx).clone());
 
             window
                 .update(cx, |panel, _window, cx| {
@@ -9784,9 +9815,9 @@ mod tests {
             // The whole document, not a node count: a click must not touch
             // *anything*, and counting two things leaves every other field of
             // the document unwatched.
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 assert_eq!(
-                    project.document(),
+                    project.document(cx),
                     &before,
                     "{tool:?}: a click changed the document"
                 );
@@ -9821,7 +9852,7 @@ mod tests {
                     ..ToolState::default()
                 });
             });
-            let before = project.read_with(cx, |project, _| project.document().clone());
+            let before = project.read_with(cx, |project, cx| project.document(cx).clone());
 
             window
                 .update(cx, |panel, _window, cx| {
@@ -9852,9 +9883,9 @@ mod tests {
                 })
                 .unwrap();
 
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 assert_eq!(
-                    project.document(),
+                    project.document(cx),
                     &before,
                     "{tool:?}: a zero-radius release left something behind"
                 );
@@ -9883,7 +9914,7 @@ mod tests {
                     ..ToolState::default()
                 });
             });
-            let before = project.read_with(cx, |project, _| project.document().clone());
+            let before = project.read_with(cx, |project, cx| project.document(cx).clone());
 
             let node = window
                 .update(cx, |panel, _window, cx| {
@@ -9913,10 +9944,14 @@ mod tests {
                 .unwrap();
 
             // The gesture really did commit something …
-            project.read_with(cx, |project, _| {
-                assert_ne!(project.document(), &before, "{tool:?}: nothing was created");
+            project.read_with(cx, |project, cx| {
+                assert_ne!(
+                    project.document(cx),
+                    &before,
+                    "{tool:?}: nothing was created"
+                );
                 assert!(
-                    ravel_ui::document::resolve_network(project.document(), &network)
+                    ravel_ui::document::resolve_network(project.document(cx), &network)
                         .is_some_and(|graph| graph.node(node).is_some()),
                     "{tool:?}: the drawn node is not in the committed document"
                 );
@@ -9930,9 +9965,9 @@ mod tests {
             project.update(cx, |project, cx| {
                 assert!(project.undo(cx), "{tool:?}: the gesture left no undo step");
             });
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 assert_eq!(
-                    project.document(),
+                    project.document(cx),
                     &before,
                     "{tool:?}: one undo did not restore the pre-gesture document"
                 );
@@ -9964,7 +9999,7 @@ mod tests {
                     ..ToolState::default()
                 });
             });
-            let before = project.read_with(cx, |project, _| project.document().clone());
+            let before = project.read_with(cx, |project, cx| project.document(cx).clone());
 
             window
                 .update(cx, |panel, _window, cx| {
@@ -10000,9 +10035,9 @@ mod tests {
                 })
                 .unwrap();
 
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 assert_eq!(
-                    project.document(),
+                    project.document(cx),
                     &before,
                     "{tool:?}: a non-finite drag left something behind"
                 );
@@ -10109,9 +10144,9 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
 
-        let position = project.read_with(cx, |project, _| {
+        let position = project.read_with(cx, |project, cx| {
             let transform = &project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .get_layer(layer)
@@ -10290,7 +10325,7 @@ mod tests {
     #[gpui::test]
     fn escape_reverts_a_shell_handle_drag(cx: &mut TestAppContext) {
         let (window, project, comp_id, layer) = shell_setup(cx);
-        let snapshot = project.read_with(cx, |project, _| project.document().clone());
+        let snapshot = project.read_with(cx, |project, cx| project.document(cx).clone());
 
         window
             .update(cx, |panel, _window, cx| {
@@ -10304,15 +10339,15 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(
-            project.read_with(cx, |project, _| project.document().clone()),
+            project.read_with(cx, |project, cx| project.document(cx).clone()),
             snapshot,
             "Escape restores the document the press captured"
         );
         project.update(cx, |project, cx| assert!(project.undo(cx)));
         assert_eq!(
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layer_count()
@@ -10383,7 +10418,7 @@ mod tests {
     #[gpui::test]
     fn changing_the_layer_selection_reverts_a_shell_drag(cx: &mut TestAppContext) {
         let (window, project, comp_id, layer) = shell_setup(cx);
-        let snapshot = project.read_with(cx, |project, _| project.document().clone());
+        let snapshot = project.read_with(cx, |project, cx| project.document(cx).clone());
 
         window
             .update(cx, |panel, _window, cx| {
@@ -10404,7 +10439,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(
-            project.read_with(cx, |project, _| project.document().clone()),
+            project.read_with(cx, |project, cx| project.document(cx).clone()),
             snapshot,
             "the preview was reverted, not left in the document"
         );
@@ -10415,7 +10450,7 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
         assert_eq!(
-            project.read_with(cx, |project, _| project.document().clone()),
+            project.read_with(cx, |project, cx| project.document(cx).clone()),
             snapshot,
             "the release found nothing to commit"
         );
@@ -10447,7 +10482,7 @@ mod tests {
                 AnimationChannel::keyframes(curve)
             };
             let document =
-                ravel_ui::document::update_layer(project.document(), comp_id, layer, |layer| {
+                ravel_ui::document::update_layer(project.document(cx), comp_id, layer, |layer| {
                     layer.transform.position = [keyed(100.0, 400.0), keyed(100.0, 300.0)];
                 })
                 .unwrap();
@@ -10465,9 +10500,9 @@ mod tests {
     ) -> Vec<(u64, f32, f32)> {
         use ravel_core::animation::channel::ChannelSource;
 
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let position = &project
-                .document()
+                .document(cx)
                 .get_composition(comp)
                 .unwrap()
                 .get_layer(layer)
@@ -10544,7 +10579,7 @@ mod tests {
     #[gpui::test]
     fn changing_the_layer_selection_reverts_a_motion_key_drag(cx: &mut TestAppContext) {
         let (window, project, ..) = motion_setup(cx);
-        let snapshot = project.read_with(cx, |project, _| project.document().clone());
+        let snapshot = project.read_with(cx, |project, cx| project.document(cx).clone());
 
         window
             .update(cx, |panel, _window, cx| {
@@ -10564,7 +10599,7 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
         assert_eq!(
-            project.read_with(cx, |project, _| project.document().clone()),
+            project.read_with(cx, |project, cx| project.document(cx).clone()),
             snapshot,
             "the preview was reverted, not left in the document"
         );
@@ -10588,8 +10623,8 @@ mod tests {
     ) {
         let (window, project, comp_id, layer) = shell_setup(cx);
         let network = NetworkPath::layer(comp_id, layer);
-        let node = project.read_with(cx, |project, _| {
-            ravel_ui::document::resolve_network(project.document(), &network)
+        let node = project.read_with(cx, |project, cx| {
+            ravel_ui::document::resolve_network(project.document(cx), &network)
                 .expect("the layer network")
                 .node_ids()
                 .next()
@@ -10608,8 +10643,8 @@ mod tests {
         node: NodeId,
         cx: &mut TestAppContext,
     ) -> (f32, f32) {
-        project.read_with(cx, |project, _| {
-            let graph = ravel_ui::document::resolve_network(project.document(), network).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = ravel_ui::document::resolve_network(project.document(cx), network).unwrap();
             sample_vec2_param(graph.node(node).unwrap(), "center", 0, &eval_ctx()).unwrap()
         })
     }
@@ -10752,10 +10787,10 @@ mod tests {
         );
         // That single undo did not eat the layer: the next step back is its
         // creation, so the gesture really was one step.
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert_eq!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(network.comp)
                     .unwrap()
                     .layer_count(),
@@ -10770,7 +10805,7 @@ mod tests {
     #[gpui::test]
     fn changing_the_node_selection_reverts_a_param_drag(cx: &mut TestAppContext) {
         let (window, project, network, node) = param_setup(cx);
-        let snapshot = project.read_with(cx, |project, _| project.document().clone());
+        let snapshot = project.read_with(cx, |project, cx| project.document(cx).clone());
 
         window
             .update(cx, |panel, _window, cx| {
@@ -10791,7 +10826,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(
-            project.read_with(cx, |project, _| project.document().clone()),
+            project.read_with(cx, |project, cx| project.document(cx).clone()),
             snapshot,
             "the preview was reverted, not left in the document"
         );
@@ -10802,7 +10837,7 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
         assert_eq!(
-            project.read_with(cx, |project, _| project.document().clone()),
+            project.read_with(cx, |project, cx| project.document(cx).clone()),
             snapshot,
             "the release found nothing to commit"
         );
@@ -10824,9 +10859,9 @@ mod tests {
     fn moving_the_pointer_never_asks_for_an_evaluation(cx: &mut TestAppContext) {
         let (window, project, _comp, _layer) = shell_setup(cx);
 
-        let before = project.update(cx, |project, _| project.viewer_eval_requests());
+        let before = project.update(cx, |project, cx| project.viewer_eval_requests(cx));
         project.update(cx, |project, cx| project.set_pixel_readout(true, cx));
-        let after_switch = project.update(cx, |project, _| project.viewer_eval_requests());
+        let after_switch = project.update(cx, |project, cx| project.viewer_eval_requests(cx));
         assert_eq!(
             after_switch,
             before + 1,
@@ -10835,7 +10870,7 @@ mod tests {
         // Already on: nothing to redo.
         project.update(cx, |project, cx| project.set_pixel_readout(true, cx));
         assert_eq!(
-            project.update(cx, |project, _| project.viewer_eval_requests()),
+            project.update(cx, |project, cx| project.viewer_eval_requests(cx)),
             after_switch,
             "switching the readout to the state it is already in re-evaluated"
         );
@@ -10868,7 +10903,7 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(
-            project.update(cx, |project, _| project.viewer_eval_requests()),
+            project.update(cx, |project, cx| project.viewer_eval_requests(cx)),
             after_switch,
             "moving the pointer asked for an evaluation"
         );
@@ -10880,7 +10915,7 @@ mod tests {
     #[gpui::test]
     fn the_pointer_is_not_tracked_while_the_readout_is_off(cx: &mut TestAppContext) {
         let (window, project, _comp, _layer) = shell_setup(cx);
-        assert!(!project.update(cx, |project, _| project.pixel_readout()));
+        assert!(!project.update(cx, |project, cx| project.pixel_readout(cx)));
 
         window
             .update(cx, |panel, _window, cx| {
@@ -10923,7 +10958,7 @@ mod tests {
         layer: ravel_core::id::LayerId,
     ) -> (f32, f32) {
         let project = panel.project(cx).unwrap();
-        let document = project.read(cx).document().clone();
+        let document = project.read(cx).document(cx).clone();
         let transform = &document
             .get_composition(comp_id)
             .unwrap()
@@ -11587,9 +11622,9 @@ mod tests {
         cx.update(|cx| {
             crate::panels::set_canvas_selection(Some(network.clone()), HashSet::new(), cx)
         });
-        let node = project.read_with(cx, |project, _| {
+        let node = project.read_with(cx, |project, cx| {
             project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .get_layer(layer)
@@ -11657,9 +11692,9 @@ mod tests {
         for (modifiers, expect_kept) in [(Modifiers::default(), false), (shift(), true)] {
             let (window, project, comp_id, layer) = shell_setup(cx);
             let network = NetworkPath::layer(comp_id, layer);
-            let node = project.read_with(cx, |project, _| {
+            let node = project.read_with(cx, |project, cx| {
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .get_layer(layer)
@@ -11715,9 +11750,9 @@ mod tests {
     fn a_zero_distance_box_leaves_the_click_deselection_alone(cx: &mut TestAppContext) {
         for modifiers in [Modifiers::default(), shift()] {
             let (window, project, comp_id, layer) = shell_setup(cx);
-            let node = project.read_with(cx, |project, _| {
+            let node = project.read_with(cx, |project, cx| {
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .get_layer(layer)
@@ -12165,10 +12200,10 @@ mod tests {
     fn a_hit_in_the_open_network_never_looks_at_the_other_layers(cx: &mut TestAppContext) {
         let (window, project, comp_id, layers) = multi_layer_setup(cx);
         let network = NetworkPath::layer(comp_id, layers[0]);
-        let node = project.read_with(cx, |project, _| {
+        let node = project.read_with(cx, |project, cx| {
             only_node(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .get_layer(layers[0])
@@ -12219,18 +12254,20 @@ mod tests {
 
         let (window, project, comp_id, layers) = multi_layer_setup(cx);
         project.update(cx, |project, cx| {
-            let doc =
-                ravel_ui::document::update_layer(project.document(), comp_id, layers[1], |layer| {
-                    layer.transform.rotation = AnimationChannel::constant(45.0)
-                })
-                .unwrap();
+            let doc = ravel_ui::document::update_layer(
+                project.document(cx),
+                comp_id,
+                layers[1],
+                |layer| layer.transform.rotation = AnimationChannel::constant(45.0),
+            )
+            .unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
         cx.run_until_parked();
-        let node = project.read_with(cx, |project, _| {
+        let node = project.read_with(cx, |project, cx| {
             only_node(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .get_layer(layers[1])
@@ -12460,7 +12497,7 @@ mod tests {
         project.update(cx, |project, cx| {
             let graph = Graph::new().add_node(node).unwrap();
             let doc =
-                ravel_ui::document::replace_network(project.document(), &network, graph).unwrap();
+                ravel_ui::document::replace_network(project.document(cx), &network, graph).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
         cx.update(|cx| {
@@ -12476,8 +12513,8 @@ mod tests {
         node: NodeId,
         cx: &mut TestAppContext,
     ) -> Vec<PathPoint> {
-        project.read_with(cx, |project, _| {
-            let graph = ravel_ui::document::resolve_network(project.document(), network)
+        project.read_with(cx, |project, cx| {
+            let graph = ravel_ui::document::resolve_network(project.document(cx), network)
                 .expect("the network");
             path_points(graph.node(node).expect("the path node"))
                 .expect("a points parameter")
@@ -12490,8 +12527,8 @@ mod tests {
         network: &NetworkPath,
         cx: &mut TestAppContext,
     ) -> usize {
-        project.read_with(cx, |project, _| {
-            ravel_ui::document::resolve_network(project.document(), network)
+        project.read_with(cx, |project, cx| {
+            ravel_ui::document::resolve_network(project.document(cx), network)
                 .expect("the network")
                 .nodes()
                 .count()
@@ -12622,10 +12659,10 @@ mod tests {
     #[gpui::test]
     fn the_fallback_skips_layers_that_do_not_composite(cx: &mut TestAppContext) {
         let (window, project, comp_id, layers) = multi_layer_setup(cx);
-        let node = project.read_with(cx, |project, _| {
+        let node = project.read_with(cx, |project, cx| {
             only_node(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .get_layer(layers[1])
@@ -12677,7 +12714,7 @@ mod tests {
             let (window_layer, other) = (layers[1], layers[0]);
             project.update(cx, |project, cx| {
                 let mut doc = ravel_ui::document::update_layer(
-                    project.document(),
+                    project.document(cx),
                     comp_id,
                     window_layer,
                     |layer| {

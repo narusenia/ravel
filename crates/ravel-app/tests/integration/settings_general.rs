@@ -113,7 +113,7 @@ fn frame_after_playing_from_3_and_stopping(cx: &mut TestAppContext) -> u64 {
         controller.handle_command(CommandId::PlaybackToggle, cx);
         controller.handle_command(CommandId::PlaybackStop, cx);
     });
-    controller.read_with(cx, |controller, _| controller.transport().current_frame())
+    controller.read_with(cx, |controller, _cx| controller.transport().current_frame())
 }
 
 /// **The completion criterion for the playback row**: flipping the setting
@@ -146,7 +146,7 @@ fn the_startup_setting_decides_whether_a_new_document_has_a_composition(cx: &mut
     project.update(cx, |project, cx| project.new_document(cx));
     cx.run_until_parked();
     assert_eq!(
-        project.read_with(cx, |project, _| project.document().compositions.len()),
+        project.read_with(cx, |project, cx| project.document(cx).compositions.len()),
         1,
         "the default is what Ravel has always done: one empty composition"
     );
@@ -154,8 +154,8 @@ fn the_startup_setting_decides_whether_a_new_document_has_a_composition(cx: &mut
     set_startup_creates_composition(false, cx);
     project.update(cx, |project, cx| project.new_document(cx));
     cx.run_until_parked();
-    project.read_with(cx, |project, _| {
-        let document = project.document();
+    project.read_with(cx, |project, cx| {
+        let document = project.document(cx);
         assert!(document.compositions.is_empty());
         assert_eq!(document.root_comp, None);
     });

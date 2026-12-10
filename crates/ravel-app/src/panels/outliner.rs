@@ -95,8 +95,8 @@ pub struct OutlinerGpuiPanel {
     focus_subscriptions: [Subscription; 2],
     #[allow(dead_code)]
     project_sub: Option<Subscription>,
-    /// Gate for the observer above (see [`super::MirrorEpoch`]).
-    mirror_epoch: super::MirrorEpoch,
+    /// Records skipped document notifications while hidden behind another tab.
+    doc_dirty_while_hidden: bool,
     /// The composition this tree last opened for, so the `SelectionState`
     /// observer can tell a real switch from a rewrite of the same value.
     active_comp: Option<ravel_core::id::CompId>,
@@ -118,18 +118,15 @@ impl OutlinerGpuiPanel {
             .try_global::<crate::project_state::ProjectStateHandle>()
             .and_then(|handle| handle.0.upgrade());
         let project_sub = project.as_ref().map(|project| {
-            cx.observe(project, move |this: &mut Self, project, cx| {
+            let doc_entity = project.read(cx).document_entity().clone();
+            cx.observe(&doc_entity, move |this: &mut Self, _doc, cx| {
                 // Behind another tab there is no tree to look at, so the walk
-                // waits for the panel to come back — before the epoch gate, so
-                // the skipped change stays owed (`visibility_sub` below).
+                // waits for the panel to come back.
                 if !super::is_instance_visible(instance, cx) {
+                    this.doc_dirty_while_hidden = true;
                     return;
                 }
-                // Rebuilding walks every composition, layer, and node, so it
-                // only runs when what the tree shows actually moved.
-                if !this.mirror_epoch.advanced(project.read(cx).mirror_epoch()) {
-                    return;
-                }
+                this.doc_dirty_while_hidden = false;
                 this.sync_tree(cx);
             })
         });
@@ -158,11 +155,13 @@ impl OutlinerGpuiPanel {
             }
         });
 
-        // Coming back into view pays off both observers above at once:
-        // `sync_tree` adopts the active composition, rebuilds the rows and
-        // records the epoch, which is exactly what each of them does.
+        // Coming back into view pays off skipped document updates or a missed
+        // composition switch with a single sync.
         let visibility_sub = super::on_became_visible(instance, cx, |this, cx| {
-            this.sync_tree(cx);
+            if this.doc_dirty_while_hidden || super::active_composition(cx) != this.active_comp {
+                this.doc_dirty_while_hidden = false;
+                this.sync_tree(cx);
+            }
         });
 
         let focus_handle = cx.focus_handle();
@@ -177,7 +176,7 @@ impl OutlinerGpuiPanel {
             focus_handle,
             focus_subscriptions,
             project_sub,
-            mirror_epoch: super::MirrorEpoch::default(),
+            doc_dirty_while_hidden: false,
             // The panel is built from whatever composition is already active, so
             // the first switch it sees is a real one.
             active_comp: super::active_composition(cx),
@@ -200,17 +199,8 @@ impl OutlinerGpuiPanel {
         self.active_comp
     }
 
-    /// Bring the tree in step with the document *and* with the active
-    /// composition, from whichever observer arrives first.
-    ///
-    /// One composition switch reaches this panel twice — as the
-    /// `ActiveComposition` write and as the `ProjectState` notify behind it
-    /// (`MED-UI-06`) — in an order this panel does not choose. Both arrivals do
-    /// the whole job here, which is what makes the second one a no-op: it adopts
-    /// the active composition (so the global observer's check matches) and
-    /// records the epoch (so the project observer's gate closes). Doing only
-    /// half of that in one of the two paths is what made the dedup depend on the
-    /// current notification order.
+    /// Bring the tree in step with the document and with the active
+    /// composition.
     fn sync_tree(&mut self, cx: &mut Context<Self>) {
         let active = super::active_composition(cx);
         if active != self.active_comp {
@@ -219,17 +209,14 @@ impl OutlinerGpuiPanel {
                 self.state.set_expanded(OutlinerKey::Comp(comp), true);
             }
         }
+        self.doc_dirty_while_hidden = false;
         self.rebuild_rows(cx);
-        if let Some(project) = self.project.clone() {
-            let epoch = project.read(cx).mirror_epoch();
-            self.mirror_epoch.advanced(epoch);
-        }
     }
 
     fn rebuild_rows(&mut self, cx: &mut Context<Self>) {
         super::sync_probe::record(super::sync_probe::PanelSync::OutlinerRows);
         let rows = match &self.project {
-            Some(project) => self.state.rows(project.read(cx).document()),
+            Some(project) => self.state.rows(project.read(cx).document(cx)),
             None => Vec::new(),
         };
         // The document epoch says "something a mirroring panel shows moved",
@@ -249,7 +236,7 @@ impl OutlinerGpuiPanel {
             let alive = self.project.as_ref().is_some_and(|project| {
                 project
                     .read(cx)
-                    .document()
+                    .document(cx)
                     .get_composition(comp)
                     .is_some_and(|c| c.get_layer(layer).is_some())
             });
@@ -317,7 +304,7 @@ impl OutlinerGpuiPanel {
         let order: Vec<LayerId> = self
             .project
             .as_ref()
-            .and_then(|project| project.read(cx).document().get_composition(comp))
+            .and_then(|project| project.read(cx).document(cx).get_composition(comp))
             .map(|comp| comp.layers.iter().map(|layer| layer.id).collect())
             .unwrap_or_default();
         let selection = super::layer_selection(cx);
@@ -400,13 +387,13 @@ impl OutlinerGpuiPanel {
         };
         let moved = project.update(cx, |project, cx| {
             let Some(to_index) = project
-                .document()
+                .document(cx)
                 .get_composition(comp)
                 .and_then(|c| c.layers.iter().position(|l| l.id == target))
             else {
                 return false;
             };
-            match reorder_layer(project.document(), comp, dragged, to_index) {
+            match reorder_layer(project.document(cx), comp, dragged, to_index) {
                 Some(doc) => {
                     project.apply_document(doc, InvalidationHint::Structural, cx);
                     true
@@ -430,7 +417,7 @@ impl OutlinerGpuiPanel {
         }
         if let Some(project) = self.project.clone() {
             project.update(cx, |project, cx| {
-                let doc = project.document().clone();
+                let doc = project.document(cx).clone();
                 project.commit_document(doc, InvalidationHint::Structural, cx);
             });
         }
@@ -450,7 +437,7 @@ impl OutlinerGpuiPanel {
             .project
             .as_ref()?
             .read(cx)
-            .document()
+            .document(cx)
             .get_composition(comp)?
             .get_layer(layer)?
             .name
@@ -495,7 +482,7 @@ impl OutlinerGpuiPanel {
         };
         project.update(cx, |project, cx| {
             let Some(layer) = project
-                .document()
+                .document(cx)
                 .get_composition(rename.comp)
                 .and_then(|c| c.get_layer(rename.layer))
             else {
@@ -508,7 +495,7 @@ impl OutlinerGpuiPanel {
             // shell field and a node may read it, so it takes the same hint
             // the other two panels give the same field.
             let hint = invalidation::layer_field_hint("name", rename.comp, layer);
-            if let Some(doc) = update_layer(project.document(), rename.comp, rename.layer, |l| {
+            if let Some(doc) = update_layer(project.document(cx), rename.comp, rename.layer, |l| {
                 l.name = name.clone();
             }) {
                 project.commit_document(doc, hint, cx);
@@ -544,7 +531,7 @@ impl OutlinerGpuiPanel {
         };
         let targets = self.operation_targets(layer, cx);
         let copies = project.update(cx, |project, cx| {
-            let (doc, copies) = duplicate_layers(project.document(), comp, &targets)?;
+            let (doc, copies) = duplicate_layers(project.document(cx), comp, &targets)?;
             project.commit_document(doc, InvalidationHint::Structural, cx);
             Some(copies)
         });
@@ -565,7 +552,7 @@ impl OutlinerGpuiPanel {
         };
         let targets = self.operation_targets(layer, cx);
         let deleted = project.update(cx, |project, cx| {
-            match remove_layers(project.document(), comp, &targets) {
+            match remove_layers(project.document(cx), comp, &targets) {
                 Some(doc) => {
                     project.commit_document(doc, InvalidationHint::Structural, cx);
                     true
@@ -594,7 +581,7 @@ impl OutlinerGpuiPanel {
         self.project.as_ref().is_some_and(|project| {
             project
                 .read(cx)
-                .document()
+                .document(cx)
                 .get_composition(comp)
                 .is_some_and(|composition| composition.get_layer(layer).is_some())
         })
@@ -606,7 +593,7 @@ impl OutlinerGpuiPanel {
         self.project.as_ref().is_some_and(|project| {
             project
                 .read(cx)
-                .document()
+                .document(cx)
                 .get_composition(comp)
                 .and_then(|c| c.get_layer(layer))
                 .is_none_or(|l| l.locked)
@@ -641,9 +628,6 @@ impl OutlinerGpuiPanel {
         self.with_node_editor(cx, move |editor, cx| editor.open_and_fit(path, cx));
     }
 
-    /// Run `f` against the live node editor. The panels can be detached into
-    /// separate windows, so the update is deferred past this entity's own
-    /// update, exactly as the registry handle is used elsewhere.
     fn with_node_editor(
         &self,
         cx: &mut Context<Self>,
@@ -652,12 +636,7 @@ impl OutlinerGpuiPanel {
             &mut Context<super::node_editor::NodeEditorPanel>,
         ) + 'static,
     ) {
-        let Some(editor) = super::active_node_editor(cx) else {
-            return;
-        };
-        cx.defer(move |cx| {
-            editor.update(cx, |editor, cx| f(editor, cx));
-        });
+        super::shared::with_active_node_editor(cx, f);
     }
 
     /// Click semantics (REQ-UI-013):
@@ -780,7 +759,7 @@ impl OutlinerGpuiPanel {
         };
         let project = project.read(cx);
         let Some(type_key) = project
-            .document()
+            .document(cx)
             .get_composition(comp)
             .and_then(|composition| composition.get_layer(layer))
             .and_then(|layer| layer.network.node(node))
@@ -788,7 +767,7 @@ impl OutlinerGpuiPanel {
         else {
             return RavelIcon::NodeGraph;
         };
-        let category = project.registry().get(type_key).map(|t| t.category);
+        let category = project.registry(cx).get(type_key).map(|t| t.category);
         RavelIcon::for_node_type(type_key, category)
     }
 
@@ -806,12 +785,15 @@ impl OutlinerGpuiPanel {
                 let label = self.project.as_ref().and_then(|project| {
                     let project = project.read(cx);
                     let node = project
-                        .document()
+                        .document(cx)
                         .get_composition(comp)?
                         .get_layer(layer)?
                         .network
                         .node(node)?;
-                    Some(crate::node_locale::display_label(node, project.registry()))
+                    Some(crate::node_locale::display_label(
+                        node,
+                        project.registry(cx),
+                    ))
                 });
                 SharedString::from(label.unwrap_or_else(|| row.label.clone()))
             }
@@ -1338,26 +1320,11 @@ mod tests {
         assert_eq!(outliner_row_cursor(true), CursorStyle::ResizeUpDown);
     }
 
-    /// One composition switch reaches this panel as an `ActiveComposition` write
-    /// *and* as the `ProjectState` notify behind it, and the dedup must not
-    /// depend on which lands first. Both observers call `sync_tree`, so what
-    /// makes the second arrival a no-op is that call doing the *whole* job:
-    /// adopting the active composition (which closes the global observer's
-    /// check) and recording the epoch (which closes the project observer's
-    /// gate). Half of it — the shape this replaced, where the project observer
-    /// only rebuilt rows — leaves the panel one switch behind and rebuilds twice
-    /// as soon as the notification order changes.
-    ///
-    /// Asserted on the helper rather than through the observers because gpui
-    /// queues the `set_global` effect before the `cx.notify()` that follows it:
-    /// only one of the two orders is reachable, so an end-to-end test passes
-    /// either way and pins nothing.
+    /// Syncing the tree adopts the active composition, opens it, and clears any
+    /// hidden-tab sync debt.
     #[gpui::test]
-    fn syncing_the_tree_adopts_the_composition_and_the_epoch(cx: &mut TestAppContext) {
+    fn syncing_the_tree_adopts_the_composition_and_clears_debt(cx: &mut TestAppContext) {
         let fixture = setup(cx);
-        let epoch = fixture
-            .project
-            .read_with(cx, |project, _| project.mirror_epoch());
 
         // Point the global at the other composition without letting the panel
         // hear about it, so `sync_tree` has something to adopt.
@@ -1367,7 +1334,7 @@ mod tests {
             .window
             .update(cx, |panel, _window, cx| {
                 panel.active_comp = Some(fixture.root);
-                panel.mirror_epoch = super::super::MirrorEpoch::default();
+                panel.doc_dirty_while_hidden = true;
                 panel.sync_tree(cx);
 
                 assert_eq!(
@@ -1376,9 +1343,8 @@ mod tests {
                     "the sync must adopt the composition it synced for"
                 );
                 assert!(
-                    !panel.mirror_epoch.advanced(epoch),
-                    "the sync must record the epoch it read, so the paired \
-                     project notify is absorbed"
+                    !panel.doc_dirty_while_hidden,
+                    "the sync must clear hidden sync debt"
                 );
                 assert!(
                     panel.state.is_expanded(OutlinerKey::Comp(fixture.other)),
@@ -1440,11 +1406,11 @@ mod tests {
 
         let (root, root_layer, root_node, other, other_layer, other_node) =
             project.update(cx, |project, cx| {
-                let root = project.document().root_comp.expect("root comp");
+                let root = project.document(cx).root_comp.expect("root comp");
                 let (root_network, root_node) = network();
                 let root_layer = LayerId::next();
                 let doc = ravel_ui::document::add_layer(
-                    project.document(),
+                    project.document(cx),
                     root,
                     Layer::new(root_layer, "Root layer", root_network).with_time(0, 0, 100),
                 )
@@ -1707,7 +1673,7 @@ mod tests {
         let (b, c) = f.project.update(cx, |project, cx| {
             let (b, c) = (LayerId::next(), LayerId::next());
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 f.root,
                 Layer::new(b, "B", network().0).with_time(0, 0, 100),
             )
@@ -1880,7 +1846,7 @@ mod tests {
     fn a_document_without_compositions_has_no_rows(cx: &mut TestAppContext) {
         let f = setup(cx);
         f.project.update(cx, |project, cx| {
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             doc.compositions.clear();
             doc.root_comp = None;
             project.commit_document(doc, InvalidationHint::Structural, cx);
@@ -1905,7 +1871,7 @@ mod tests {
             self.project.update(cx, |project, cx| {
                 let (network, _) = network();
                 let doc = ravel_ui::document::add_layer(
-                    project.document(),
+                    project.document(cx),
                     comp,
                     Layer::new(id, name, network).with_time(0, 0, 100),
                 )
@@ -1919,9 +1885,9 @@ mod tests {
         /// Layer names bottom-most first — the composition's own stack order,
         /// which the Timeline and the Outliner both display top-most first.
         fn stack(&self, cx: &mut TestAppContext) -> Vec<String> {
-            self.project.read_with(cx, |project, _| {
+            self.project.read_with(cx, |project, cx| {
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(self.root)
                     .unwrap()
                     .layers
@@ -1977,7 +1943,7 @@ mod tests {
         f.add_layer(cx, "Top layer");
         let before = f
             .project
-            .read_with(cx, |project, _| project.document().clone());
+            .read_with(cx, |project, cx| project.document(cx).clone());
         let own_row = f.row_index(cx, is_layer(f.root_layer));
 
         f.window
@@ -1989,8 +1955,8 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
 
-        f.project.read_with(cx, |project, _| {
-            assert!(*project.document() == before, "no document edit");
+        f.project.read_with(cx, |project, cx| {
+            assert!(*project.document(cx) == before, "no document edit");
         });
     }
 
@@ -2010,10 +1976,10 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
 
-        f.project.read_with(cx, |project, _| {
+        f.project.read_with(cx, |project, cx| {
             assert_eq!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(f.other)
                     .unwrap()
                     .layer_count(),
@@ -2022,7 +1988,7 @@ mod tests {
             );
             assert_eq!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(f.root)
                     .unwrap()
                     .layer_count(),
@@ -2139,10 +2105,10 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
 
-        f.project.read_with(cx, |project, _| {
+        f.project.read_with(cx, |project, cx| {
             assert_eq!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(f.root)
                     .unwrap()
                     .layer_count(),
@@ -2159,7 +2125,7 @@ mod tests {
         let second = f.project.update(cx, |project, cx| {
             let second = LayerId::next();
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 f.root,
                 Layer::new(second, "Second", network().0).with_time(0, 0, 100),
             )
@@ -2210,7 +2176,7 @@ mod tests {
         let f = setup(cx);
         f.project.update(cx, |project, cx| {
             let doc = ravel_ui::document::update_layer(
-                project.document(),
+                project.document(cx),
                 f.root,
                 f.root_layer,
                 |layer| layer.locked = true,
@@ -2238,13 +2204,14 @@ mod tests {
         f.project.update(cx, |project, cx| {
             // The first row — the one the debug selectors can address — is the
             // root composition, so its name carries the long-label case.
-            let mut doc = ravel_ui::document::update_composition(project.document(), f.root, |c| {
-                Composition {
-                    name: "Shape 1 copy copy copy copy copy copy copy copy".into(),
-                    ..c
-                }
-            })
-            .unwrap();
+            let mut doc =
+                ravel_ui::document::update_composition(project.document(cx), f.root, |c| {
+                    Composition {
+                        name: "Shape 1 copy copy copy copy copy copy copy copy".into(),
+                        ..c
+                    }
+                })
+                .unwrap();
             for i in 0..40 {
                 let (network, _) = network();
                 doc = ravel_ui::document::add_layer(
@@ -2407,14 +2374,14 @@ mod tests {
         );
 
         let (path, node_id) = project.update(cx, |project, cx| {
-            let comp_id = project.document().root_comp.expect("root comp");
+            let comp_id = project.document(cx).root_comp.expect("root comp");
             let layer_id = LayerId::next();
             let node = Node::new(NodeId::next(), "constant")
                 .with_param("value", ravel_core::graph::ParameterValue::Float(1.0));
             let node_id = node.id;
             let graph = Graph::new().add_node(node).unwrap();
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 comp_id,
                 Layer::new(layer_id, "L", graph).with_time(0, 0, 100),
             )
@@ -2437,8 +2404,9 @@ mod tests {
             );
         });
         let read_value = |cx: &TestAppContext| {
-            project.read_with(cx, |project, _| {
-                let graph = ravel_ui::document::resolve_network(project.document(), &path).unwrap();
+            project.read_with(cx, |project, cx| {
+                let graph =
+                    ravel_ui::document::resolve_network(project.document(cx), &path).unwrap();
                 graph
                     .node(node_id)
                     .unwrap()

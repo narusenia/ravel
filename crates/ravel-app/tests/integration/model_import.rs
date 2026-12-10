@@ -57,8 +57,8 @@ fn a_valid_model_imports_as_an_asset_without_touching_ffmpeg(cx: &mut TestAppCon
     cx.update(|cx| import_paths_with(vec![path.clone()], refusing_prober(), cx));
     cx.run_until_parked();
 
-    project.read_with(cx, |project, _| {
-        let entries: Vec<_> = project.document().media_assets.values().collect();
+    project.read_with(cx, |project, cx| {
+        let entries: Vec<_> = project.document(cx).media_assets.values().collect();
         assert_eq!(entries.len(), 1, "one asset registered");
         assert_eq!(entries[0].resolved.as_deref(), Some(path.as_path()));
         assert_eq!(entries[0].name, "tri");
@@ -80,13 +80,13 @@ fn a_model_that_fails_to_load_is_reported_like_a_media_failure(cx: &mut TestAppC
     cx.update(|cx| import_paths_with(vec![broken.clone()], refusing_prober(), cx));
     cx.run_until_parked();
 
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert!(
-            project.document().media_assets.is_empty(),
+            project.document(cx).media_assets.is_empty(),
             "a refused model registers nothing"
         );
     });
-    log.read_with(cx, |log, _| {
+    log.read_with(cx, |log, _cx| {
         let failures: Vec<_> = log
             .0
             .iter()

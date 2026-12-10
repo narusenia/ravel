@@ -165,7 +165,7 @@ fn init_project_with_audio(
 fn resolve_asset_to(project: &gpui::Entity<ProjectState>, path: &Path, cx: &mut TestAppContext) {
     project.update(cx, |project, cx| {
         let document = project
-            .document()
+            .document(cx)
             .clone()
             .with_media_asset_entry(asset(), MediaAssetEntry::from_absolute(path));
         project.commit_document(document, InvalidationHint::Structural, cx);
@@ -174,8 +174,8 @@ fn resolve_asset_to(project: &gpui::Entity<ProjectState>, path: &Path, cx: &mut 
 
 fn commit_layer(project: &gpui::Entity<ProjectState>, layer: Layer, cx: &mut TestAppContext) {
     project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.expect("root comp");
-        let document = ravel_ui::document::add_layer(project.document(), comp, layer).unwrap();
+        let comp = project.document(cx).root_comp.expect("root comp");
+        let document = ravel_ui::document::add_layer(project.document(cx), comp, layer).unwrap();
         project.commit_document(document, InvalidationHint::Structural, cx);
     });
 }
@@ -190,7 +190,7 @@ fn commit_layer(project: &gpui::Entity<ProjectState>, layer: Layer, cx: &mut Tes
 fn audio_layer_produces_a_set_track(cx: &mut TestAppContext) {
     let (project, audio, recording) = init_project_with_audio(cx);
     resolve_asset_to(&project, &source(), cx);
-    audio.update(cx, |service, _| {
+    audio.update(cx, |service, _cx| {
         service.cache_decoded(key(0, &source()), decoded(48_000, 2, 48_000));
     });
 
@@ -215,7 +215,7 @@ fn audio_layer_produces_a_set_track(cx: &mut TestAppContext) {
 fn layer_moves_send_minimal_diffs(cx: &mut TestAppContext) {
     let (project, audio, recording) = init_project_with_audio(cx);
     resolve_asset_to(&project, &source(), cx);
-    audio.update(cx, |service, _| {
+    audio.update(cx, |service, _cx| {
         service.cache_decoded(key(0, &source()), decoded(48_000, 2, 48_000));
     });
     commit_layer(&project, audio_layer(1, 0, asset()), cx);
@@ -223,12 +223,16 @@ fn layer_moves_send_minimal_diffs(cx: &mut TestAppContext) {
 
     // Move the layer to comp frame 60 (= 2s): one replacing SetTrack.
     project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.unwrap();
-        let document =
-            ravel_ui::document::update_layer(project.document(), comp, LayerId::new(1), |layer| {
+        let comp = project.document(cx).root_comp.unwrap();
+        let document = ravel_ui::document::update_layer(
+            project.document(cx),
+            comp,
+            LayerId::new(1),
+            |layer| {
                 layer.start_frame = 60;
-            })
-            .unwrap();
+            },
+        )
+        .unwrap();
         project.commit_document(document, InvalidationHint::Structural, cx);
     });
     let commands = recording.commands();
@@ -255,15 +259,15 @@ fn layer_moves_send_minimal_diffs(cx: &mut TestAppContext) {
 fn removing_the_layer_removes_the_track(cx: &mut TestAppContext) {
     let (project, audio, recording) = init_project_with_audio(cx);
     resolve_asset_to(&project, &source(), cx);
-    audio.update(cx, |service, _| {
+    audio.update(cx, |service, _cx| {
         service.cache_decoded(key(0, &source()), decoded(48_000, 2, 48_000));
     });
     commit_layer(&project, audio_layer(1, 0, asset()), cx);
 
     project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.unwrap();
+        let comp = project.document(cx).root_comp.unwrap();
         let document =
-            ravel_ui::document::remove_layer(project.document(), comp, LayerId::new(1)).unwrap();
+            ravel_ui::document::remove_layer(project.document(cx), comp, LayerId::new(1)).unwrap();
         project.commit_document(document, InvalidationHint::Structural, cx);
     });
 
@@ -276,7 +280,7 @@ fn removing_the_layer_removes_the_track(cx: &mut TestAppContext) {
 fn mute_and_solo_map_to_the_mixer(cx: &mut TestAppContext) {
     let (project, audio, recording) = init_project_with_audio(cx);
     resolve_asset_to(&project, &source(), cx);
-    audio.update(cx, |service, _| {
+    audio.update(cx, |service, _cx| {
         service.cache_decoded(key(0, &source()), decoded(48_000, 2, 48_000));
     });
 
@@ -288,12 +292,14 @@ fn mute_and_solo_map_to_the_mixer(cx: &mut TestAppContext) {
 
     // The audio-only mute silences the track.
     project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.unwrap();
-        let document =
-            ravel_ui::document::update_layer(project.document(), comp, LayerId::new(1), |layer| {
-                layer.audio.as_mut().unwrap().audio_muted = true
-            })
-            .unwrap();
+        let comp = project.document(cx).root_comp.unwrap();
+        let document = ravel_ui::document::update_layer(
+            project.document(cx),
+            comp,
+            LayerId::new(1),
+            |layer| layer.audio.as_mut().unwrap().audio_muted = true,
+        )
+        .unwrap();
         project.commit_document(document, InvalidationHint::Structural, cx);
     });
     assert!(matches!(
@@ -304,19 +310,21 @@ fn mute_and_solo_map_to_the_mixer(cx: &mut TestAppContext) {
     // Unmute again, then solo an unrelated (silent) layer: every audio
     // track is silenced by the compositor's `active_layers` rule.
     project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.unwrap();
-        let document =
-            ravel_ui::document::update_layer(project.document(), comp, LayerId::new(1), |layer| {
-                layer.audio.as_mut().unwrap().audio_muted = false
-            })
-            .unwrap();
+        let comp = project.document(cx).root_comp.unwrap();
+        let document = ravel_ui::document::update_layer(
+            project.document(cx),
+            comp,
+            LayerId::new(1),
+            |layer| layer.audio.as_mut().unwrap().audio_muted = false,
+        )
+        .unwrap();
         project.commit_document(document, InvalidationHint::Structural, cx);
     });
     project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.unwrap();
+        let comp = project.document(cx).root_comp.unwrap();
         let mut soloed = Layer::new(LayerId::new(2), "video", Graph::new()).with_time(0, 0, 300);
         soloed.solo = true;
-        let document = ravel_ui::document::add_layer(project.document(), comp, soloed).unwrap();
+        let document = ravel_ui::document::add_layer(project.document(cx), comp, soloed).unwrap();
         project.commit_document(document, InvalidationHint::Structural, cx);
     });
     assert!(matches!(
@@ -341,7 +349,7 @@ fn a_relink_silences_the_layer_then_plays_the_new_file(cx: &mut TestAppContext) 
     resolve_asset_to(&project, &source(), cx);
     // The two files differ in channel count, which is what the sink records:
     // the assertions are about which decode reached the mixer.
-    audio.update(cx, |service, _| {
+    audio.update(cx, |service, _cx| {
         service.cache_decoded(key(0, &source()), decoded(48_000, 2, 48_000));
     });
     commit_layer(&project, audio_layer(1, 0, asset()), cx);
@@ -359,10 +367,10 @@ fn a_relink_silences_the_layer_then_plays_the_new_file(cx: &mut TestAppContext) 
     );
 
     // What the background decode of the new file does when it completes.
-    audio.update(cx, |service, _| {
+    audio.update(cx, |service, _cx| {
         service.cache_decoded(key(0, &relinked), decoded(48_000, 1, 48_000));
     });
-    let document = project.read_with(cx, |project, _| project.document().clone());
+    let document = project.read_with(cx, |project, cx| project.document(cx).clone());
     cx.update(|cx| ravel_app::audio::sync_from_document(&document, cx));
 
     let commands = recording.commands();
@@ -392,7 +400,7 @@ fn a_relink_silences_the_layer_then_plays_the_new_file(cx: &mut TestAppContext) 
 fn switching_the_stream_sends_the_other_streams_track(cx: &mut TestAppContext) {
     let (project, audio, recording) = init_project_with_audio(cx);
     resolve_asset_to(&project, &source(), cx);
-    audio.update(cx, |service, _| {
+    audio.update(cx, |service, _cx| {
         service.cache_decoded(key(1, &source()), decoded(48_000, 2, 48_000));
         service.cache_decoded(key(2, &source()), decoded(48_000, 1, 48_000));
     });
@@ -414,12 +422,16 @@ fn switching_the_stream_sends_the_other_streams_track(cx: &mut TestAppContext) {
     // The Properties stream picker writes `stream_index`; the mixdown's build
     // key includes it, so the track is rebuilt from the new stream.
     project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.unwrap();
-        let document =
-            ravel_ui::document::update_layer(project.document(), comp, LayerId::new(1), |layer| {
+        let comp = project.document(cx).root_comp.unwrap();
+        let document = ravel_ui::document::update_layer(
+            project.document(cx),
+            comp,
+            LayerId::new(1),
+            |layer| {
                 layer.audio.as_mut().unwrap().stream_index = 2;
-            })
-            .unwrap();
+            },
+        )
+        .unwrap();
         project.commit_document(document, InvalidationHint::Structural, cx);
     });
     let commands = recording.commands();
@@ -535,30 +547,30 @@ fn clock_switches_only_with_tracks_and_engine(cx: &mut TestAppContext) {
     let _ = recording;
     assert!(
         audio
-            .read_with(cx, |service, _| service.audio_clock())
+            .read_with(cx, |service, _cx| service.audio_clock())
             .is_none()
     );
     cx.update(|cx| assert!(ravel_app::audio::playback_clock(cx).is_none()));
 
-    audio.update(cx, |service, _| {
+    audio.update(cx, |service, _cx| {
         service.cache_decoded(key(0, &source()), decoded(48_000, 2, 48_000));
     });
     commit_layer(&project, audio_layer(1, 0, asset()), cx);
 
-    let clock = audio.read_with(cx, |service, _| service.audio_clock());
+    let clock = audio.read_with(cx, |service, _cx| service.audio_clock());
     assert!(clock.is_some(), "audio tracks + engine ⇒ audio clock");
     cx.update(|cx| assert!(ravel_app::audio::playback_clock(cx).is_some()));
 
     // Removing the layer falls back to the wall clock.
     project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.unwrap();
+        let comp = project.document(cx).root_comp.unwrap();
         let document =
-            ravel_ui::document::remove_layer(project.document(), comp, LayerId::new(1)).unwrap();
+            ravel_ui::document::remove_layer(project.document(cx), comp, LayerId::new(1)).unwrap();
         project.commit_document(document, InvalidationHint::Structural, cx);
     });
     assert!(
         audio
-            .read_with(cx, |service, _| service.audio_clock())
+            .read_with(cx, |service, _cx| service.audio_clock())
             .is_none()
     );
 }

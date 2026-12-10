@@ -1390,7 +1390,7 @@ impl RavelWorkspace {
             #[cfg(target_os = "macos")]
             {
                 if let Some(handles) = window.native_gpu_handles() {
-                    let gpu = project.read(cx).gpu_context();
+                    let gpu = project.read(cx).gpu_context(cx);
                     gpu.is_some_and(|gpu| {
                         ravel_gpu::interop::native_device_matches(
                             gpu,
@@ -1484,13 +1484,13 @@ impl RavelWorkspace {
         );
 
         // Keep the OS window title (and the title-bar project name) in
-        // sync with the open project. Project state notifies on every
-        // document edit, so only act when the derived title changes
-        // (open / save-as / new project).
-        let window_title = crate::title_bar::window_title(project.read(cx).project_path());
+        // sync with the open project. Observing PersistenceState avoids waking
+        // on every document edit.
+        let window_title = crate::title_bar::window_title(project.read(cx).project_path(cx));
         window.set_window_title(&window_title);
-        let title_sub = cx.observe_in(&project, window, |this, project, window, cx| {
-            let title = crate::title_bar::window_title(project.read(cx).project_path());
+        let persistence = project.read(cx).persistence_entity().clone();
+        let title_sub = cx.observe_in(&persistence, window, |this, persistence, window, cx| {
+            let title = crate::title_bar::window_title(persistence.read(cx).project_path());
             if this.window_title != title {
                 this.window_title = title;
                 window.set_window_title(&this.window_title);
@@ -1513,7 +1513,7 @@ impl RavelWorkspace {
                 this.apply_project_layout(event.workspace_layout.as_ref(), cx);
             },
         );
-        if let Some(error) = project.read(cx).startup_gpu_error().map(str::to_owned) {
+        if let Some(error) = project.read(cx).startup_gpu_error(cx).map(str::to_owned) {
             cx.defer_in(window, move |_this, window, cx| {
                 show_project_event(
                     &crate::project_state::ProjectEvent::GpuInitializationFailed { error },
@@ -1847,7 +1847,7 @@ impl RavelWorkspace {
                     let path = self
                         .project
                         .read(cx)
-                        .project_path()
+                        .project_path(cx)
                         .map(std::path::Path::to_path_buf);
                     match path {
                         Some(path) => {
@@ -1923,7 +1923,7 @@ impl RavelWorkspace {
                 // while the user is in the Timeline.
                 CommandId::ViewCyclePreviewResolution => {
                     self.project.update(cx, |project, cx| {
-                        let next = project.viewer_resolution().cycled();
+                        let next = project.viewer_resolution(cx).cycled();
                         project.set_viewer_resolution(next, cx);
                     });
                 }
@@ -1952,7 +1952,7 @@ impl RavelWorkspace {
                 // must not cost a transform.
                 CommandId::ViewerPixelReadout => {
                     self.project.update(cx, |project, cx| {
-                        let on = project.pixel_readout();
+                        let on = project.pixel_readout(cx);
                         project.set_pixel_readout(!on, cx);
                     });
                 }
@@ -2007,7 +2007,7 @@ impl RavelWorkspace {
     /// Whether the main window may close: an unsaved document raises the guard
     /// dialog and cancels the close instead.
     pub fn should_close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.project.read(cx).is_dirty() {
+        if !self.project.read(cx).is_dirty(cx) {
             self.close_the_workspace(cx);
             return true;
         }
@@ -2021,7 +2021,7 @@ impl RavelWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.project.read(cx).is_dirty() {
+        if self.project.read(cx).is_dirty(cx) {
             self.prompt_unsaved_changes(action, window, cx);
         } else {
             self.perform_project_action(action, window, cx);
@@ -2192,7 +2192,7 @@ impl RavelWorkspace {
         let path = self
             .project
             .read(cx)
-            .project_path()
+            .project_path(cx)
             .map(std::path::Path::to_path_buf);
         match path {
             Some(path) => Self::queue_guarded_save(
@@ -2302,7 +2302,7 @@ impl RavelWorkspace {
         let Some(initial) = self
             .project
             .read(cx)
-            .document()
+            .document(cx)
             .get_composition(comp)
             .map(|comp| CompositionSettingsValue::from_composition(comp))
         else {
@@ -2398,7 +2398,7 @@ impl RavelWorkspace {
         // is free again before the form is built.
         let opened = {
             let project = self.project.read(cx);
-            let document = project.document();
+            let document = project.document(cx);
             let mut comps: Vec<crate::export_dialog::CompChoice> = document
                 .compositions
                 .iter()
@@ -2426,7 +2426,7 @@ impl RavelWorkspace {
                         active,
                         &comp.name,
                         comp.duration_frames,
-                        project.project_path(),
+                        project.project_path(cx),
                     );
                     // `Document` is immutable-by-clone, so this is the
                     // snapshot the job renders: later edits to the session's
@@ -2529,7 +2529,7 @@ impl RavelWorkspace {
         let layer_count = self
             .project
             .read(cx)
-            .document()
+            .document(cx)
             .get_composition(comp)
             .map(|comp| comp.layer_count())
             .unwrap_or(0);
@@ -2586,7 +2586,7 @@ impl RavelWorkspace {
         let dir = self
             .project
             .read(cx)
-            .project_path()
+            .project_path(cx)
             .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
             .or_else(dirs::home_dir)
             .unwrap_or_else(|| std::path::PathBuf::from("/"));

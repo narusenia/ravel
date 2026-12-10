@@ -335,9 +335,9 @@ fn a_ruler_scrub_lowers_the_preview_factor_and_a_transport_publish_does_not(
     cx.update(|cx| {
         let project = project.read(cx);
         // The selection is untouched; only what the viewer evaluates at moved.
-        assert_eq!(project.viewer_resolution(), ViewerResolution::Full);
+        assert_eq!(project.viewer_resolution(cx), ViewerResolution::Full);
         assert_eq!(
-            project.effective_viewer_resolution(),
+            project.effective_viewer_resolution(cx),
             ViewerResolution::Half,
             "a ruler scrub did not lower the preview factor"
         );
@@ -348,11 +348,11 @@ fn a_ruler_scrub_lowers_the_preview_factor_and_a_transport_publish_does_not(
     let after_scrub = cx.update(|cx| {
         let project = project.read(cx);
         assert_eq!(
-            project.effective_viewer_resolution(),
+            project.effective_viewer_resolution(cx),
             ViewerResolution::Full,
             "the factor never came back after the scrub"
         );
-        project.viewer_eval_requests()
+        project.viewer_eval_requests(cx)
     });
 
     // A frame step is the whole of `publish` → `publish_position`, which is
@@ -367,7 +367,7 @@ fn a_ruler_scrub_lowers_the_preview_factor_and_a_transport_publish_does_not(
     // and hide the drop from the assertion below.
     cx.update(|cx| {
         assert_eq!(
-            project.read(cx).effective_viewer_resolution(),
+            project.read(cx).effective_viewer_resolution(cx),
             ViewerResolution::Full,
             "a transport publish lowered the preview factor, so playback would \
              run the whole way at a degraded resolution"
@@ -378,11 +378,11 @@ fn a_ruler_scrub_lowers_the_preview_factor_and_a_transport_publish_does_not(
     cx.update(|cx| {
         let project = project.read(cx);
         assert_eq!(
-            project.effective_viewer_resolution(),
+            project.effective_viewer_resolution(cx),
             ViewerResolution::Full
         );
         assert_eq!(
-            project.viewer_eval_requests(),
+            project.viewer_eval_requests(cx),
             after_scrub + 1,
             "the step's own evaluation only"
         );

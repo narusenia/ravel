@@ -154,7 +154,7 @@ fn document_assets_become_rows(cx: &mut TestAppContext) {
     import_clip(&harness, cx);
     cx.run_until_parked();
 
-    harness.panel.read_with(cx, |panel, _| {
+    harness.panel.read_with(cx, |panel, _cx| {
         assert_eq!(panel.rows().len(), 1);
         // The asset's own editable name (the file stem the import minted),
         // not the file name of its path (`AID-3`).
@@ -201,7 +201,7 @@ fn importing_does_not_place_a_layer_but_add_as_layer_does(cx: &mut TestAppContex
         let comp = project.active_composition(cx).expect("active composition");
         assert_eq!(comp.layer_count(), 1, "the row action places the asset");
         assert_eq!(
-            project.document().media_assets.len(),
+            project.document(cx).media_assets.len(),
             1,
             "placing an asset does not register a second one"
         );
@@ -272,7 +272,7 @@ fn new_composition_from_asset_uses_the_asset_settings(cx: &mut TestAppContext) {
         assert_eq!(comp.frame_rate, FrameRate::new(24, 1));
         assert_eq!(comp.duration_frames, 48, "ceil(2 s × 24 fps)");
         assert_eq!(comp.layer_count(), 1, "one layer for the asset");
-        assert_eq!(project.document().compositions.len(), 2);
+        assert_eq!(project.document(cx).compositions.len(), 2);
     });
 }
 
@@ -283,7 +283,7 @@ fn deleting_an_unused_asset_skips_the_confirmation(cx: &mut TestAppContext) {
     let plate = AssetId::new(1);
     harness.project.update(cx, |project, cx| {
         let doc = project
-            .document()
+            .document(cx)
             .clone()
             .with_media_asset_entry(plate, MediaAssetEntry::from_absolute("/media/plate.png"));
         project.commit_document(doc, ravel_core::runtime::InvalidationHint::None, cx);
@@ -296,8 +296,8 @@ fn deleting_an_unused_asset_skips_the_confirmation(cx: &mut TestAppContext) {
         .unwrap();
 
     assert!(!has_dialog(&harness, cx));
-    harness.project.read_with(cx, |project, _| {
-        assert!(!project.document().media_assets.contains_key(&plate));
+    harness.project.read_with(cx, |project, cx| {
+        assert!(!project.document(cx).media_assets.contains_key(&plate));
     });
 }
 
@@ -310,8 +310,8 @@ fn deleting_an_in_use_asset_confirms_with_the_reference_count(cx: &mut TestAppCo
 
     // The confirmation names the referencing composition and layer and
     // carries the count.
-    harness.project.read_with(cx, |project, _| {
-        let message = delete_confirmation(project.document(), clip).expect("in use");
+    harness.project.read_with(cx, |project, cx| {
+        let message = delete_confirmation(project.document(cx), clip).expect("in use");
         assert!(message.contains("(1)"), "reference count: {message}");
         assert!(message.contains("Comp 1"), "comp name: {message}");
         assert!(message.contains("clip 1"), "layer name: {message}");
@@ -326,9 +326,9 @@ fn deleting_an_in_use_asset_confirms_with_the_reference_count(cx: &mut TestAppCo
         })
         .unwrap();
     assert!(has_dialog(&harness, cx), "in use asks first");
-    harness.project.read_with(cx, |project, _| {
+    harness.project.read_with(cx, |project, cx| {
         assert!(
-            project.document().media_assets.contains_key(&clip),
+            project.document(cx).media_assets.contains_key(&clip),
             "nothing is deleted before the confirmation"
         );
     });
@@ -339,8 +339,8 @@ fn deleting_an_in_use_asset_confirms_with_the_reference_count(cx: &mut TestAppCo
     cx.simulate_keystrokes(harness.window.into(), "enter");
     cx.run_until_parked();
     assert!(!has_dialog(&harness, cx));
-    harness.project.read_with(cx, |project, _| {
-        assert!(!project.document().media_assets.contains_key(&clip));
+    harness.project.read_with(cx, |project, cx| {
+        assert!(!project.document(cx).media_assets.contains_key(&clip));
     });
     cx.read(|cx| {
         assert!(panels::media_selection(cx).is_empty());
@@ -379,7 +379,7 @@ fn pruning_the_media_selection_leaves_a_foreign_properties_target(cx: &mut TestA
     // The asset leaves the document (a delete elsewhere, an undo of the
     // import): the stale selection goes with it.
     harness.project.update(cx, |project, cx| {
-        let mut doc = project.document().clone();
+        let mut doc = project.document(cx).clone();
         doc.media_assets.remove(&clip);
         project.commit_document(doc, ravel_core::runtime::InvalidationHint::Structural, cx);
     });

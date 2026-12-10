@@ -62,7 +62,7 @@ Built-in node templates, CPU/GPU processors, and WGSL shaders. Adding one:
 
 | Module | Family |
 |---|---|
-| `registry` `builtin` | `NodeCatalog`, `ProcessorRegistry`, `BuiltinNode`, `register_builtins` (142 types) |
+| `registry` `builtin` `keys` | `NodeCatalog`, `ProcessorRegistry`, `BuiltinNode`, `register_builtins` (142 types), shared node/param key constants |
 | `constant` `math` `vector` `color` `color_correct` `blur` `merge` `transform` `style` | scalar / vector / image basics |
 | `comp/` | layer-compositing effects (matte, key, grade, distort, stylize, tile, time, solid, ...) |
 | `shape/` `rasterize/` `scatter/` `field/` `attribute/` | procedural geometry |
@@ -185,7 +185,7 @@ Rules: `.agents/rules/gpui.md`.
 | Module | Entry points |
 |---|---|
 | `workspace` `window_host` `workspace_layouts` `layout_persist` `title_bar` `splash` | windows, docking host, workspace presets |
-| `project_state` | `ProjectState`: the document, commits, evaluation requests |
+| `project_state/` | `ProjectState` coordinator and `DocumentState`, `ViewerDisplayState`, `GpuDeviceSession`, `EvalSession`, `PersistenceState` |
 | `panels/` | concrete panels (node editor, properties, timeline, viewer/, outliner, media bin, render queue, attribute spreadsheet) |
 | `node_editor/` | canvas painting, viewport, palette, hover popover |
 | `playback` `audio/` | transport controller, audio hookup |

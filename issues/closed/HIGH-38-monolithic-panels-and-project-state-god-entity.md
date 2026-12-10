@@ -1,6 +1,6 @@
 # [HIGH-38] `ProjectState` の 6 責務混在と主要 4 パネル（4.5k〜6.7k プロダクション LOC）の巨大化
 
-> **一部解決（前半完了）**: `OVERHAUL-3-02` / `SWEEP-3-11`〜`3-13`（#680）により `ProjectState` をコーディネータ＋5 責務別 GPUI Entity（`DocumentState` / `ViewerDisplayState` / `GpuDeviceSession` / `EvalSession` / `PersistenceState`）へ分割し、`mirror_epoch` / `MirrorEpoch` 手動ゲートを完全撤去した（`crates/ravel-app/src/project_state/`）。残りは主要 4 パネルのモジュール分割（`OVERHAUL-3-03` / `SWEEP-3-14`〜`3-17`）。
+> **解決済み**: `OVERHAUL-3-02`（#680）で `ProjectState` をコーディネータ＋5 責務別 GPUI Entity（`DocumentState` / `ViewerDisplayState` / `GpuDeviceSession` / `EvalSession` / `PersistenceState`）へ分割し、`mirror_epoch` / `MirrorEpoch` 手動ゲートを完全撤去した。続く `OVERHAUL-3-03`（#681）で主要 4 パネルをそれぞれ責務別サブモジュール（`panels/viewer/{mod,state,interaction,paint,tests}.rs`、`panels/timeline/{mod,rows,interaction,paint,toolbar,tests}.rs`、`panels/properties/{mod,bindings,rows,expression,tests}.rs`、`panels/node_editor/{mod,interaction,render_cache,overlays,tests}.rs`）へ分割し、`PropertiesGpuiPanel` の 13 束縛テーブルを 6 構造体へ集約（46→22 フィールド）、`NodeEditorPanel` の 6 キャッシュマップを `GraphRenderCache` へ統合した。
 
 | 項目 | 内容 |
 | --- | --- |

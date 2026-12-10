@@ -1699,3 +1699,20 @@ authoritative なレジストリは `ProjectState` が所有している（Viewe
 - `PropertiesGpuiPanel::new` が `ProjectState.registry: Arc<NodeRegistry>` を使わず、毎回 `register_builtins` で自前の `NodeRegistry` を新規構築している（`MED-APP-14` で指摘された `NodeEditorPanel` と同じ重複）。
 
 **修正方針**: 未使用の `AppShell.properties` を配線するか削除し、`PropertiesGpuiPanel`（および `NodeEditorPanel`）が `ProjectState` の共有 `Arc<NodeRegistry>` を参照するよう統一する。
+
+---
+
+## MED-APP-13 | debt | Timeline の行レイアウト走査が4箇所に手動で複製され、チャンネル数のソースが2種類ある
+
+> **解決済み**: `OVERHAUL-3-03` / `SWEEP-3-15`（#681）。`crates/ravel-app/src/panels/timeline/rows.rs` へ単一の `(RowHit, Range<f32>)` イテレータ（`iter_layer_rows` / `iter_timeline_rows`）および単一のチャンネル数ソース（`row_channel_count`）を抽出し、`layer_blocks` / `total_layer_height`・`row_at_content_y_in`・`keyframes_in_rect`・`build_layer_area` 描画の 4 走査すべてを一本化した（回帰テスト: `row_layout_iterator_keeps_height_hit_test_and_rubber_band_in_sync_across_row_changes`）。
+
+**該当**: `crates/ravel-app/src/panels/timeline.rs:1744`, `:2501`, `:2535`, `:2585-2723`
+
+`keyframes_in_rect`、`row_at_content_y_in`、`total_layer_height`、描画コードが
+それぞれ行 / チャンネルの y レイアウトを再導出している。
+2つは `row.channel_names.len()`、2つは `row_channels(...)` を使う。
+現在一致しているのは ravel-ui `keyframes.rs` の構築の仕方に依存した偶然であり、
+乖離すればその行以下すべてでヒットテストと描画が無言でずれる。
+
+**修正方針**: 描画・ヒットテスト・ラバーバンド・高さ計算を駆動する
+単一の `(RowHit, y_range)` イテレータを抽出する。

@@ -49,8 +49,8 @@
 |---|---|---|---|---|---|
 | OVERHAUL-3-01 | `SelectionState` 統合とシングルトンハンドル廃止（SWEEP-3-08〜3-10） | REQ-UI-001 | OVERHAUL-1-04 | ✅ | #679 |
 | OVERHAUL-3-02 | `ProjectState` の責務別 Entity 分割と共通ヘルパー抽出（SWEEP-3-11〜3-13） | REQ-UI-001 | OVERHAUL-3-01 | ✅ | #680 |
-| OVERHAUL-3-03 | 巨大 4 パネル（Viewer / Timeline / Properties / NodeEditor）のモジュール分割（SWEEP-3-14〜3-17） | REQ-UI-001 | OVERHAUL-3-02 | 🟡 | — |
-| OVERHAUL-3-04 | キーバインド・二重テーマ・メニュー/ツールチップ・音声書き出し重複の解消（SWEEP-3-18〜3-22） | REQ-UI-001 | OVERHAUL-3-03 | ⬜ | — |
+| OVERHAUL-3-03 | 巨大 4 パネル（Viewer / Timeline / Properties / NodeEditor）のモジュール分割（SWEEP-3-14〜3-17） | REQ-UI-001 | OVERHAUL-3-02 | ✅ | #681 |
+| OVERHAUL-3-04 | キーバインド・二重テーマ・メニュー/ツールチップ・音声書き出し重複の解消（SWEEP-3-18〜3-22） | REQ-UI-001 | OVERHAUL-3-03 | 🟡 | — |
 
 ### Phase 4: ランタイム性能・UI 視認性・残り課題の回収
 
@@ -58,6 +58,6 @@
 |---|---|---|---|---|---|
 | OVERHAUL-4-01 | GPU パイプライン性能改善（Uniform リング・3D バッファプール・プール帳簿、SWEEP-2-02〜2-04） | REQ-GPU-001 | OVERHAUL-2-05 | ✅ | #675 |
 | OVERHAUL-4-02 | 評価器・フォント・書き出し・音声ホットパス改善（SWEEP-2-06〜2-15） | REQ-CORE-006, REQ-RENDER-001 | OVERHAUL-1-04 | 🟡 | — |
-| OVERHAUL-4-03 | UI 描画ボトルネック解消（NodeEditor LOD・Viewer・FieldOverlay・Properties/Timeline/Outliner、SWEEP-2-16〜2-22） | REQ-UI-001 | OVERHAUL-3-03 | ⬜ | — |
+| OVERHAUL-4-03 | UI 描画ボトルネック解消（NodeEditor LOD・Viewer・FieldOverlay・Properties/Timeline/Outliner、SWEEP-2-16〜2-22） | REQ-UI-001 | OVERHAUL-3-03 | 🟡 | — |
 | OVERHAUL-4-04 | ロケールスナップショット・NodeEditor 言語切替・detach 窓位置（SWEEP-4-08〜4-10；UI 視認性・サーフェス・Properties 再設計の SWEEP-4-01〜4-07 / HIGH-47 は M12 へ発展統合） | REQ-UI-001 | OVERHAUL-4-03 | ⬜ | — |
 | OVERHAUL-4-05 | GPU 喪失・自動保存・エラー診断・操作正しさ・rustdoc 警告の回収（SWEEP-5-01〜5-17, 5-21〜5-24） | REQ-PROJ-002, REQ-GPU-001 | OVERHAUL-4-04 | ⬜ | — |

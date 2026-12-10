@@ -7,8 +7,8 @@
 | 深刻度 | 未解決 | 場所 |
 | --- | --- | --- |
 | critical | 0 | — |
-| high | 6 | [high/](high/) — 1件1ファイル |
-| medium | 21 | [medium/](medium/) — 領域別6ファイル |
+| high | 5 | [high/](high/) — 1件1ファイル |
+| medium | 20 | [medium/](medium/) — 領域別6ファイル |
 | low | 43 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の
@@ -39,8 +39,6 @@
 
 ### アーキテクチャ・データモデル・状態管理
 
-- **[HIGH-38](high/HIGH-38-monolithic-panels-and-project-state-god-entity.md)**
-  主要 4 パネル（各 4.5k〜6.7k prod LOC、32〜45 フィールド）の巨大化（`ProjectState` 分割と `mirror_epoch` 撤去は PR #680 で完了）
 - 関連 medium: [medium/app-shell.md](medium/app-shell.md)（`MED-APP-48`〜`49`, `51`）、[medium/media-audio.md](medium/media-audio.md)（`MED-MED-11`, `MED-MED-13`）
 
 ### ランタイムパフォーマンス（GPU / 書き出し / UI）

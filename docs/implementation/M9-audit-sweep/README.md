@@ -78,10 +78,10 @@
 | SWEEP-3-11 | ProjectState とパネルの分割（設計） | — | 波 2 | ✅ | #680 |
 | SWEEP-3-12 | ProjectState の分割 | — | SWEEP-3-10, SWEEP-3-11 | ✅ | #680 |
 | SWEEP-3-13 | パネル横断の重複を共有化する | — | SWEEP-3-12 | ✅ | #680 |
-| SWEEP-3-14 | Viewer の分割 | — | SWEEP-3-13 | ⬜ | — |
-| SWEEP-3-15 | Timeline の分割と行レイアウトの一本化 | — | SWEEP-3-13 | ⬜ | — |
-| SWEEP-3-16 | Properties の分割 | — | SWEEP-3-13 | ⬜ | — |
-| SWEEP-3-17 | NodeEditor の分割 | — | SWEEP-3-13 | ⬜ | — |
+| SWEEP-3-14 | Viewer の分割 | — | SWEEP-3-13 | ✅ | #681 |
+| SWEEP-3-15 | Timeline の分割と行レイアウトの一本化 | — | SWEEP-3-13 | ✅ | #681 |
+| SWEEP-3-16 | Properties の分割 | — | SWEEP-3-13 | ✅ | #681 |
+| SWEEP-3-17 | NodeEditor の分割 | — | SWEEP-3-13 | ✅ | #681 |
 | SWEEP-3-18 | キーバインドのコンテキストとプレースホルダパネル | — | SWEEP-3-13 | ⬜ | — |
 | SWEEP-3-19 | 二重テーマパイプラインの解消 | — | SWEEP-3-13 | ⬜ | — |
 | SWEEP-3-20 | メニューとツールチップを ravel-widgets へ | — | KIT-3, SWEEP-3-14〜3-17 | ⬜ | — |

@@ -13,8 +13,8 @@
 | 深刻度 | 件数 | 形式 |
 |---|---|---|
 | critical | 4 | 1件1ファイル |
-| high | 42 | 1件1ファイル |
-| medium | 98 | 領域別7ファイル（`medium-*.md`） |
+| high | 43 | 1件1ファイル |
+| medium | 99 | 領域別7ファイル（`medium-*.md`） |
 | low | 24 | [low.md](low.md) 1ファイル |
 
 ## critical（4件 — 起票分すべて解決）
@@ -26,7 +26,7 @@
 | [CRIT-03](CRIT-03-project-write-not-atomic.md) | 保存が非アトミック、`.bak` フォールバックなし | フェーズ A2 |
 | [CRIT-04](CRIT-04-uncommitted-gesture-baked-by-foreign-commit.md) | 未コミットジェスチャーが他パネルのコミットで焼き付き | フェーズ A2 |
 
-## high（42件）
+## high（43件）
 
 | ID | 内容 | 解決 |
 |---|---|---|
@@ -72,10 +72,11 @@
 | [HIGH-37](HIGH-37-ravel-core-monolith-and-split-node-registry.md) | `ravel-core` の 10.4 万行モノリス化と、ノード定義・実装のクレート分断 | `OVERHAUL-1-01`（#668）, `OVERHAUL-1-03`（#676） |
 | [HIGH-41](HIGH-41-unmaintained-and-fragmented-dependencies.md) | 保守終了の `im 15`・旧世代依存・個人フォークのズレによる 100 クレート重複ビルド | `SWEEP-1-01`（#665）, `1-06`（#667）, `OVERHAUL-0-04`（#668, #677） |
 | [HIGH-39](HIGH-39-global-state-proliferation-and-split-selection.md) | 39 個の GPUI `Global` 乱立と選択状態の 5 分割が手動同期チェーンと二重通知を生んでいる | `OVERHAUL-3-01` / `SWEEP-3-08`〜`3-10`（#679） |
+| [HIGH-38](HIGH-38-monolithic-panels-and-project-state-god-entity.md) | `ProjectState` の 6 責務混在と主要 4 パネルの巨大化 | `OVERHAUL-3-02`（#680）, `OVERHAUL-3-03`（#681） |
 
-## medium（98件）
+## medium（99件）
 
-- [medium-app-shell.md](medium-app-shell.md) — `MED-APP-01` `02` `03` `04` `05` `06` `07` `08` `11` `12` `14` `15` `16` `17` `18` `19` `20` `21` `22` `23` `24` `25` `26` `27` `28` `29` `30` `31` `32` `33` `34` `35` `36` `37` `38` `39` `44` `45` `46` `47` `50`（`MED-APP-44` は起票時 `MED-APP-30` で、`30` と衝突していたので振り直した）
+- [medium-app-shell.md](medium-app-shell.md) — `MED-APP-01` `02` `03` `04` `05` `06` `07` `08` `11` `12` `13` `14` `15` `16` `17` `18` `19` `20` `21` `22` `23` `24` `25` `26` `27` `28` `29` `30` `31` `32` `33` `34` `35` `36` `37` `38` `39` `44` `45` `46` `47` `50`（`MED-APP-44` は起票時 `MED-APP-30` で、`30` と衝突していたので振り直した）
 - [medium-core-evaluator.md](medium-core-evaluator.md) — `MED-CORE-01` `02` `03` `04` `05` `06` `07` `08` `09`（2 件） `10` `11` `12` `13` `15` `16` `17` `18`
   （`MED-CORE-04` は 2026-08-03 に一度未解決へ戻し、2026-10-06 に評価ワーカーの
   スタック固定で閉じた）

@@ -47,21 +47,6 @@ proxy は `VRES-*`、OCIO は `CM-6` に紐づくので、それぞれの計画�
 
 ---
 
-## MED-APP-13 | debt | Timeline の行レイアウト走査が4箇所に手動で複製され、チャンネル数のソースが2種類ある
-
-**該当**: `crates/ravel-app/src/panels/timeline.rs:1744`, `:2501`, `:2535`, `:2585-2723`
-
-`keyframes_in_rect`、`row_at_content_y_in`、`total_layer_height`、描画コードが
-それぞれ行 / チャンネルの y レイアウトを再導出している。
-2つは `row.channel_names.len()`、2つは `row_channels(...)` を使う。
-現在一致しているのは ravel-ui `keyframes.rs` の構築の仕方に依存した偶然であり、
-乖離すればその行以下すべてでヒットテストと描画が無言でずれる。
-
-**修正方針**: 描画・ヒットテスト・ラバーバンド・高さ計算を駆動する
-単一の `(RowHit, y_range)` イテレータを抽出する。
-
----
-
 ## MED-APP-40 | debt | macOS では GPUI 自身の Metal device の喪失を問う口が fork に無い
 
 **該当**: `crates/ravel-app/src/workspace.rs`（`host_gpu_context` / capability 判定の

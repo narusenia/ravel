@@ -7,10 +7,7 @@
 | 領域 | Cargo.toml / Cargo.lock / 依存管理 |
 | 該当 | `Cargo.toml:48-190`, `Cargo.lock` (966 パッケージ / 830 ユニーク名) |
 
-> **一部解決**: `SWEEP-1-01`（#665）で `tokio` / `bincode` を外し、`SWEEP-1-06`（#667）で
-> `toml` / `sha2` / `base64` / `zip` / `indicatif` / `criterion` を上げ、`OVERHAUL-0-04` の
-> `SWEEP-1-07`・`SWEEP-1-08`（#668）で `cpal 0.18` / `rubato 5.1` 移行と `im` → `imbl` 移行を完了。
-> 残りは `SWEEP-1-09`（`gpui-kit-ravel` フォークの推移依存揃え）。
+> **解決済み**: `SWEEP-1-01`（#665）で `tokio` / `bincode` を外し、`SWEEP-1-06`（#667）で `toml` / `sha2` / `base64` / `zip` / `indicatif` / `criterion` を更新、`OVERHAUL-0-04` の `SWEEP-1-07`・`SWEEP-1-08`（#668）で `cpal 0.18` / `rubato 5.1` および `im` → `imbl` 移行を完了。さらに `SWEEP-1-09`（#677）で `gpui-kit-ravel` 側の `notify`（7→8）・`resvg`（0.45→0.48）・`windows`（0.58→0.62）を `gpui-ce-ravel` に揃え、`resvg` / `usvg` / `tiny-skia` / `notify` / `windows 0.58` の重複を解消した（`Cargo.lock`: 965 → 944 パッケージ、重複クレート名 98 → 82、`gpui-ce` は単一版、3 OS CI 緑）。
 
 ## 現状
 

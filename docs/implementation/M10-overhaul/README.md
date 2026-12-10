@@ -22,7 +22,7 @@
 | OVERHAUL-0-01 | 統合テスト 66 バイナリの集約（リンク爆発の解消） | REQ-INFRA-001 | — | ✅ | #668 |
 | OVERHAUL-0-02 | CI ワークフローの重複排除と PR ゲート高速化 | REQ-INFRA-001 | OVERHAUL-0-01 | ✅ | #668 |
 | OVERHAUL-0-03 | レガシー `Document.graph` 撤去・未使用 UI API 削除・`NodeRegistry` 一本化（SWEEP-1-03〜1-05） | — | OVERHAUL-0-01 | ✅ | #668 |
-| OVERHAUL-0-04 | 依存整理の完了（`cpal`/`rubato`・`im→imbl`・`gpui-kit` 重複解消、SWEEP-1-07〜1-09；`1-07`/`1-08` は #668 で完了） | — | OVERHAUL-0-03 | 🟡 | — |
+| OVERHAUL-0-04 | 依存整理の完了（`cpal`/`rubato`・`im→imbl`・`gpui-kit` 重複解消、SWEEP-1-07〜1-09） | — | OVERHAUL-0-03 | ✅ | #677 |
 
 ### Phase 1: コア分割と「1 ノード 1 定義」の新ノード基盤
 

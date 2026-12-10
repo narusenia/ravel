@@ -37,9 +37,8 @@ fn init_globals(cx: &mut gpui::App) {
     // A live eval worker thread would wake the deterministic test
     // scheduler from outside and fail the run.
     ravel_app::project_state::disable_background_eval_for_tests();
-    cx.set_global(panels::FocusedPanelGlobal(None));
-    cx.set_global(panels::SelectedPropertiesTarget::default());
-    cx.set_global(panels::CanvasSelection::default());
+    cx.set_global(panels::FocusedPanelGlobal::default());
+    cx.set_global(panels::SelectionState::default());
     trace::init(cx);
 }
 
@@ -243,7 +242,7 @@ fn focus_panel(kind: PanelKind, cx: &mut TestAppContext) {
             .first_instance_of(kind)
             .expect("the panel is docked in the layout")
             .id;
-        cx.set_global(panels::FocusedPanelGlobal(Some(instance)));
+        panels::set_focused_panel(Some(instance), cx);
     });
 }
 
@@ -350,7 +349,7 @@ fn focused_panel_global_tracks_panel_focus_handle(cx: &mut TestAppContext) {
     cx.update(|cx| cx.refresh_windows());
     cx.run_until_parked();
 
-    let focused = cx.update(|cx| cx.global::<panels::FocusedPanelGlobal>().0);
+    let focused = cx.update(|cx| cx.global::<panels::FocusedPanelGlobal>().focused());
     assert_eq!(focused, Some(instance));
 }
 

@@ -96,7 +96,7 @@ use ravel_widgets::{
     ramp_thumbnail,
 };
 
-use super::{PropertiesTarget, SelectedPropertiesTarget, port_error_message};
+use super::{PropertiesTarget, port_error_message};
 
 /// Localized display label for a property field key. Custom In-node
 /// parameters show their bare name; other unknown keys (dynamic node
@@ -1530,14 +1530,16 @@ fn key_toggle_button(
             let node_id = *node_id;
             let key = key.to_string();
             button.on_mouse_down(MouseButton::Left, move |_, _window, cx| {
-                let editor = cx
-                    .try_global::<super::NodeEditorHandle>()
-                    .and_then(|handle| handle.0.upgrade());
-                if let Some(editor) = editor {
-                    editor.update(cx, |editor, cx| {
-                        editor.toggle_param_keyframe(node_id, &key, cx);
-                    });
-                }
+                let Some(project) = cx
+                    .try_global::<crate::project_state::ProjectStateHandle>()
+                    .and_then(|handle| handle.0.upgrade())
+                else {
+                    return;
+                };
+                let PropertiesTarget::Nodes { network, .. } = super::properties_target(cx) else {
+                    return;
+                };
+                super::node_ops::toggle_param_keyframe(&project, &network, node_id, &key, cx);
             })
         }
     }
@@ -1657,14 +1659,16 @@ fn expression_toggle_button(
         if !live {
             return;
         }
-        let editor = cx
-            .try_global::<super::NodeEditorHandle>()
-            .and_then(|handle| handle.0.upgrade());
-        if let Some(editor) = editor {
-            editor.update(cx, |editor, cx| {
-                editor.toggle_param_expression(node_id, &key, cx);
-            });
-        }
+        let Some(project) = cx
+            .try_global::<crate::project_state::ProjectStateHandle>()
+            .and_then(|handle| handle.0.upgrade())
+        else {
+            return;
+        };
+        let PropertiesTarget::Nodes { network, .. } = super::properties_target(cx) else {
+            return;
+        };
+        super::node_ops::toggle_param_expression(&project, &network, node_id, &key, cx);
     })
 }
 
@@ -1887,15 +1891,16 @@ fn port_toggle_button(
         .child(Icon::new(icon).size_3().text_color(color))
         .ravel_tooltip(t!("properties.toggle.port"))
         .on_mouse_down(MouseButton::Left, move |_, _window, cx| {
-            let editor = cx
-                .try_global::<super::NodeEditorHandle>()
-                .and_then(|handle| handle.0.upgrade());
-            if let Some(editor) = editor {
-                editor.update(cx, |editor, cx| {
-                    editor.toggle_param_port(node_id, &key, cx);
-                    cx.notify();
-                });
-            }
+            let Some(project) = cx
+                .try_global::<crate::project_state::ProjectStateHandle>()
+                .and_then(|handle| handle.0.upgrade())
+            else {
+                return;
+            };
+            let PropertiesTarget::Nodes { network, .. } = super::properties_target(cx) else {
+                return;
+            };
+            super::node_ops::toggle_param_port(&project, &network, node_id, &key, cx);
         })
 }
 
@@ -2321,34 +2326,18 @@ impl PropertiesGpuiPanel {
 
         let collapsed_groups_sub =
             cx.observe_global::<super::CollapsedParamGroupsState>(|_this, cx| cx.notify());
+        let mut last_target_rev = super::selection_revisions(cx).target;
         let selection_sub =
-            cx.observe_global::<SelectedPropertiesTarget>(move |this: &mut Self, cx| {
-                let target = cx
-                    .try_global::<SelectedPropertiesTarget>()
-                    .cloned()
-                    .unwrap_or_default();
-                let same = same_target(&this.target, &target.0);
+            cx.observe_global::<super::SelectionState>(move |this: &mut Self, cx| {
+                let rev = super::selection_revisions(cx).target;
+                if rev == last_target_rev {
+                    return;
+                }
+                last_target_rev = rev;
+                let target = super::properties_target(cx);
+                let same = same_target(&this.target, &target);
                 if same {
-                    this.target = target.0;
-                    // Same target, new values (undo, timeline drag, playhead
-                    // move): refresh in place so scrub gestures survive —
-                    // unless the field shape changed (a parameter became
-                    // driven or editable again), where stale widget bindings
-                    // would edit through a read-only row.
-                    //
-                    // Gated on the document epoch, which is what makes a node
-                    // parameter drag cost one re-resolve per mouse move instead of
-                    // two (`MED-UI-06`): the node editor republishes this identical
-                    // target from `refresh_from_document` on every move, and the
-                    // `ProjectState` notify of the same move asks for the same work.
-                    // Whichever arrives first resolves the sections and records the
-                    // epoch; the other finds it recorded and returns. A republish
-                    // with no document change behind it cannot have new values —
-                    // the playhead has its own observer below.
-                    //
-                    // A hidden panel resolves nothing and records no epoch, so
-                    // the values it did not resolve stay owed until
-                    // `visibility_sub` below brings it back.
+                    this.target = target;
                     if super::is_instance_visible(instance, cx) {
                         let epoch = this
                             .project
@@ -2360,13 +2349,8 @@ impl PropertiesGpuiPanel {
                         }
                     }
                 } else {
-                    // An in-flight gesture belongs to the target being left and
-                    // its live value is already in the document: end it here,
-                    // while `self.target` still names the row it came from,
-                    // instead of dropping it into an unrelated undo step — or,
-                    // worse, onto the target being switched to.
                     this.end_gestures(cx);
-                    this.target = target.0;
+                    this.target = target;
                     // A refusal names a port on the target that is going away,
                     // and a rename record names a row that is going with it.
                     this.port_error = None;
@@ -2481,11 +2465,7 @@ impl PropertiesGpuiPanel {
             // which is exactly what `CommandId::ProjectExposedParameters` does
             // when Properties is closed — would open on the empty state and
             // stay there until the user selected something else.
-            target: cx
-                .try_global::<SelectedPropertiesTarget>()
-                .cloned()
-                .unwrap_or_default()
-                .0,
+            target: super::properties_target(cx),
             project,
             registry,
             scrubs: Vec::new(),
@@ -3176,68 +3156,39 @@ impl PropertiesGpuiPanel {
         self.end_row_resize();
     }
 
-    /// Run `f` against the live node editor after this panel's current update.
-    /// Panels can be detached into separate windows, so cross-window entity
-    /// updates must always pass through this deferred boundary.
-    fn with_node_editor(
-        &self,
-        cx: &mut Context<Self>,
-        f: impl FnOnce(
-            &mut super::node_editor::NodeEditorPanel,
-            &mut Context<super::node_editor::NodeEditorPanel>,
-        ) + 'static,
-    ) {
-        let Some(editor) = cx
-            .try_global::<super::NodeEditorHandle>()
-            .and_then(|handle| handle.0.upgrade())
-        else {
-            return;
-        };
-        cx.defer(move |cx| {
-            editor.update(cx, |editor, cx| f(editor, cx));
-        });
-    }
-
     // ----- Ports section (REQ-LAYER-002, REQ-LAYER-003) ---------------------
 
-    /// The interface node whose ports the Ports section edits: the first
-    /// selected node, the one every section is built from.
-    fn port_node_id(&self) -> Option<NodeId> {
+    /// The owning network and interface node whose ports the Ports section
+    /// edits: the first selected node, the one every section is built from.
+    fn port_target(&self) -> Option<(ravel_ui::document::NetworkPath, NodeId)> {
         match &self.target {
-            PropertiesTarget::Nodes { ids, .. } => ids.first().copied(),
+            PropertiesTarget::Nodes { network, ids } => Some((network.clone(), *ids.first()?)),
             _ => None,
         }
     }
 
-    /// Run one custom-port edit on the live node editor and keep its refusal.
-    ///
-    /// The same deferred boundary as [`Self::with_node_editor`] — the editor
-    /// may live in another window — with the result routed back here so the
-    /// section can show why an edit did not happen. `cx.defer` hands both
-    /// updates the App context in turn, so neither entity update nests inside
-    /// the other.
+    /// Run one custom-port edit directly against `ProjectState` and keep its
+    /// refusal notice on this panel.
     fn route_port_edit(
         &mut self,
         cx: &mut Context<Self>,
         edit: impl FnOnce(
-            &mut super::node_editor::NodeEditorPanel,
+            &Entity<ProjectState>,
+            &ravel_ui::document::NetworkPath,
             NodeId,
-            &mut Context<super::node_editor::NodeEditorPanel>,
-        ) -> Result<(), NetworkError>
+            &mut App,
+        ) -> Result<Option<ravel_core::graph::Graph>, NetworkError>
         + 'static,
     ) {
-        let Some(node_id) = self.port_node_id() else {
+        let Some((network, node_id)) = self.port_target() else {
             return;
         };
-        let Some(editor) = cx
-            .try_global::<super::NodeEditorHandle>()
-            .and_then(|handle| handle.0.upgrade())
-        else {
+        let Some(project) = self.project.clone() else {
             return;
         };
         let panel = cx.entity().downgrade();
         cx.defer(move |cx| {
-            let result = editor.update(cx, |editor, cx| edit(editor, node_id, cx));
+            let result = edit(&project, &network, node_id, cx);
             panel
                 .update(cx, |this, cx| {
                     this.port_error = result.as_ref().err().map(port_error_message);
@@ -3301,8 +3252,8 @@ impl PropertiesGpuiPanel {
         let Some(port_type) = port_type else {
             return;
         };
-        self.route_port_edit(cx, move |editor, node_id, cx| {
-            editor.add_custom_port(node_id, &name, port_type, cx)
+        self.route_port_edit(cx, move |project, network, node_id, cx| {
+            super::node_ops::add_custom_port(project, network, node_id, &name, port_type, cx)
         });
     }
 
@@ -3332,8 +3283,8 @@ impl PropertiesGpuiPanel {
         }
         self.committed_port_rename = Some(rename.clone());
         let (old_name, new_name) = rename;
-        self.route_port_edit(cx, move |editor, node_id, cx| {
-            editor.rename_custom_port(node_id, &old_name, &new_name, cx)
+        self.route_port_edit(cx, move |project, network, node_id, cx| {
+            super::node_ops::rename_custom_port(project, network, node_id, &old_name, &new_name, cx)
         });
     }
 
@@ -3354,8 +3305,8 @@ impl PropertiesGpuiPanel {
             return;
         }
         let name = name.to_string();
-        self.route_port_edit(cx, move |editor, node_id, cx| {
-            editor.set_custom_port_type(node_id, &name, port_type, cx)
+        self.route_port_edit(cx, move |project, network, node_id, cx| {
+            super::node_ops::set_custom_port_type(project, network, node_id, &name, port_type, cx)
         });
     }
 
@@ -3374,15 +3325,15 @@ impl PropertiesGpuiPanel {
             return;
         }
         let name = name.to_string();
-        self.route_port_edit(cx, move |editor, node_id, cx| {
-            editor.set_custom_port_group(node_id, &name, &group, cx)
+        self.route_port_edit(cx, move |project, network, node_id, cx| {
+            super::node_ops::set_custom_port_group(project, network, node_id, &name, &group, cx)
         });
     }
 
     fn remove_port(&mut self, name: &str, cx: &mut Context<Self>) {
         let name = name.to_string();
-        self.route_port_edit(cx, move |editor, node_id, cx| {
-            editor.remove_custom_port(node_id, &name, cx)
+        self.route_port_edit(cx, move |project, network, node_id, cx| {
+            super::node_ops::remove_custom_port(project, network, node_id, &name, cx)
         });
     }
 
@@ -3394,8 +3345,8 @@ impl PropertiesGpuiPanel {
     /// Unchecking a wired port takes its edges with it, in that same step.
     fn set_output_option(&mut self, name: &str, present: bool, cx: &mut Context<Self>) {
         let name = name.to_string();
-        self.route_port_edit(cx, move |editor, node_id, cx| {
-            editor.set_output_option(node_id, &name, present, cx)
+        self.route_port_edit(cx, move |project, network, node_id, cx| {
+            super::node_ops::set_output_option(project, network, node_id, &name, present, cx)
         });
     }
 
@@ -3408,8 +3359,8 @@ impl PropertiesGpuiPanel {
     /// pair, so a rendered handle never produces an unchanged graph.
     fn move_port(&mut self, name: &str, offset: i32, cx: &mut Context<Self>) {
         let name = name.to_string();
-        self.route_port_edit(cx, move |editor, node_id, cx| {
-            editor.move_custom_port(node_id, &name, offset, cx)
+        self.route_port_edit(cx, move |project, network, node_id, cx| {
+            super::node_ops::move_custom_port(project, network, node_id, &name, offset, cx)
         });
     }
 
@@ -3708,11 +3659,20 @@ impl PropertiesGpuiPanel {
         if node_ids.is_empty() {
             return;
         }
+        let PropertiesTarget::Nodes { network, .. } = &self.target else {
+            return;
+        };
+        let Some(project) = self.project.clone() else {
+            return;
+        };
+        let network = network.clone();
         let node_ids = node_ids.to_vec();
         let key = key.to_string();
         let frame = self.frame_override;
-        self.with_node_editor(cx, move |editor, cx| {
-            editor.apply_property_change_at(&node_ids, &key, &value, commit, frame, cx);
+        cx.defer(move |cx| {
+            super::node_ops::apply_property_change_at(
+                &project, &network, &node_ids, &key, &value, commit, frame, cx,
+            );
         });
     }
 
@@ -5001,9 +4961,18 @@ impl PropertiesGpuiPanel {
         let Some(node_id) = node_ids.first().copied() else {
             return;
         };
+        let PropertiesTarget::Nodes { network, .. } = &self.target else {
+            return;
+        };
+        let Some(project) = self.project.clone() else {
+            return;
+        };
+        let network = network.clone();
         let key = key.to_string();
-        self.with_node_editor(cx, move |editor, cx| {
-            editor.set_param_expression(node_id, &key, component, &source, cx);
+        cx.defer(move |cx| {
+            super::node_ops::set_param_expression(
+                &project, &network, node_id, &key, component, &source, cx,
+            );
         });
     }
 
@@ -5821,7 +5790,6 @@ mod tests {
             cx.set_global(crate::project_state::ProjectStateHandle(
                 project.downgrade(),
             ));
-            cx.set_global(SelectedPropertiesTarget::default());
         });
 
         let (comp_id, lid) = project.update(cx, |project, cx| {
@@ -5934,10 +5902,11 @@ mod tests {
 
         let path = ravel_ui::document::NetworkPath::layer(comp_id, lid);
         cx.update(|cx| {
-            cx.set_global(super::super::CanvasSelection {
-                path: Some(path.clone()),
-                nodes: [node_id].into_iter().collect(),
-            });
+            super::super::set_canvas_selection(
+                Some(path.clone()),
+                [node_id].into_iter().collect(),
+                cx,
+            );
         });
         let editor = cx.add_window(|window, cx| {
             super::super::node_editor::NodeEditorPanel::new(
@@ -6030,10 +5999,11 @@ mod tests {
                 .id
         });
         cx.update(|cx| {
-            cx.set_global(super::super::CanvasSelection {
-                path: Some(path.clone()),
-                nodes: [in_id].into_iter().collect(),
-            });
+            super::super::set_canvas_selection(
+                Some(path.clone()),
+                [in_id].into_iter().collect(),
+                cx,
+            );
         });
         let editor = cx.add_window(|window, cx| {
             super::super::node_editor::NodeEditorPanel::new(
@@ -6566,9 +6536,7 @@ mod tests {
 
         // Well inside the quiet window, the user selects something else.
         cx.update(|cx| {
-            cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Composition {
-                comp_id,
-            }));
+            super::super::set_properties_target(PropertiesTarget::Composition { comp_id }, cx);
         });
         cx.run_until_parked();
         window
@@ -7037,10 +7005,13 @@ mod tests {
 
         // The user selects another layer with the pointer still down.
         cx.update(|cx| {
-            cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Layer {
-                comp_id,
-                layer_id: b,
-            }));
+            super::super::set_properties_target(
+                PropertiesTarget::Layer {
+                    comp_id,
+                    layer_id: b,
+                },
+                cx,
+            );
         });
         cx.run_until_parked();
         // The pointer comes up on a widget the panel no longer owns.
@@ -8484,9 +8455,10 @@ mod tests {
 
         // Another target is selected with the pointer still down.
         cx.update(|cx| {
-            cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Composition {
-                comp_id: path.comp,
-            }));
+            super::super::set_properties_target(
+                PropertiesTarget::Composition { comp_id: path.comp },
+                cx,
+            );
         });
         cx.run_until_parked();
         state.update(cx, |state, cx| {
@@ -8675,7 +8647,7 @@ mod tests {
             network: path.clone(),
             ids: vec![node_id],
         };
-        cx.update(|cx| cx.set_global(SelectedPropertiesTarget(target.clone())));
+        cx.update(|cx| super::super::set_properties_target(target.clone(), cx));
         window
             .update(cx, |panel, _window, cx| {
                 panel.toggle_row_expanded("points", cx);
@@ -8684,13 +8656,13 @@ mod tests {
             .unwrap();
 
         // Selecting the layer instead, then this node again.
-        cx.update(|cx| cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Empty)));
+        cx.update(|cx| super::super::set_properties_target(PropertiesTarget::Empty, cx));
         window
             .update(cx, |panel, _window, _cx| {
                 assert!(!panel.is_row_expanded("points"));
             })
             .unwrap();
-        cx.update(|cx| cx.set_global(SelectedPropertiesTarget(target)));
+        cx.update(|cx| super::super::set_properties_target(target, cx));
         window
             .update(cx, |panel, window, cx| {
                 panel.rebuild_widgets(window, cx);
@@ -8965,9 +8937,10 @@ mod tests {
             .unwrap();
 
         cx.update(|cx| {
-            cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Composition {
-                comp_id: path.comp,
-            }));
+            super::super::set_properties_target(
+                PropertiesTarget::Composition { comp_id: path.comp },
+                cx,
+            );
         });
         cx.run_until_parked();
 
@@ -9324,10 +9297,11 @@ mod tests {
         let path = ravel_ui::document::NetworkPath::layer(comp_id, lid);
         let target_path = path.clone();
         cx.update(|cx| {
-            cx.set_global(super::super::CanvasSelection {
-                path: Some(path.clone()),
-                nodes: [info_id].into_iter().collect(),
-            });
+            super::super::set_canvas_selection(
+                Some(path.clone()),
+                [info_id].into_iter().collect(),
+                cx,
+            );
         });
         let editor = cx.add_window(|window, cx| {
             super::super::node_editor::NodeEditorPanel::new(
@@ -9946,7 +9920,7 @@ mod tests {
     fn a_panel_opened_after_the_selection_shows_it(cx: &mut TestAppContext) {
         let (_properties, project, _path, in_id) = setup_in_node_target(cx);
         cx.update(|cx| {
-            cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Project));
+            super::super::set_properties_target(PropertiesTarget::Project, cx);
         });
         project.update(cx, |project, cx| {
             let declaration = ExposedParameter::inferred(

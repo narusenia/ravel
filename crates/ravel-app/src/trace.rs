@@ -81,7 +81,7 @@ pub fn record(cx: &mut App, entry: TraceEntry) {
 /// Convenience: reads `FocusedPanelGlobal` without requiring it to exist.
 pub fn focused_instance(cx: &App) -> Option<PanelInstanceId> {
     cx.try_global::<crate::panels::FocusedPanelGlobal>()
-        .and_then(|g| g.0)
+        .and_then(crate::panels::FocusedPanelGlobal::focused)
 }
 
 /// Number of times `command` was actually executed (i.e. reached a handler

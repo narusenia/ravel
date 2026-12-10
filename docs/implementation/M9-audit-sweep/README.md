@@ -13,6 +13,7 @@
 ## 計画
 
 - [`audit-sweep.md`](audit-sweep.md)
+- [`selection-state.md`](selection-state.md)
 
 ## 単位
 

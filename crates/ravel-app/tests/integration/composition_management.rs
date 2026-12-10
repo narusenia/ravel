@@ -13,7 +13,7 @@
 //! crate's lib-test target with a test module in that file.
 
 use gpui::{AppContext as _, TestAppContext};
-use ravel_app::panels::{self, PropertiesTarget, SelectedPropertiesTarget};
+use ravel_app::panels::{self, PropertiesTarget};
 use ravel_app::project_state::{ProjectState, ProjectStateHandle};
 use ravel_core::composition::Layer;
 use ravel_core::graph::Graph;
@@ -27,7 +27,6 @@ fn project(cx: &mut TestAppContext) -> gpui::Entity<ProjectState> {
     cx.update(|cx| {
         let project = cx.new(ProjectState::new);
         cx.set_global(ProjectStateHandle(project.downgrade()));
-        cx.set_global(SelectedPropertiesTarget::default());
         project
     })
 }
@@ -257,19 +256,20 @@ fn composition_commands_target_the_selected_row_then_the_active_composition(
             Some(active),
             "with no composition selected the commands act on the active one"
         );
-        cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Composition {
-            comp_id: other,
-        }));
+        panels::set_properties_target(PropertiesTarget::Composition { comp_id: other }, cx);
         assert_eq!(
             panels::command_target_composition(cx),
             Some(other),
             "a selected composition row is what the commands act on"
         );
         // A layer target belongs to a layer, not to a composition row.
-        cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Layer {
-            comp_id: active,
-            layer_id: LayerId::next(),
-        }));
+        panels::set_properties_target(
+            PropertiesTarget::Layer {
+                comp_id: active,
+                layer_id: LayerId::next(),
+            },
+            cx,
+        );
         assert_eq!(panels::command_target_composition(cx), Some(active));
     });
 }
@@ -289,19 +289,14 @@ fn deleting_the_inspected_composition_drops_its_properties_target(cx: &mut TestA
         id
     });
     cx.update(|cx| {
-        cx.set_global(SelectedPropertiesTarget(PropertiesTarget::Composition {
-            comp_id: other,
-        }));
+        panels::set_properties_target(PropertiesTarget::Composition { comp_id: other }, cx);
     });
 
     project.update(cx, |project, cx| project.delete_composition(other, cx));
 
     cx.update(|cx| {
         assert!(
-            matches!(
-                cx.global::<SelectedPropertiesTarget>().0,
-                PropertiesTarget::Empty
-            ),
+            matches!(panels::properties_target(cx), PropertiesTarget::Empty),
             "a target naming a deleted composition is dropped"
         );
         assert_eq!(

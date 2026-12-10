@@ -52,7 +52,6 @@ fn start(text: &str, cx: &mut TestAppContext) -> (gpui::Entity<ProjectState>, te
     let project = cx.new(ProjectState::new);
     cx.update(|cx| {
         cx.set_global(ProjectStateHandle(project.downgrade()));
-        cx.set_global(ravel_app::panels::SelectedPropertiesTarget::default());
         app_settings::install(read_global_settings_at(Some(path)), cx);
     });
     cx.run_until_parked();

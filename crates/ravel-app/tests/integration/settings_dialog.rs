@@ -50,9 +50,8 @@ fn open_workspace(cx: &mut TestAppContext) -> Harness {
     cx.update(|cx| {
         gpui_component::init(cx);
         ravel_app::project_state::disable_background_eval_for_tests();
-        cx.set_global(panels::FocusedPanelGlobal(None));
-        cx.set_global(panels::SelectedPropertiesTarget::default());
-        cx.set_global(panels::CanvasSelection::default());
+        cx.set_global(panels::FocusedPanelGlobal::default());
+        cx.set_global(panels::SelectionState::default());
         cx.set_global(panels::ToolState::default());
         cx.set_global(panels::PlaybackPosition::default());
         cx.set_global(panels::ViewerFrame::default());
@@ -111,7 +110,7 @@ fn close_dialog(harness: &Harness, cx: &mut TestAppContext) {
 }
 
 fn focused_instance(cx: &mut TestAppContext) -> Option<PanelInstanceId> {
-    cx.update(|cx| cx.global::<panels::FocusedPanelGlobal>().0)
+    cx.update(|cx| cx.global::<panels::FocusedPanelGlobal>().focused())
 }
 
 /// Both screens open from their command and close again, and each one is a
@@ -242,7 +241,7 @@ fn opening_a_settings_dialog_keeps_the_focused_panel(cx: &mut TestAppContext) {
             .expect("the Viewer is docked in the layout")
             .id
     });
-    cx.update(|cx| cx.set_global(panels::FocusedPanelGlobal(Some(instance))));
+    cx.update(|cx| panels::set_focused_panel(Some(instance), cx));
 
     dispatch(&harness, CommandId::AppPreferences, cx);
     assert!(has_dialog(&harness, cx));

@@ -229,7 +229,7 @@ pub fn relink_asset_with(asset_id: AssetId, path: PathBuf, prober: MediaProber, 
     // different asset — or none — so a result that arrives afterwards belongs
     // to nothing here. Same guard, and the same reason, as the one
     // `load_project_from` applies to its own result.
-    let generation = project.read_with(cx, |project, _| project.generation());
+    let generation = project.read_with(cx, |project, cx| project.generation(cx));
 
     let probe = cx
         .background_executor()
@@ -237,7 +237,7 @@ pub fn relink_asset_with(asset_id: AssetId, path: PathBuf, prober: MediaProber, 
     cx.spawn(async move |cx| {
         let probed = probe.await;
         project.update(cx, |project, cx| {
-            if project.generation() != generation {
+            if project.generation(cx) != generation {
                 tracing::debug!(
                     ?asset_id,
                     "discarding a relink whose project was replaced while it probed"

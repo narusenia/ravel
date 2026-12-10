@@ -1704,7 +1704,7 @@ impl ViewerOverlay for PathEditOverlay {
         Some(OverlayEdit::NodeParameter {
             network,
             node: *node,
-            key: "points".into(),
+            key: ravel_nodes::keys::PARAM_POINTS.into(),
             value: ParameterValue::PathPoints(points),
         })
     }

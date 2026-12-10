@@ -121,8 +121,10 @@ struct Harness {
     timeline: Entity<TimelineGpuiPanel>,
     outliner: Entity<OutlinerGpuiPanel>,
     node_editor: Entity<NodeEditorPanel>,
-    /// Notifications reaching `ProjectState` observers.
+    /// Notifications reaching `DocumentState` observers.
     project_probe: Entity<Probe>,
+    /// Notifications reaching `PersistenceState` observers (window title / dirty state).
+    persistence_probe: Entity<Probe>,
     /// One probe per document-mirroring panel, `(name, probe)`.
     panel_probes: Vec<(&'static str, Entity<Probe>)>,
     /// Stands in for the second wave: every `CanvasSelection` publication
@@ -186,13 +188,11 @@ fn open_panels_with(publish_visibility: bool, cx: &mut TestAppContext) -> Harnes
         .take()
         .expect("panel entities should be created");
 
-    let observed = project.clone();
-    let project_probe = cx.new(|cx| Probe {
-        count: 0,
-        _sub: cx.observe(&observed, |this: &mut Probe, _project, _cx| {
-            this.count += 1;
-        }),
-    });
+    let doc_entity = project.read_with(cx, |project, _| project.document_entity().clone());
+    let project_probe = probe_entity(&doc_entity, cx);
+    let persistence_entity =
+        project.read_with(cx, |project, _| project.persistence_entity().clone());
+    let persistence_probe = probe_entity(&persistence_entity, cx);
     let panel_probes = vec![
         ("node_editor", probe_entity(&node_editor, cx)),
         ("timeline", probe_entity(&timeline, cx)),
@@ -218,6 +218,7 @@ fn open_panels_with(publish_visibility: bool, cx: &mut TestAppContext) -> Harnes
         outliner,
         node_editor,
         project_probe,
+        persistence_probe,
         panel_probes,
         selection_probe,
     }
@@ -239,7 +240,7 @@ fn panel_counts(harness: &Harness, cx: &mut TestAppContext) -> Vec<(&'static str
     harness
         .panel_probes
         .iter()
-        .map(|(name, probe)| (*name, probe.read_with(cx, |probe, _| probe.count)))
+        .map(|(name, probe)| (*name, probe.read_with(cx, |probe, _cx| probe.count)))
         .collect()
 }
 
@@ -247,10 +248,16 @@ fn project_count(harness: &Harness, cx: &mut TestAppContext) -> usize {
     harness.project_probe.read_with(cx, |probe, _| probe.count)
 }
 
+fn persistence_count(harness: &Harness, cx: &mut TestAppContext) -> usize {
+    harness
+        .persistence_probe
+        .read_with(cx, |probe, _| probe.count)
+}
+
 fn selection_count(harness: &Harness, cx: &mut TestAppContext) -> usize {
     harness
         .selection_probe
-        .read_with(cx, |probe, _| probe.count)
+        .read_with(cx, |probe, _cx| probe.count)
 }
 
 fn panel_count(harness: &Harness, name: &str, cx: &mut TestAppContext) -> usize {
@@ -258,7 +265,7 @@ fn panel_count(harness: &Harness, name: &str, cx: &mut TestAppContext) -> usize 
         .panel_probes
         .iter()
         .find(|(probe_name, _)| *probe_name == name)
-        .map(|(_, probe)| probe.read_with(cx, |probe, _| probe.count))
+        .map(|(_, probe)| probe.read_with(cx, |probe, _cx| probe.count))
         .unwrap_or_else(|| panic!("no probe named {name}"))
 }
 
@@ -266,9 +273,9 @@ fn panel_count(harness: &Harness, name: &str, cx: &mut TestAppContext) -> usize 
 fn add_layer(harness: &Harness, cx: &mut TestAppContext) -> ravel_core::id::LayerId {
     let layer = ravel_core::id::LayerId::next();
     harness.project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.expect("root comp");
+        let comp = project.document(cx).root_comp.expect("root comp");
         let document = ravel_ui::document::add_layer(
-            project.document(),
+            project.document(cx),
             comp,
             ravel_core::composition::Layer::new(layer, "Solid 1", ravel_core::graph::Graph::new()),
         )
@@ -354,7 +361,7 @@ fn open_layer_network(
 ) -> (ravel_ui::document::NetworkPath, ravel_core::id::NodeId) {
     let comp = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     let path = ravel_ui::document::NetworkPath::layer(comp, layer);
     let node = ravel_core::id::NodeId::next();
@@ -366,7 +373,7 @@ fn open_layer_network(
             )
             .unwrap();
         let document =
-            ravel_ui::document::replace_network(project.document(), &path, network).unwrap();
+            ravel_ui::document::replace_network(project.document(cx), &path, network).unwrap();
         project.commit_document(document, InvalidationHint::Structural, cx);
     });
     cx.update(|cx| panels::set_layer_selection(vec![layer], cx));
@@ -394,7 +401,7 @@ fn drag_tick(
     cx: &mut TestAppContext,
 ) {
     harness.project.update(cx, |project, cx| {
-        let network = ravel_ui::document::resolve_network(project.document(), path)
+        let network = ravel_ui::document::resolve_network(project.document(cx), path)
             .expect("the layer network is open")
             .clone()
             .set_params(
@@ -406,7 +413,7 @@ fn drag_tick(
             )
             .expect("the constant node has a value parameter");
         let document =
-            ravel_ui::document::replace_network(project.document(), path, network).unwrap();
+            ravel_ui::document::replace_network(project.document(cx), path, network).unwrap();
         project.apply_document(document, InvalidationHint::Params(vec![node]), cx);
     });
     cx.run_until_parked();
@@ -500,10 +507,11 @@ fn animate_opacity(
             1.0,
             ravel_core::animation::interpolation::Interpolation::Linear,
         );
-        let document = ravel_ui::document::update_layer(project.document(), comp, layer, |layer| {
-            layer.opacity = ravel_core::animation::channel::AnimationChannel::keyframes(curve);
-        })
-        .unwrap();
+        let document =
+            ravel_ui::document::update_layer(project.document(cx), comp, layer, |layer| {
+                layer.opacity = ravel_core::animation::channel::AnimationChannel::keyframes(curve);
+            })
+            .unwrap();
         project.commit_document(document, InvalidationHint::None, cx);
     });
     cx.run_until_parked();
@@ -534,7 +542,7 @@ fn a_second_of_playback_sync_counts(cx: &mut TestAppContext) {
     let layer = add_layer(&harness, cx);
     let comp = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     cx.update(|cx| {
         panels::set_properties_target(
@@ -592,7 +600,7 @@ fn an_animated_layer_still_follows_the_playhead(cx: &mut TestAppContext) {
     let layer = add_layer(&harness, cx);
     let comp = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     cx.update(|cx| {
         panels::set_properties_target(
@@ -702,7 +710,7 @@ fn a_non_keyframed_driven_parameter_still_follows_the_playhead(cx: &mut TestAppC
     let harness = open_panels(cx);
     let comp = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     // Closing the gate first is what makes this a real test: a panel fresh from
     // its constructor follows the playhead unconditionally.
@@ -712,7 +720,8 @@ fn a_non_keyframed_driven_parameter_still_follows_the_playhead(cx: &mut TestAppC
         let layer = layer_with_driven_custom_parameter(source);
         let layer_id = layer.id;
         harness.project.update(cx, |project, cx| {
-            let document = ravel_ui::document::add_layer(project.document(), comp, layer).unwrap();
+            let document =
+                ravel_ui::document::add_layer(project.document(cx), comp, layer).unwrap();
             project.commit_document(document, InvalidationHint::Structural, cx);
         });
         cx.update(|cx| {
@@ -761,7 +770,7 @@ fn a_composition_switch_sync_counts(cx: &mut TestAppContext) {
     add_layer(&harness, cx);
     let root = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     harness.project.update(cx, |project, cx| {
         project
@@ -817,7 +826,7 @@ fn a_bare_composition_global_write_still_moves_the_mirrors(cx: &mut TestAppConte
     });
     let root = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     cx.run_until_parked();
     assert_eq!(
@@ -871,7 +880,7 @@ fn either_arrival_of_a_switch_leaves_the_other_with_nothing_to_do(cx: &mut TestA
     });
     let root = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     cx.run_until_parked();
 
@@ -948,6 +957,7 @@ fn the_timeline_syncs_on_a_document_change_and_not_otherwise(cx: &mut TestAppCon
     }
 
     let project_before = project_count(&harness, cx);
+    let persistence_before = persistence_count(&harness, cx);
     reset_syncs();
     harness.project.update(cx, |project, cx| {
         project.save_project_to(path.clone(), None, cx)
@@ -956,12 +966,17 @@ fn the_timeline_syncs_on_a_document_change_and_not_otherwise(cx: &mut TestAppCon
     assert!(
         !harness
             .project
-            .read_with(cx, |project, _| project.is_dirty()),
+            .read_with(cx, |project, cx| project.is_dirty(cx)),
         "the save must have completed"
     );
     assert!(
-        project_count(&harness, cx) > project_before,
-        "the completed save must notify project observers (window title)"
+        persistence_count(&harness, cx) > persistence_before,
+        "the completed save must notify persistence observers (window title)"
+    );
+    assert_eq!(
+        project_count(&harness, cx),
+        project_before,
+        "the completed save must not notify DocumentState observers"
     );
     let counts = sync_counts("completed save");
     for name in [
@@ -997,7 +1012,7 @@ fn a_completed_save_rebuilds_no_document_panel(cx: &mut TestAppContext) {
     let layer = add_layer(&harness, cx);
     let comp = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     cx.update(|cx| {
         panels::set_properties_target(
@@ -1034,9 +1049,10 @@ fn a_completed_save_rebuilds_no_document_panel(cx: &mut TestAppContext) {
         );
     }
 
-    // A completed save reaches the same observers — the window title follows
-    // the project path — but changes nothing any of them mirrors.
+    // A completed save notifies PersistenceState observers (window title)
+    // without touching DocumentState or waking any document-mirroring panel.
     let project_after_edit = project_count(&harness, cx);
+    let persistence_after_edit = persistence_count(&harness, cx);
     harness.project.update(cx, |project, cx| {
         project.save_project_to(path.clone(), None, cx)
     });
@@ -1044,12 +1060,17 @@ fn a_completed_save_rebuilds_no_document_panel(cx: &mut TestAppContext) {
     assert!(
         !harness
             .project
-            .read_with(cx, |project, _| project.is_dirty()),
+            .read_with(cx, |project, cx| project.is_dirty(cx)),
         "the save must have completed"
     );
     assert!(
-        project_count(&harness, cx) > project_after_edit,
-        "the completed save must notify project observers (window title)"
+        persistence_count(&harness, cx) > persistence_after_edit,
+        "the completed save must notify persistence observers (window title)"
+    );
+    assert_eq!(
+        project_count(&harness, cx),
+        project_after_edit,
+        "the completed save must not notify DocumentState"
     );
     for ((name, expected), (_, actual)) in after_edit.iter().zip(panel_counts(&harness, cx).iter())
     {
@@ -1062,6 +1083,63 @@ fn a_completed_save_rebuilds_no_document_panel(cx: &mut TestAppContext) {
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(ravel_project::container::backup_path(&path));
     let _ = std::fs::remove_dir(&dir);
+}
+
+/// Saving, GPU capability changes, pixel-readout toggles, display channel
+/// switches, preview resolution changes, and project-settings dirty marks each
+/// notify their own sub-entity, so document-mirroring panels neither wake nor
+/// rebuild.
+#[gpui::test]
+#[cfg(debug_assertions)]
+fn non_document_updates_do_not_rebuild_document_panels(cx: &mut TestAppContext) {
+    let harness = open_panels(cx);
+    let layer = add_layer(&harness, cx);
+    let comp = harness
+        .project
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
+        .expect("root comp");
+    cx.update(|cx| {
+        panels::set_properties_target(
+            panels::PropertiesTarget::Layer {
+                comp_id: comp,
+                layer_id: layer,
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+
+    let doc_before = project_count(&harness, cx);
+    let panels_before = panel_counts(&harness, cx);
+    reset_syncs();
+
+    harness.project.update(cx, |project, cx| {
+        project.configure_viewer_surface(true, cx);
+        project.report_gpu_device_loss(true, cx);
+        project.set_pixel_readout(true, cx);
+        project.set_display_channel(ravel_core::color::DisplayChannel::Alpha, cx);
+        project.set_viewer_resolution(ravel_ui::panels::viewer::ViewerResolution::Half, cx);
+        project.mark_settings_changed(cx);
+    });
+    cx.run_until_parked();
+
+    assert_eq!(
+        project_count(&harness, cx),
+        doc_before,
+        "GPU state, viewer display, and settings dirty updates must not notify DocumentState"
+    );
+    for ((name, expected), (_, actual)) in
+        panels_before.iter().zip(panel_counts(&harness, cx).iter())
+    {
+        assert_eq!(
+            actual, expected,
+            "{name} must not even be notified on non-document updates"
+        );
+    }
+    let counts = sync_counts("non-document updates");
+    for (name, count) in counts {
+        assert_eq!(count, 0, "{name} must not sync on non-document updates");
+    }
 }
 
 /// A composition switch is the global-driven path: Timeline and Outliner sync
@@ -1079,7 +1157,7 @@ fn a_composition_switch_leaves_every_gate_open_for_the_next_edit(cx: &mut TestAp
     add_layer(&harness, cx);
     let root = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp);
+        .read_with(cx, |project, cx| project.document(cx).root_comp);
     let other = harness.project.update(cx, |project, cx| {
         project
             .create_composition(
@@ -1145,11 +1223,11 @@ fn a_media_asset_change_rebuilds_media_bin_rows(cx: &mut TestAppContext) {
     );
     harness
         .media_bin
-        .read_with(cx, |panel, _| assert_eq!(panel.rows().len(), 1));
+        .read_with(cx, |panel, _cx| assert_eq!(panel.rows().len(), 1));
 
     reset_syncs();
     harness.project.update(cx, |project, cx| {
-        let mut document = project.document().clone();
+        let mut document = project.document(cx).clone();
         assert!(document.media_assets.remove(&plate).is_some());
         project.commit_document(document, InvalidationHint::Structural, cx);
     });
@@ -1162,7 +1240,7 @@ fn a_media_asset_change_rebuilds_media_bin_rows(cx: &mut TestAppContext) {
     );
     harness
         .media_bin
-        .read_with(cx, |panel, _| assert!(panel.rows().is_empty()));
+        .read_with(cx, |panel, _cx| assert!(panel.rows().is_empty()));
 }
 
 /// The second wave HIGH-07 describes: the Node Editor used to republish
@@ -1177,7 +1255,7 @@ fn an_unchanged_selection_is_not_republished(cx: &mut TestAppContext) {
     let layer = add_layer(&harness, cx);
     let comp = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     let path = ravel_ui::document::NetworkPath::layer(comp, layer);
 
@@ -1204,7 +1282,7 @@ fn an_unchanged_selection_is_not_republished(cx: &mut TestAppContext) {
             )
             .unwrap();
         let document =
-            ravel_ui::document::replace_network(project.document(), &path, network).unwrap();
+            ravel_ui::document::replace_network(project.document(cx), &path, network).unwrap();
         project.apply_document(document, InvalidationHint::Structural, cx);
     });
     cx.run_until_parked();
@@ -1235,7 +1313,7 @@ fn a_hidden_properties_panel_resolves_nothing(cx: &mut TestAppContext) {
     let layer = add_layer(&harness, cx);
     let comp = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     select_layer_target(comp, layer, cx);
 
@@ -1270,7 +1348,7 @@ fn properties_returning_to_the_front_resolves_what_it_missed(cx: &mut TestAppCon
     let layer = add_layer(&harness, cx);
     let comp = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     select_layer_target(comp, layer, cx);
 
@@ -1311,7 +1389,7 @@ fn a_hidden_properties_panel_ignores_the_playhead(cx: &mut TestAppContext) {
     let layer = add_layer(&harness, cx);
     let comp = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     animate_opacity(&harness, comp, layer, cx);
     select_layer_target(comp, layer, cx);
@@ -1431,7 +1509,7 @@ fn the_timeline_delays_its_mirror_while_hidden(cx: &mut TestAppContext) {
         |harness, layer, cx| {
             harness
                 .timeline
-                .read_with(cx, |panel, _| panel.mirrors_layer(*layer))
+                .read_with(cx, |panel, _cx| panel.mirrors_layer(*layer))
         },
     );
 }
@@ -1465,7 +1543,7 @@ fn the_media_bin_delays_its_rows_while_hidden(cx: &mut TestAppContext) {
             import_still(harness, &format!("/tmp/ravel_vis_{imported}.png"), cx)
         },
         |harness, asset, cx| {
-            harness.media_bin.read_with(cx, |panel, _| {
+            harness.media_bin.read_with(cx, |panel, _cx| {
                 panel.rows().iter().any(|row| row.asset_id == *asset)
             })
         },
@@ -1510,8 +1588,8 @@ fn document_node_value(
     node: ravel_core::id::NodeId,
     cx: &mut TestAppContext,
 ) -> Option<f32> {
-    harness.project.read_with(cx, |project, _| {
-        ravel_ui::document::resolve_network(project.document(), path)?
+    harness.project.read_with(cx, |project, cx| {
+        ravel_ui::document::resolve_network(project.document(cx), path)?
             .node(node)?
             .parameters
             .iter()
@@ -1528,7 +1606,7 @@ fn outliner_shows_layer(
     layer: ravel_core::id::LayerId,
     cx: &mut TestAppContext,
 ) -> bool {
-    harness.outliner.read_with(cx, |panel, _| {
+    harness.outliner.read_with(cx, |panel, _cx| {
         panel.rows().iter().any(|row| {
             matches!(
                 row.kind,
@@ -1546,7 +1624,7 @@ fn displayed_node_value(
     node: ravel_core::id::NodeId,
     cx: &mut TestAppContext,
 ) -> Option<f32> {
-    harness.node_editor.read_with(cx, |panel, _| {
+    harness.node_editor.read_with(cx, |panel, _cx| {
         panel
             .displayed_graph()
             .node(node)?
@@ -1572,7 +1650,7 @@ fn a_composition_switch_behind_a_tab_is_taken_up_on_the_return(cx: &mut TestAppC
     let root_layer = add_layer(&harness, cx);
     let root = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
     let other = harness.project.update(cx, |project, cx| {
         project
@@ -1607,14 +1685,14 @@ fn a_composition_switch_behind_a_tab_is_taken_up_on_the_return(cx: &mut TestAppC
     assert_eq!(
         harness
             .timeline
-            .read_with(cx, |panel, _| panel.mirrored_comp()),
+            .read_with(cx, |panel, _cx| panel.mirrored_comp()),
         Some(other),
         "the hidden Timeline must still mirror the composition it had"
     );
     assert_eq!(
         harness
             .outliner
-            .read_with(cx, |panel, _| panel.mirrored_comp()),
+            .read_with(cx, |panel, _cx| panel.mirrored_comp()),
         Some(other),
         "the hidden Outliner must not have adopted the newly active composition"
     );
@@ -1634,14 +1712,14 @@ fn a_composition_switch_behind_a_tab_is_taken_up_on_the_return(cx: &mut TestAppC
     assert_eq!(
         harness
             .timeline
-            .read_with(cx, |panel, _| panel.mirrored_comp()),
+            .read_with(cx, |panel, _cx| panel.mirrored_comp()),
         Some(root),
         "the Timeline must mirror the composition it caught up to"
     );
     assert_eq!(
         harness
             .outliner
-            .read_with(cx, |panel, _| panel.mirrored_comp()),
+            .read_with(cx, |panel, _cx| panel.mirrored_comp()),
         Some(root),
         "the Outliner must have adopted the composition it caught up to"
     );
@@ -1725,7 +1803,7 @@ fn a_hidden_node_editor_ignores_a_layer_selection(cx: &mut TestAppContext) {
     assert_eq!(
         harness
             .node_editor
-            .read_with(cx, |panel, _| panel.context().cloned()),
+            .read_with(cx, |panel, _cx| panel.context().cloned()),
         Some(open_path),
         "the hidden editor keeps the network it had open"
     );
@@ -1753,7 +1831,7 @@ fn a_node_editor_returning_to_the_front_opens_the_selected_network(cx: &mut Test
     let second = add_layer(&harness, cx);
     let comp = harness
         .project
-        .read_with(cx, |project, _| project.document().root_comp)
+        .read_with(cx, |project, cx| project.document(cx).root_comp)
         .expect("root comp");
 
     set_visible(&all_but(NODE_EDITOR), cx);
@@ -1767,7 +1845,7 @@ fn a_node_editor_returning_to_the_front_opens_the_selected_network(cx: &mut Test
     assert_eq!(
         harness
             .node_editor
-            .read_with(cx, |panel, _| panel.context().cloned()),
+            .read_with(cx, |panel, _cx| panel.context().cloned()),
         Some(ravel_ui::document::NetworkPath::layer(comp, second)),
         "the editor must open the network the selection names now"
     );
@@ -1811,7 +1889,7 @@ fn without_a_visibility_publisher_every_mirror_still_syncs(cx: &mut TestAppConte
     assert!(
         harness
             .timeline
-            .read_with(cx, |panel, _| panel.mirrors_layer(layer)),
+            .read_with(cx, |panel, _cx| panel.mirrors_layer(layer)),
         "and the mirror must actually hold the new layer"
     );
     assert!(
@@ -1834,7 +1912,7 @@ fn without_a_visibility_publisher_every_mirror_still_syncs(cx: &mut TestAppConte
     assert!(
         harness
             .timeline
-            .read_with(cx, |panel, _| panel.mirrors_layer(hidden_layer)),
+            .read_with(cx, |panel, _cx| panel.mirrors_layer(hidden_layer)),
         "and the borrow taken while hidden is still paid back"
     );
     assert!(

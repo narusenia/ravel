@@ -1,0 +1,115 @@
+// Copyright 2026 Ravel Contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+//! Project file persistence (`.ravprj`) state machine: open path, dirty
+//! tracking, serialized async save queue, and latest-wins async loading.
+
+use gpui::{App, Context};
+use ravel_core::composition::Document;
+use ravel_project::settings::SettingsLayer;
+use ravel_project::ui_state::UiState;
+use ravel_ui::layout_doc::LayoutDocument;
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+
+/// Result delivered to a caller waiting for one particular save request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveOutcome {
+    /// The request saved the current document and no later edit remains.
+    Saved,
+    /// The request succeeded, but the document changed again while it ran.
+    SavedButDirty,
+    /// The request belonged to a document that has since been replaced.
+    Superseded,
+    /// The project archive could not be written.
+    Failed,
+}
+
+pub(super) type SaveCompletion = Box<dyn FnOnce(SaveOutcome, &mut App)>;
+
+/// One save request: the destination plus the document snapshot and
+/// document-generation captured when the user asked for it.
+pub(super) struct SaveRequest {
+    pub(super) path: PathBuf,
+    pub(super) document: Document,
+    pub(super) ui_state: UiState,
+    pub(super) workspace_layout: Option<LayoutDocument>,
+    pub(super) settings: SettingsLayer,
+    pub(super) generation: u64,
+    pub(super) revision: u64,
+    pub(super) completion: Option<SaveCompletion>,
+}
+
+/// GPUI entity owning the `.ravprj` path, dirty state, async save queue, and
+/// latest-wins load generation.
+pub struct PersistenceState {
+    /// Path of the currently open `.ravprj`, set after a successful save or
+    /// load; `None` for a never-saved document.
+    pub(super) project_path: Option<PathBuf>,
+    /// Document identity counter, bumped when the document is replaced
+    /// wholesale (new/load).
+    pub(super) generation: u64,
+    /// Document mutation counter, bumped by every user-driven mutation.
+    pub(super) revision: u64,
+    /// Revision captured by the most recent successful save of this document.
+    pub(super) saved_revision: u64,
+    /// Whether an async save is currently in flight.
+    pub(super) save_in_flight: bool,
+    /// Queued save requests, oldest first.
+    pub(super) pending_saves: VecDeque<SaveRequest>,
+    /// Monotonic load-request counter; only the newest load may apply.
+    pub(super) load_request: u64,
+}
+
+impl PersistenceState {
+    pub(crate) fn new() -> Self {
+        Self {
+            project_path: None,
+            generation: 0,
+            revision: 0,
+            saved_revision: 0,
+            save_in_flight: false,
+            pending_saves: VecDeque::new(),
+            load_request: 0,
+        }
+    }
+
+    /// Path of the currently open `.ravprj`, if the document was saved or
+    /// loaded.
+    pub fn project_path(&self) -> Option<&Path> {
+        self.project_path.as_deref()
+    }
+
+    /// The directory the open `.ravprj` lives in.
+    pub fn project_root(&self) -> Option<PathBuf> {
+        self.project_path
+            .as_deref()
+            .and_then(ravel_project::project_root_of)
+    }
+
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Whether the live document has changes newer than its last completed
+    /// save (or its New/load baseline).
+    pub fn is_dirty(&self) -> bool {
+        self.revision != self.saved_revision
+    }
+
+    pub(super) fn bump_revision(&mut self, cx: &mut Context<Self>) {
+        self.revision += 1;
+        cx.notify();
+    }
+
+    pub(super) fn reset_for_replaced_document(
+        &mut self,
+        path: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        self.project_path = path;
+        self.generation += 1;
+        self.saved_revision = self.revision;
+        cx.notify();
+    }
+}

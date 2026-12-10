@@ -101,8 +101,9 @@ pub struct AssetWatch {
 impl AssetWatch {
     pub fn new(project: &Entity<ProjectState>, cx: &mut Context<Self>) -> Self {
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<PathBuf>();
-        let observe = cx.observe(project, |this, project, cx| {
-            let document = project.read(cx).document().clone();
+        let doc_entity = project.read(cx).document_entity().clone();
+        let observe = cx.observe(&doc_entity, |this, doc, cx| {
+            let document = doc.read(cx).document().clone();
             this.retarget(&document, cx);
         });
         let project_entity = project.clone();
@@ -136,7 +137,7 @@ impl AssetWatch {
             _drain: drain,
         };
         // A project that already holds assets when the watch is built.
-        let document = project_entity.read(cx).document().clone();
+        let document = project_entity.read(cx).document(cx).clone();
         watch.retarget(&document, cx);
         watch
     }

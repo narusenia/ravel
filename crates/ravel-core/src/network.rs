@@ -65,6 +65,11 @@ pub const PORT_SOURCE: &str = "source";
 /// Out-node input port consumed by the shell's compositing chain.
 pub const PORT_FRAME: &str = "frame";
 
+/// Prefix shared by built-in shape generator type keys (`shape.*`).
+pub const SHAPE_TYPE_PREFIX: &str = "shape.";
+/// Common 2D center parameter key shared by shape generators and overlays.
+pub const PARAM_CENTER: &str = "center";
+
 /// Whether `node` is the network interface input node.
 pub fn is_in_node(node: &Node) -> bool {
     node.type_key == NET_IN_TYPE_KEY

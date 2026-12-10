@@ -97,8 +97,8 @@ pub struct MediaBinGpuiPanel {
     project_sub: Option<Subscription>,
     #[allow(dead_code)]
     audio_sub: Option<Subscription>,
-    /// Gate for the observer above (see [`super::MirrorEpoch`]).
-    mirror_epoch: super::MirrorEpoch,
+    /// Records skipped document notifications while hidden behind another tab.
+    doc_dirty_while_hidden: bool,
     #[allow(dead_code)]
     selection_sub: Subscription,
     /// Pays off the rebuild skipped while the panel was behind another tab
@@ -121,18 +121,15 @@ impl MediaBinGpuiPanel {
             .try_global::<crate::project_state::ProjectStateHandle>()
             .and_then(|handle| handle.0.upgrade());
         let project_sub = project.as_ref().map(|project| {
-            cx.observe(project, move |this: &mut Self, project, cx| {
+            let doc_entity = project.read(cx).document_entity().clone();
+            cx.observe(&doc_entity, move |this: &mut Self, _doc, cx| {
                 // Behind another tab the rows have no reader, so the rebuild
-                // waits for the panel to come back — before the epoch gate, so
-                // the skipped import stays owed (`visibility_sub` below).
+                // waits for the panel to come back.
                 if !super::is_instance_visible(instance, cx) {
+                    this.doc_dirty_while_hidden = true;
                     return;
                 }
-                // The asset list changes on import and undo, not on the stream
-                // of notifications a drag or a save produces.
-                if !this.mirror_epoch.advanced(project.read(cx).mirror_epoch()) {
-                    return;
-                }
+                this.doc_dirty_while_hidden = false;
                 this.rebuild_rows_if_media_changed(cx);
             })
         });
@@ -181,16 +178,13 @@ impl MediaBinGpuiPanel {
             },
         );
 
-        // Coming back into view rebuilds the rows if the media map moved while
-        // the panel was away. `last_media_assets` is the record of what the
-        // rows were built from, so the check that decides it is the same one
-        // the observer above uses.
+        // Coming back into view rebuilds the rows if document updates arrived
+        // while hidden behind another tab.
         let visibility_sub = super::on_became_visible(instance, cx, |this, cx| {
-            if let Some(project) = this.project.clone() {
-                let epoch = project.read(cx).mirror_epoch();
-                this.mirror_epoch.advanced(epoch);
+            if this.doc_dirty_while_hidden {
+                this.doc_dirty_while_hidden = false;
+                this.rebuild_rows_if_media_changed(cx);
             }
-            this.rebuild_rows_if_media_changed(cx);
         });
 
         let focus_handle = cx.focus_handle();
@@ -211,7 +205,7 @@ impl MediaBinGpuiPanel {
             focus_subscriptions,
             project_sub,
             audio_sub,
-            mirror_epoch: super::MirrorEpoch::default(),
+            doc_dirty_while_hidden: false,
             visibility_sub,
             selection_sub,
             thumbnails_sub,
@@ -231,7 +225,7 @@ impl MediaBinGpuiPanel {
         let document = self
             .project
             .as_ref()
-            .map(|project| project.read(cx).document().clone());
+            .map(|project| project.read(cx).document(cx).clone());
         let rows = document
             .as_ref()
             .map(|document| self.state.rows(document))
@@ -292,7 +286,7 @@ impl MediaBinGpuiPanel {
         let Some(project) = &self.project else {
             return;
         };
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         if self
             .last_media_assets
             .as_ref()
@@ -309,7 +303,7 @@ impl MediaBinGpuiPanel {
         let document = self
             .project
             .as_ref()
-            .map(|project| project.read(cx).document().clone());
+            .map(|project| project.read(cx).document(cx).clone());
         // Rule 9: a stored image is derived state, so it lives exactly as long
         // as the identity it was derived from. Dropping the mismatched ones
         // *here* — before anything is requested — is what keeps `render` from
@@ -334,7 +328,7 @@ impl MediaBinGpuiPanel {
                 .retain(|id, _| document.media_assets.contains_key(id));
         }
         if !overwritten.is_empty() {
-            self.thumbnails.update(cx, |cache, _| {
+            self.thumbnails.update(cx, |cache, _cx| {
                 for path in &overwritten {
                     cache.invalidate(path);
                 }
@@ -503,7 +497,8 @@ impl MediaBinGpuiPanel {
             return;
         };
         project.update(cx, |project, cx| {
-            let Some(mut entry) = project.document().get_media_asset(rename.asset).cloned() else {
+            let Some(mut entry) = project.document(cx).get_media_asset(rename.asset).cloned()
+            else {
                 return;
             };
             if entry.name == name {
@@ -513,7 +508,7 @@ impl MediaBinGpuiPanel {
             // A name is a label: no evaluation, no compiled chain and no
             // decode depends on it.
             let document = project
-                .document()
+                .document(cx)
                 .clone()
                 .with_media_asset_entry(rename.asset, entry);
             project.commit_document(document, InvalidationHint::None, cx);
@@ -892,7 +887,7 @@ fn asset_entry(asset_id: AssetId, cx: &App) -> Option<(Entity<ProjectState>, Med
         .and_then(|handle| handle.0.upgrade())?;
     let entry = project
         .read(cx)
-        .document()
+        .document(cx)
         .get_media_asset(asset_id)?
         .clone();
     Some((project, entry))
@@ -925,7 +920,7 @@ pub fn add_assets_as_layers(asset_ids: &[AssetId], start_frame: i64, cx: &mut Ap
         .filter(|id| {
             project
                 .read(cx)
-                .document()
+                .document(cx)
                 .get_media_asset(**id)
                 .is_some_and(|entry| entry.resolved.is_some())
         })
@@ -1040,7 +1035,7 @@ pub fn request_delete_asset(asset_id: AssetId, window: &mut Window, cx: &mut App
     else {
         return;
     };
-    let Some(message) = delete_confirmation(project.read(cx).document(), asset_id) else {
+    let Some(message) = delete_confirmation(project.read(cx).document(cx), asset_id) else {
         delete_asset(asset_id, cx);
         return;
     };
@@ -1069,7 +1064,7 @@ fn delete_asset(asset_id: AssetId, cx: &mut App) {
         return;
     };
     project.update(cx, |project, cx| {
-        let mut doc = project.document().clone();
+        let mut doc = project.document(cx).clone();
         if doc.media_assets.remove(&asset_id).is_some() {
             project.commit_document(doc, InvalidationHint::Structural, cx);
         }
@@ -1226,22 +1221,22 @@ mod tests {
         cx.run_until_parked();
 
         let asset = window
-            .read_with(cx, |panel, _| panel.rows[0].asset_id)
+            .read_with(cx, |panel, _cx| panel.rows[0].asset_id)
             .unwrap();
         // The asset is referenced by a layer, so a rename that touched the
         // identity would show up as a broken reference below.
         cx.update(|cx| super::add_asset_as_layer(asset, cx));
         cx.run_until_parked();
         let references = |cx: &mut gpui::TestAppContext| {
-            project.read_with(cx, |project, _| {
-                asset_references(project.document(), asset).len()
+            project.read_with(cx, |project, cx| {
+                asset_references(project.document(cx), asset).len()
             })
         };
         assert_eq!(references(cx), 1, "the layer reads the asset");
 
         let names = |cx: &mut gpui::TestAppContext| {
             window
-                .read_with(cx, |panel, _| {
+                .read_with(cx, |panel, _cx| {
                     panel
                         .rows
                         .iter()
@@ -1305,7 +1300,7 @@ mod tests {
         });
         cx.run_until_parked();
         let asset = window
-            .read_with(cx, |panel, _| panel.rows[0].asset_id)
+            .read_with(cx, |panel, _cx| panel.rows[0].asset_id)
             .unwrap();
         window
             .update(cx, |panel, window, cx| {
@@ -1316,7 +1311,7 @@ mod tests {
         cx.update(|cx| super::delete_asset(asset, cx));
         cx.run_until_parked();
         window
-            .read_with(cx, |panel, _| assert!(panel.rename.is_none()))
+            .read_with(cx, |panel, _cx| assert!(panel.rename.is_none()))
             .unwrap();
     }
 
@@ -1411,8 +1406,8 @@ mod tests {
         cx.run_until_parked();
         panel.update(cx, |panel, cx| panel.refresh_thumbnails(cx));
 
-        let asset_id = panel.read_with(cx, |panel, _| panel.rows[0].asset_id);
-        panel.read_with(cx, |panel, _| {
+        let asset_id = panel.read_with(cx, |panel, _cx| panel.rows[0].asset_id);
+        panel.read_with(cx, |panel, _cx| {
             assert!(
                 panel.thumb_images.contains_key(&asset_id),
                 "the fixture's thumbnail is what goes stale later",
@@ -1425,7 +1420,7 @@ mod tests {
         let relinked = temp.path().join("other.mov");
         std::fs::write(&relinked, b"other fixture").expect("write other fixture");
         project.update(cx, |project, cx| {
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             let entry = doc
                 .media_assets
                 .get_mut(&asset_id)
@@ -1438,7 +1433,7 @@ mod tests {
         cx.run_until_parked();
         panel.update(cx, |panel, cx| panel.refresh_thumbnails(cx));
 
-        panel.read_with(cx, |panel, _| {
+        panel.read_with(cx, |panel, _cx| {
             assert!(
                 panel.rows.iter().any(|row| row.asset_id == asset_id),
                 "the row is still there — only its image must be gone",
@@ -1485,14 +1480,14 @@ mod tests {
         // would do the same on the real cache's notification.
         panel.update(cx, |panel, cx| panel.refresh_thumbnails(cx));
 
-        let asset_id = panel.read_with(cx, |panel, _| panel.rows[0].asset_id);
+        let asset_id = panel.read_with(cx, |panel, _cx| panel.rows[0].asset_id);
         // Untagged .mov: the extension default resolves to sRGB.
         assert_eq!(
             *calls.lock().unwrap(),
             vec![ColorSpace::SRGB],
             "first thumbnail request"
         );
-        panel.read_with(cx, |panel, _| {
+        panel.read_with(cx, |panel, _cx| {
             let (identity, _) = panel
                 .thumb_images
                 .get(&asset_id)
@@ -1502,7 +1497,7 @@ mod tests {
 
         // The user reinterprets the clip as linear: same id, same path.
         project.update(cx, |project, cx| {
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             let entry = doc
                 .media_assets
                 .get_mut(&asset_id)
@@ -1518,7 +1513,7 @@ mod tests {
             vec![ColorSpace::SRGB, ColorSpace::LINEAR_REC709],
             "the new space must be decoded, not served from the stale image"
         );
-        panel.read_with(cx, |panel, _| {
+        panel.read_with(cx, |panel, _cx| {
             let (identity, _) = panel
                 .thumb_images
                 .get(&asset_id)
@@ -1564,8 +1559,8 @@ mod tests {
         panel.update(cx, |panel, cx| panel.refresh_thumbnails(cx));
 
         assert_eq!(*calls.lock().unwrap(), 2, "the new content is decoded");
-        let asset_id = panel.read_with(cx, |panel, _| panel.rows[0].asset_id);
-        panel.read_with(cx, |panel, _| {
+        let asset_id = panel.read_with(cx, |panel, _cx| panel.rows[0].asset_id);
+        panel.read_with(cx, |panel, _cx| {
             let (identity, _) = panel
                 .thumb_images
                 .get(&asset_id)

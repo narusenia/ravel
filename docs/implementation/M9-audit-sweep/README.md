@@ -14,6 +14,7 @@
 
 - [`audit-sweep.md`](audit-sweep.md)
 - [`selection-state.md`](selection-state.md)
+- [`project-state-split.md`](project-state-split.md)
 
 ## 単位
 

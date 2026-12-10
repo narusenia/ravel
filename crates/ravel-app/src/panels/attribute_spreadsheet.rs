@@ -306,7 +306,7 @@ impl AttributeSpreadsheetGpuiPanel {
         let Some(document) = self
             .project
             .as_ref()
-            .map(|project| project.read(cx).document())
+            .map(|project| project.read(cx).document(cx))
         else {
             return Resolved::default();
         };

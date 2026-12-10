@@ -167,8 +167,8 @@ fn a_new_document_takes_its_root_composition_from_the_setting(cx: &mut TestAppCo
     project.update(cx, |project, cx| project.new_document(cx));
     cx.run_until_parked();
 
-    let root = project.read_with(cx, |project, _| {
-        let document = project.document();
+    let root = project.read_with(cx, |project, cx| {
+        let document = project.document(cx);
         document
             .get_composition(document.root_comp.expect("a new document has a root comp"))
             .expect("the root composition exists")
@@ -271,7 +271,7 @@ fn a_project_frame_rate_set_before_the_first_save_lands_in_the_ravprj(cx: &mut T
 
     set_project_frame_rate("50", cx);
     assert!(
-        project.read_with(cx, |project, _| project.is_dirty()),
+        project.read_with(cx, |project, cx| project.is_dirty(cx)),
         "an unsaved settings change is an unsaved change"
     );
 
@@ -279,7 +279,7 @@ fn a_project_frame_rate_set_before_the_first_save_lands_in_the_ravprj(cx: &mut T
         project.save_project_to(path.clone(), None, cx)
     });
     cx.run_until_parked();
-    assert!(!project.read_with(cx, |project, _| project.is_dirty()));
+    assert!(!project.read_with(cx, |project, cx| project.is_dirty(cx)));
 
     assert_eq!(
         ProjectFile::load(&path)

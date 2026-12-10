@@ -91,8 +91,8 @@ fn import_registers_the_asset_without_placing_it(cx: &mut TestAppContext) {
     assert!(summary.skipped.is_empty());
     let clip = summary.imported[0].0;
 
-    project.read_with(cx, |project, _| {
-        let doc = project.document();
+    project.read_with(cx, |project, cx| {
+        let doc = project.document(cx);
         assert_eq!(doc.media_assets.len(), 1);
         let entry = doc.get_media_asset(clip).expect("the imported asset");
         assert_eq!(entry.name, "clip", "display name from the file stem");
@@ -112,12 +112,12 @@ fn import_registers_the_asset_without_placing_it(cx: &mut TestAppContext) {
     // One undo removes the asset; redo proves the step was a real history
     // entry, not a preview revert.
     project.update(cx, |project, cx| assert!(project.undo(cx)));
-    project.read_with(cx, |project, _| {
-        assert!(project.document().media_assets.is_empty());
+    project.read_with(cx, |project, cx| {
+        assert!(project.document(cx).media_assets.is_empty());
     });
     project.update(cx, |project, cx| assert!(project.redo(cx)));
-    project.read_with(cx, |project, _| {
-        assert_eq!(project.document().media_assets.len(), 1);
+    project.read_with(cx, |project, cx| {
+        assert_eq!(project.document(cx).media_assets.len(), 1);
     });
 }
 
@@ -136,8 +136,8 @@ fn adding_an_asset_as_a_layer_places_and_binds_it(cx: &mut TestAppContext) {
 
     add_layers(&project, &[clip], 42, cx);
 
-    project.read_with(cx, |project, _| {
-        let comp = ravel_ui::document::root_composition(project.document()).unwrap();
+    project.read_with(cx, |project, cx| {
+        let comp = ravel_ui::document::root_composition(project.document(cx)).unwrap();
         assert_eq!(comp.layer_count(), 1);
         let layer = &comp.layers[0];
         assert_eq!(layer.start_frame, 42, "the layer starts where it was put");
@@ -164,19 +164,19 @@ fn adding_an_asset_as_a_layer_places_and_binds_it(cx: &mut TestAppContext) {
 
     // Undo takes the layer back and leaves the import standing.
     project.update(cx, |project, cx| assert!(project.undo(cx)));
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert_eq!(
-            ravel_ui::document::root_composition(project.document())
+            ravel_ui::document::root_composition(project.document(cx))
                 .unwrap()
                 .layer_count(),
             0
         );
-        assert_eq!(project.document().media_assets.len(), 1, "still imported");
+        assert_eq!(project.document(cx).media_assets.len(), 1, "still imported");
     });
     project.update(cx, |project, cx| assert!(project.redo(cx)));
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert_eq!(
-            ravel_ui::document::root_composition(project.document())
+            ravel_ui::document::root_composition(project.document(cx))
                 .unwrap()
                 .layer_count(),
             1
@@ -203,22 +203,22 @@ fn placing_several_assets_at_once_is_one_undo_step(cx: &mut TestAppContext) {
     let ids: Vec<AssetId> = imported.imported.iter().map(|(id, _)| *id).collect();
 
     add_layers(&project, &ids, 12, cx);
-    project.read_with(cx, |project, _| {
-        let comp = ravel_ui::document::root_composition(project.document()).unwrap();
+    project.read_with(cx, |project, cx| {
+        let comp = ravel_ui::document::root_composition(project.document(cx)).unwrap();
         assert_eq!(comp.layer_count(), 3);
         assert!(comp.layers.iter().all(|layer| layer.start_frame == 12));
     });
 
     project.update(cx, |project, cx| assert!(project.undo(cx)));
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert_eq!(
-            ravel_ui::document::root_composition(project.document())
+            ravel_ui::document::root_composition(project.document(cx))
                 .unwrap()
                 .layer_count(),
             0,
             "one undo reverts the whole drop"
         );
-        assert_eq!(project.document().media_assets.len(), 3, "still imported");
+        assert_eq!(project.document(cx).media_assets.len(), 3, "still imported");
     });
 }
 
@@ -237,20 +237,20 @@ fn a_three_file_batch_is_one_undo_step(cx: &mut TestAppContext) {
             cx,
         )
     });
-    project.read_with(cx, |project, _| {
-        assert_eq!(project.document().media_assets.len(), 3);
+    project.read_with(cx, |project, cx| {
+        assert_eq!(project.document(cx).media_assets.len(), 3);
     });
 
     project.update(cx, |project, cx| assert!(project.undo(cx)));
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert!(
-            project.document().media_assets.is_empty(),
+            project.document(cx).media_assets.is_empty(),
             "one undo reverts the whole batch"
         );
     });
     project.update(cx, |project, cx| assert!(project.redo(cx)));
-    project.read_with(cx, |project, _| {
-        assert_eq!(project.document().media_assets.len(), 3);
+    project.read_with(cx, |project, cx| {
+        assert_eq!(project.document(cx).media_assets.len(), 3);
     });
 }
 
@@ -302,8 +302,8 @@ fn probe_failures_are_skipped_and_successes_import(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
 
-    project.read_with(cx, |project, _| {
-        let doc = project.document();
+    project.read_with(cx, |project, cx| {
+        let doc = project.document(cx);
         assert_eq!(doc.media_assets.len(), 2, "only the probing files import");
         assert!(doc.media_asset_id_by_name("good_a").is_some());
         assert!(doc.media_asset_id_by_name("good_b").is_some());
@@ -311,12 +311,12 @@ fn probe_failures_are_skipped_and_successes_import(cx: &mut TestAppContext) {
     });
 
     project.update(cx, |project, cx| assert!(project.undo(cx)));
-    project.read_with(cx, |project, _| {
-        assert!(project.document().media_assets.is_empty());
+    project.read_with(cx, |project, cx| {
+        assert!(project.document(cx).media_assets.is_empty());
     });
     project.update(cx, |project, cx| assert!(project.redo(cx)));
-    project.read_with(cx, |project, _| {
-        assert_eq!(project.document().media_assets.len(), 2);
+    project.read_with(cx, |project, cx| {
+        assert_eq!(project.document(cx).media_assets.len(), 2);
     });
 }
 
@@ -333,8 +333,8 @@ fn unknown_duration_falls_back_to_the_composition_length(cx: &mut TestAppContext
         .imported[0]
         .0;
     add_layers(&project, &[stillish], 0, cx);
-    project.read_with(cx, |project, _| {
-        let comp = ravel_ui::document::root_composition(project.document()).unwrap();
+    project.read_with(cx, |project, cx| {
+        let comp = ravel_ui::document::root_composition(project.document(cx)).unwrap();
         let layer = &comp.layers[0];
         assert_eq!(layer.out_frame, comp.duration_frames);
     });
@@ -361,15 +361,15 @@ fn deleting_an_asset_and_reimporting_the_same_path_leaves_the_old_reference_offl
     add_layers(&project, &[original], 0, cx);
 
     // The layer's reference, captured before the asset goes away.
-    let referenced = project.read_with(cx, |project, _| {
-        media_reference_of_the_only_layer(project.document())
+    let referenced = project.read_with(cx, |project, cx| {
+        media_reference_of_the_only_layer(project.document(cx))
     });
     assert_eq!(referenced, Some(original));
 
     // Delete the asset the way the MediaBin does: drop the entry, keep the
     // layer. `ProjectState::commit_document` prunes selection, not references.
     project.update(cx, |project, cx| {
-        let mut doc = project.document().clone();
+        let mut doc = project.document(cx).clone();
         assert!(doc.media_assets.remove(&original).is_some());
         project.commit_document(doc, ravel_core::runtime::InvalidationHint::Structural, cx);
     });
@@ -383,8 +383,8 @@ fn deleting_an_asset_and_reimporting_the_same_path_leaves_the_old_reference_offl
         reimported, original,
         "a re-import is a new asset, never the deleted one's id"
     );
-    project.read_with(cx, |project, _| {
-        let doc = project.document();
+    project.read_with(cx, |project, cx| {
+        let doc = project.document(cx);
         assert_eq!(
             media_reference_of_the_only_layer(doc),
             Some(original),
@@ -434,8 +434,8 @@ fn two_files_with_the_same_name_import_as_two_assets(cx: &mut TestAppContext) {
         "same stem, different files, different assets"
     );
 
-    project.read_with(cx, |project, _| {
-        let doc = project.document();
+    project.read_with(cx, |project, cx| {
+        let doc = project.document(cx);
         assert_eq!(doc.media_assets.len(), 2);
         let entry = |id| doc.get_media_asset(id).expect("the asset is registered");
         assert_eq!(entry(first).name, "plate");
@@ -466,17 +466,17 @@ fn reimporting_the_same_path_reuses_the_asset(cx: &mut TestAppContext) {
     });
 
     assert_eq!(first.imported, second.imported, "same path → same asset id");
-    project.read_with(cx, |project, _| {
-        let doc = project.document();
+    project.read_with(cx, |project, cx| {
+        let doc = project.document(cx);
         assert_eq!(doc.media_assets.len(), 1, "no duplicate asset id");
     });
 
     // …but placing it twice does make two layers pointing at the shared asset.
     let clip = first.imported[0].0;
     add_layers(&project, &[clip, clip], 0, cx);
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert_eq!(
-            ravel_ui::document::root_composition(project.document())
+            ravel_ui::document::root_composition(project.document(cx))
                 .unwrap()
                 .layer_count(),
             2
@@ -488,24 +488,24 @@ fn reimporting_the_same_path_reuses_the_asset(cx: &mut TestAppContext) {
     // Since an import stopped placing layers, a re-import changes the
     // document not at all, and committing it would spend an undo on nothing.
     project.update(cx, |project, cx| assert!(project.undo(cx)));
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert_eq!(
-            ravel_ui::document::root_composition(project.document())
+            ravel_ui::document::root_composition(project.document(cx))
                 .unwrap()
                 .layer_count(),
             0,
             "the first undo reverts the placement"
         );
         assert_eq!(
-            project.document().media_assets.len(),
+            project.document(cx).media_assets.len(),
             1,
             "the asset is still imported"
         );
     });
     project.update(cx, |project, cx| assert!(project.undo(cx)));
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert!(
-            project.document().media_assets.is_empty(),
+            project.document(cx).media_assets.is_empty(),
             "the next undo reverts the import itself — the re-import spent no step"
         );
     });
@@ -530,8 +530,8 @@ fn a_clip_with_audio_binds_the_shell_audio_source(cx: &mut TestAppContext) {
         .0;
     add_layers(&project, &[clip], 10, cx);
 
-    project.read_with(cx, |project, _| {
-        let comp = ravel_ui::document::root_composition(project.document()).unwrap();
+    project.read_with(cx, |project, cx| {
+        let comp = ravel_ui::document::root_composition(project.document(cx)).unwrap();
         let layer = &comp.layers[0];
         let audio = layer.audio.as_ref().expect("audio source on the shell");
         // The picture and the sound must name one asset: the media node's
@@ -558,17 +558,17 @@ fn a_clip_with_audio_binds_the_shell_audio_source(cx: &mut TestAppContext) {
 
     // Layer and audio source revert and return together.
     project.update(cx, |project, cx| assert!(project.undo(cx)));
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert_eq!(
-            ravel_ui::document::root_composition(project.document())
+            ravel_ui::document::root_composition(project.document(cx))
                 .unwrap()
                 .layer_count(),
             0
         );
     });
     project.update(cx, |project, cx| assert!(project.redo(cx)));
-    project.read_with(cx, |project, _| {
-        let comp = ravel_ui::document::root_composition(project.document()).unwrap();
+    project.read_with(cx, |project, cx| {
+        let comp = ravel_ui::document::root_composition(project.document(cx)).unwrap();
         assert_eq!(comp.layers[0].audio.as_ref().unwrap().stream_index, 1);
     });
 }
@@ -593,8 +593,8 @@ fn silent_media_gets_no_audio_source(cx: &mut TestAppContext) {
     let ids: Vec<AssetId> = imported.imported.iter().map(|(id, _)| *id).collect();
     add_layers(&project, &ids, 0, cx);
 
-    project.read_with(cx, |project, _| {
-        let comp = ravel_ui::document::root_composition(project.document()).unwrap();
+    project.read_with(cx, |project, cx| {
+        let comp = ravel_ui::document::root_composition(project.document(cx)).unwrap();
         assert_eq!(comp.layer_count(), 2);
         assert!(comp.layers.iter().all(|layer| layer.audio.is_none()));
     });
@@ -620,8 +620,8 @@ fn an_audio_only_file_becomes_a_frameless_audio_layer(cx: &mut TestAppContext) {
         .0;
     add_layers(&project, &[music_id], 0, cx);
 
-    project.read_with(cx, |project, _| {
-        let comp = ravel_ui::document::root_composition(project.document()).unwrap();
+    project.read_with(cx, |project, cx| {
+        let comp = ravel_ui::document::root_composition(project.document(cx)).unwrap();
         let layer = &comp.layers[0];
         assert!(
             !layer.has_frame_output(),
@@ -659,8 +659,8 @@ fn a_count_without_the_stream_list_binds_nothing(cx: &mut TestAppContext) {
         .imported[0]
         .0;
     add_layers(&project, &[legacy_id], 0, cx);
-    project.read_with(cx, |project, _| {
-        let comp = ravel_ui::document::root_composition(project.document()).unwrap();
+    project.read_with(cx, |project, cx| {
+        let comp = ravel_ui::document::root_composition(project.document(cx)).unwrap();
         assert!(comp.layers[0].audio.is_none());
     });
 }
@@ -686,10 +686,10 @@ fn placing_without_an_active_composition_is_a_no_op(cx: &mut TestAppContext) {
     assert_eq!(summary.skipped.len(), 1);
 
     add_layers(&project, &[summary.imported[0].0], 0, cx);
-    project.read_with(cx, |project, _| {
-        assert_eq!(project.document().media_assets.len(), 1);
+    project.read_with(cx, |project, cx| {
+        assert_eq!(project.document(cx).media_assets.len(), 1);
         assert_eq!(
-            ravel_ui::document::root_composition(project.document())
+            ravel_ui::document::root_composition(project.document(cx))
                 .unwrap()
                 .layer_count(),
             0
@@ -738,7 +738,7 @@ fn one_second_prober() -> MediaProber {
 fn offline_asset(project: &gpui::Entity<ProjectState>, cx: &mut TestAppContext) -> AssetId {
     let id = AssetId::next();
     project.update(cx, |project, cx| {
-        let doc = project.document().clone().with_media_asset_entry(
+        let doc = project.document(cx).clone().with_media_asset_entry(
             id,
             ravel_core::composition::MediaAssetEntry {
                 name: "hero shot".into(),
@@ -782,9 +782,9 @@ fn relink_brings_an_offline_asset_online_in_one_undo_step(cx: &mut TestAppContex
     });
     cx.run_until_parked();
 
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         let entry = project
-            .document()
+            .document(cx)
             .get_media_asset(hero)
             .expect("the asset is still the same asset");
         assert!(!entry.is_offline(), "the relinked asset resolves");
@@ -822,16 +822,19 @@ fn relink_brings_an_offline_asset_online_in_one_undo_step(cx: &mut TestAppContex
     // One step back, and redo proves it was a real history entry rather than
     // an uncommitted preview being reverted.
     project.update(cx, |project, cx| assert!(project.undo(cx)));
-    project.read_with(cx, |project, _| {
-        let entry = project.document().get_media_asset(hero).expect("the asset");
+    project.read_with(cx, |project, cx| {
+        let entry = project
+            .document(cx)
+            .get_media_asset(hero)
+            .expect("the asset");
         assert!(entry.is_offline(), "undo restores the offline reference");
         assert_eq!(entry.metadata.width, Some(1920));
     });
     project.update(cx, |project, cx| assert!(project.redo(cx)));
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         assert!(
             !project
-                .document()
+                .document(cx)
                 .get_media_asset(hero)
                 .expect("the asset")
                 .is_offline()
@@ -864,16 +867,16 @@ fn a_relink_whose_project_was_replaced_applies_to_nothing(cx: &mut TestAppContex
     project.update(cx, |project, cx| {
         project.new_document(cx);
         let doc = project
-            .document()
+            .document(cx)
             .clone()
             .with_media_asset(hero, "/media/unrelated.mov");
         project.commit_document(doc, ravel_core::runtime::InvalidationHint::Structural, cx);
     });
     cx.run_until_parked();
 
-    project.read_with(cx, |project, _| {
+    project.read_with(cx, |project, cx| {
         let entry = project
-            .document()
+            .document(cx)
             .get_media_asset(hero)
             .expect("the new document's asset");
         assert_eq!(
@@ -912,7 +915,7 @@ fn record_events(
 fn a_file_the_probe_refuses_relinks_nothing(cx: &mut TestAppContext) {
     let project = project(cx);
     let hero = offline_asset(&project, cx);
-    let before = project.read_with(cx, |project, _| project.document().clone());
+    let before = project.read_with(cx, |project, cx| project.document(cx).clone());
     let log = record_events(&project, cx);
 
     cx.update(|cx| {
@@ -926,14 +929,14 @@ fn a_file_the_probe_refuses_relinks_nothing(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     project.update(cx, |project, cx| {
-        assert_eq!(project.document(), &before);
+        assert_eq!(project.document(cx), &before);
         // The only step in the history is the one that created the asset, so
         // one undo removes it outright — the refused relink pushed nothing.
         assert!(project.undo(cx));
-        assert!(project.document().media_assets.is_empty());
+        assert!(project.document(cx).media_assets.is_empty());
     });
 
-    log.read_with(cx, |log, _| {
+    log.read_with(cx, |log, _cx| {
         use ravel_app::project_state::ProjectEvent;
         assert!(
             log.0.iter().any(|event| matches!(

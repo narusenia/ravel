@@ -42,9 +42,7 @@ use ravel_ui::node_editor::FlowDirection;
 use ravel_ui::properties::expression;
 use ravel_widgets::ActiveTokens as _;
 use ravel_widgets::{Button, Enter, Escape, Icon, Input, InputEvent, InputState};
-use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::assets::RavelIcon;
@@ -72,7 +70,7 @@ pub const KEY_CONTEXT: &str = "NodeEditor";
 const NEW_NODE_ALIAS: &str = "new";
 /// Gap between a node and the hover popover opened beside it, in pixels.
 const POPOVER_GAP: f32 = 8.0;
-const CUSTOM_PATH_TYPE_KEY: &str = "shape.custom_path";
+const CUSTOM_PATH_TYPE_KEY: &str = ravel_nodes::keys::TYPE_SHAPE_CUSTOM_PATH;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AddNodeMenuItem {
@@ -620,9 +618,9 @@ pub struct NodeEditorPanel {
     /// Recently added node types, most recent first. Session memory only
     /// (not persisted); the search palette ranks these first.
     recent_types: Vec<String>,
-    canvas_origin: Rc<Cell<(f32, f32)>>,
-    canvas_size: Rc<Cell<(f32, f32)>>,
-    last_right_click: Rc<Cell<(f32, f32)>>,
+    canvas_origin: super::shared::CapturedCell<(f32, f32)>,
+    canvas_size: super::shared::CapturedCell<(f32, f32)>,
+    last_right_click: super::shared::CapturedCell<(f32, f32)>,
     /// Last pointer position **over the canvas**, in canvas-local pixels, so
     /// the keyboard-opened search palette lands where the hand last worked.
     ///
@@ -640,8 +638,10 @@ pub struct NodeEditorPanel {
     selection_sub: Subscription,
     #[allow(dead_code)]
     project_sub: Option<Subscription>,
-    /// Gate for the observer above (see [`super::MirrorEpoch`]).
-    mirror_epoch: super::MirrorEpoch,
+    /// Records skipped document notifications while hidden behind another tab.
+    doc_dirty_while_hidden: bool,
+    /// Records skipped layer-selection changes while hidden behind another tab.
+    layers_dirty_while_hidden: bool,
     #[allow(dead_code)]
     timings_sub: Subscription,
     /// Pays off the sync skipped while the panel was behind another tab
@@ -703,26 +703,23 @@ impl NodeEditorPanel {
             .and_then(|handle| handle.0.upgrade());
         let registry = project
             .as_ref()
-            .map(|project| project.read(cx).shared_registry())
+            .map(|project| project.read(cx).shared_registry(cx))
             .unwrap_or_else(|| {
                 let mut registry = NodeRegistry::new();
                 register_builtins(&mut registry);
                 std::sync::Arc::new(registry)
             });
         let project_sub = project.as_ref().map(|project| {
-            cx.observe(project, move |this: &mut Self, project, cx| {
+            let doc_entity = project.read(cx).document_entity().clone();
+            let project = project.clone();
+            cx.observe(&doc_entity, move |this: &mut Self, _doc, cx| {
                 // Behind another tab nobody sees the graph, so the resolve
-                // waits for the panel to come back. Before the epoch gate, so
-                // that what was skipped stays owed (`visibility_sub` below).
+                // waits for the panel to come back.
                 if !super::is_instance_visible(instance, cx) {
+                    this.doc_dirty_while_hidden = true;
                     return;
                 }
-                // Re-resolving the display graph clones the document and deep
-                // compares the network; skip it when the document has not moved
-                // since the last sync.
-                if !this.mirror_epoch.advanced(project.read(cx).mirror_epoch()) {
-                    return;
-                }
+                this.doc_dirty_while_hidden = false;
                 this.sync_from_project(&project, cx);
             })
         });
@@ -739,9 +736,11 @@ impl NodeEditorPanel {
 
                 if layers_changed {
                     if super::is_instance_visible(instance, cx) {
+                        this.layers_dirty_while_hidden = false;
                         Self::follow_layer_selection(this, cx);
                         return;
                     }
+                    this.layers_dirty_while_hidden = true;
                     // Hidden: drop stale node selection if it points into a
                     // network the user has left so the Viewer never draws a
                     // stale gizmo.
@@ -780,10 +779,11 @@ impl NodeEditorPanel {
         // the graph itself, so the extra `refresh_from_document` is for the
         // other case only: the selection did not move and the document did.
         let visibility_sub = super::on_became_visible(instance, cx, |this, cx| {
-            if let Some(project) = this.project.clone() {
-                let epoch = project.read(cx).mirror_epoch();
-                this.mirror_epoch.advanced(epoch);
+            if !this.doc_dirty_while_hidden && !this.layers_dirty_while_hidden {
+                return;
             }
+            this.doc_dirty_while_hidden = false;
+            this.layers_dirty_while_hidden = false;
             let already_open = this.selection_names_open_network(cx);
             this.follow_layer_selection(cx);
             if already_open {
@@ -864,15 +864,16 @@ impl NodeEditorPanel {
             port_rename: None,
             port_error: None,
             recent_types: Vec::new(),
-            canvas_origin: Rc::new(Cell::new((0.0, 0.0))),
+            canvas_origin: super::shared::CapturedCell::new((0.0, 0.0)),
             last_pointer: None,
-            canvas_size: Rc::new(Cell::new((800.0, 600.0))),
-            last_right_click: Rc::new(Cell::new((0.0, 0.0))),
+            canvas_size: super::shared::CapturedCell::new((800.0, 600.0)),
+            last_right_click: super::shared::CapturedCell::new((0.0, 0.0)),
             focus_handle,
             focus_subscriptions,
             selection_sub,
             project_sub,
-            mirror_epoch: super::MirrorEpoch::default(),
+            doc_dirty_while_hidden: false,
+            layers_dirty_while_hidden: false,
             timings_sub,
             visibility_sub,
             param_values_sub,
@@ -1094,7 +1095,7 @@ impl NodeEditorPanel {
         let Some(project) = self.project.clone() else {
             return;
         };
-        let document = project.read(cx).document().clone();
+        let document = project.read(cx).document(cx).clone();
 
         let resolved = loop {
             let Some(context) = &self.context else {
@@ -1176,7 +1177,7 @@ impl NodeEditorPanel {
         let Some(project) = &self.project else {
             return Vec::new();
         };
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         let Some(comp) = document.get_composition(context.comp) else {
             return Vec::new();
         };
@@ -1255,7 +1256,7 @@ impl NodeEditorPanel {
             tracing::debug!(%err, code = err.error.code(), "node editor edit refused");
             return false;
         }
-        let Some(graph) = resolve_network(project.read(cx).document(), &context).cloned() else {
+        let Some(graph) = resolve_network(project.read(cx).document(cx), &context).cloned() else {
             return false;
         };
         self.graph = graph;
@@ -1773,7 +1774,7 @@ impl NodeEditorPanel {
             // `pin_rename` is what the enclosing subnet node's pin sync needs
             // to read the edit as a rename instead of a delete plus an add.
             let Some(doc) = replace_network_renaming_pin(
-                project.document(),
+                project.document(cx),
                 &context,
                 graph,
                 pin_rename.as_ref(),
@@ -1809,7 +1810,7 @@ impl NodeEditorPanel {
     fn local_frame_at(&self, frame: Option<u64>, cx: &App) -> Option<u64> {
         let context = self.context.as_ref()?;
         let project = self.project.as_ref()?;
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         let layer = document
             .get_composition(context.comp)?
             .get_layer(context.layer)?;
@@ -1835,7 +1836,7 @@ impl NodeEditorPanel {
         let resolved = (|| {
             let context = self.context.as_ref()?;
             let project = self.project.as_ref()?;
-            let document = project.read(cx).document();
+            let document = project.read(cx).document(cx);
             let comp = document.get_composition(context.comp)?;
             let frame = self.current_local_frame(cx).unwrap_or(0);
             Some(EvalContext::new(frame, comp.frame_rate, comp.resolution))
@@ -2153,7 +2154,7 @@ impl NodeEditorPanel {
         super::node_ops::apply_property_change_at(
             &project, &path, node_ids, key, value, commit, frame, cx,
         );
-        if let Some(graph) = resolve_network(project.read(cx).document(), &path).cloned() {
+        if let Some(graph) = resolve_network(project.read(cx).document(cx), &path).cloned() {
             self.graph = graph;
             self.refresh_graph_caches(cx);
             cx.notify();
@@ -3229,7 +3230,10 @@ impl NodeEditorPanel {
     fn comp_center(&self, cx: &Context<Self>) -> Option<(f32, f32)> {
         let context = self.context.as_ref()?;
         let project = self.project.as_ref()?;
-        let comp = project.read(cx).document().get_composition(context.comp)?;
+        let comp = project
+            .read(cx)
+            .document(cx)
+            .get_composition(context.comp)?;
         let (w, h) = comp.resolution;
         Some((w as f32 * 0.5, h as f32 * 0.5))
     }
@@ -3473,14 +3477,18 @@ impl NodeEditorPanel {
         cx: &Context<Self>,
     ) -> std::collections::BTreeMap<String, ravel_core::edit::ParamInput> {
         let mut params = std::collections::BTreeMap::new();
-        let has_center = type_key.starts_with("shape.")
+        let has_center = type_key.starts_with(ravel_nodes::keys::SHAPE_TYPE_PREFIX)
             && self
                 .registry
                 .create_node(type_key, NodeId::next())
-                .is_some_and(|node| node.parameters.iter().any(|p| p.key == "center"));
+                .is_some_and(|node| {
+                    node.parameters
+                        .iter()
+                        .any(|p| p.key == ravel_nodes::keys::PARAM_CENTER)
+                });
         if let (true, Some((x, y))) = (has_center, self.comp_center(cx)) {
             params.insert(
-                "center".to_string(),
+                ravel_nodes::keys::PARAM_CENTER.to_string(),
                 ravel_core::edit::ParamInput::Vector(vec![x, y]),
             );
         }
@@ -4900,7 +4908,7 @@ mod tests {
 
         let blur_id = NodeId::next();
         let (path, comp_id, layer_id) = project.update(cx, |project, cx| {
-            let comp_id = project.document().root_comp.expect("root comp");
+            let comp_id = project.document(cx).root_comp.expect("root comp");
             let mut registry = NodeRegistry::new();
             register_builtins(&mut registry);
             let blur = registry
@@ -4909,7 +4917,7 @@ mod tests {
             let network = Graph::new().add_node(blur).unwrap();
             let layer_id = LayerId::next();
             let layer = Layer::new(layer_id, "Blur Layer", network).with_time(0, 0, 300);
-            let doc = ravel_ui::document::add_layer(project.document(), comp_id, layer).unwrap();
+            let doc = ravel_ui::document::add_layer(project.document(cx), comp_id, layer).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
             (NetworkPath::layer(comp_id, layer_id), comp_id, layer_id)
         });
@@ -4932,8 +4940,8 @@ mod tests {
         node: NodeId,
         cx: &mut TestAppContext,
     ) -> f32 {
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), path).expect("network");
             let node = graph.node(node).expect("blur node");
             match node
                 .parameters
@@ -5448,8 +5456,8 @@ mod tests {
             .unwrap();
 
         // screen_to_flow(250, 130) with x=50, y=30, zoom=2 → (100, 50).
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             assert!(
                 graph.nodes().any(|n| n.metadata.position == (100.0, 50.0)),
                 "node placed at the flow position of the click"
@@ -5470,8 +5478,8 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             let ellipse = graph
                 .nodes()
                 .find(|n| n.type_key == "shape.ellipse")
@@ -5525,8 +5533,8 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             assert_eq!(graph.nodes().count(), 2);
             assert_eq!(graph.edges().count(), 1);
             assert!(
@@ -5537,8 +5545,8 @@ mod tests {
         });
 
         project.update(cx, |project, cx| assert!(project.undo(cx)));
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             assert_eq!(graph.nodes().count(), 1);
             assert_eq!(graph.edges().count(), 0);
         });
@@ -5565,13 +5573,13 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             assert_eq!(graph.nodes().count(), 2);
         });
         project.update(cx, |project, cx| assert!(project.undo(cx)));
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             assert_eq!(graph.nodes().count(), 1);
         });
     }
@@ -5635,7 +5643,7 @@ mod tests {
                     cx,
                 );
                 let palette = &panel.palette.as_ref().expect("palette open").palette;
-                let offered: Vec<String> = palette.read_with(cx, |palette, _| {
+                let offered: Vec<String> = palette.read_with(cx, |palette, _cx| {
                     palette
                         .visible
                         .iter()
@@ -5654,14 +5662,14 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             assert_eq!(graph.nodes().count(), 2);
             assert_eq!(graph.edges().count(), 1);
         });
         project.update(cx, |project, cx| assert!(project.undo(cx)));
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             assert_eq!(graph.nodes().count(), 1);
             assert_eq!(graph.edges().count(), 0);
         });
@@ -5798,7 +5806,7 @@ mod tests {
 
                 // A change from outside the panel: drop the layer's whole
                 // network (stand-in for any external Document edit).
-                let document = project.read(cx).document().clone();
+                let document = project.read(cx).document(cx).clone();
                 let empty =
                     ravel_ui::document::update_layer(&document, path.comp, path.layer, |layer| {
                         layer.network = Graph::new();
@@ -5897,7 +5905,7 @@ mod tests {
             .unwrap()])
             .unwrap();
             let doc = project
-                .document()
+                .document(cx)
                 .clone()
                 .with_exposed_parameters(declarations);
             project.commit_document(doc, InvalidationHint::Structural, cx);
@@ -5911,9 +5919,9 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let declaration = project
-                .document()
+                .document(cx)
                 .exposed_parameters
                 .get("headline")
                 .expect("the declaration survives an edit to the port behind it");
@@ -5951,8 +5959,8 @@ mod tests {
         in_id: NodeId,
         cx: &mut TestAppContext,
     ) -> (Option<String>, Option<String>) {
-        project.read_with(cx, |project, _| {
-            let document = project.document();
+        project.read_with(cx, |project, cx| {
+            let document = project.document(cx);
             let node = document
                 .compositions
                 .values()
@@ -5999,8 +6007,8 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).unwrap();
             let scatter = graph
                 .nodes()
                 .find(|node| node.type_key == "scatter.grid")
@@ -6016,8 +6024,8 @@ mod tests {
         });
 
         project.update(cx, |project, cx| assert!(project.undo(cx)));
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).unwrap();
             assert!(graph.nodes().all(|node| node.type_key != "scatter.grid"));
             assert!(graph.node(source_id).is_some());
         });
@@ -6062,8 +6070,8 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             let incoming: Vec<_> = graph
                 .edges()
                 .filter(|edge| edge.target == blur && edge.target_port == InputPortIndex(0))
@@ -6110,8 +6118,8 @@ mod tests {
             .unwrap();
 
         let assert_graph = |expected_ports, expected_edges, cx: &TestAppContext| {
-            project.read_with(cx, |project, _| {
-                let graph = resolve_network(project.document(), &path).unwrap();
+            project.read_with(cx, |project, cx| {
+                let graph = resolve_network(project.document(cx), &path).unwrap();
                 let scatter = graph.node(scatter_id).unwrap();
                 assert_eq!(scatter.inputs.len(), expected_ports);
                 let param = scatter.inputs.last().expect("parameter port");
@@ -6194,8 +6202,8 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).unwrap();
             let scatters: Vec<_> = graph
                 .nodes()
                 .filter(|node| node.type_key == "scatter.grid")
@@ -6211,8 +6219,8 @@ mod tests {
         });
 
         project.update(cx, |project, cx| assert!(project.undo(cx)));
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).unwrap();
             assert_eq!(
                 graph
                     .nodes()
@@ -6239,7 +6247,7 @@ mod tests {
 
         let (set_id, driver_id) = (NodeId::next(), NodeId::next());
         let path = project.update(cx, |project, cx| {
-            let comp_id = project.document().root_comp.expect("root comp");
+            let comp_id = project.document(cx).root_comp.expect("root comp");
             let mut registry = NodeRegistry::new();
             register_builtins(&mut registry);
             let network = Graph::new()
@@ -6265,7 +6273,7 @@ mod tests {
                 .unwrap();
             let layer_id = LayerId::next();
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 comp_id,
                 Layer::new(layer_id, "Attr", network).with_time(0, 0, 300),
             )
@@ -6275,8 +6283,8 @@ mod tests {
         });
 
         let inspect = |cx: &mut TestAppContext| {
-            project.read_with(cx, |project, _| {
-                let graph = resolve_network(project.document(), &path).expect("network");
+            project.read_with(cx, |project, cx| {
+                let graph = resolve_network(project.document(cx), &path).expect("network");
                 let node = graph.node(set_id).expect("attribute.set").clone();
                 let port = node.param_port_index("value");
                 let accepted = port.map(|p| node.inputs[p.0 as usize].accepted_types.clone());
@@ -6348,7 +6356,7 @@ mod tests {
         let (ref_id, merge_id) = (NodeId::next(), NodeId::next());
         let target_layer = LayerId::next();
         let (comp_id, path) = project.update(cx, |project, cx| {
-            let comp_id = project.document().root_comp.expect("root comp");
+            let comp_id = project.document(cx).root_comp.expect("root comp");
             let mut registry = NodeRegistry::new();
             register_builtins(&mut registry);
 
@@ -6359,7 +6367,7 @@ mod tests {
                     .with_input(ravel_core::network::PORT_FRAME, &[DataTypeId::FRAME_BUFFER])
                     .with_input("geo", &[DataTypeId::GEOMETRY]);
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 comp_id,
                 Layer::new(target_layer, "Target", Graph::new().add_node(out).unwrap())
                     .with_time(0, 0, 300),
@@ -6399,8 +6407,8 @@ mod tests {
         });
 
         let inspect = |cx: &mut TestAppContext| {
-            project.read_with(cx, |project, _| {
-                let graph = resolve_network(project.document(), &path).expect("network");
+            project.read_with(cx, |project, cx| {
+                let graph = resolve_network(project.document(cx), &path).expect("network");
                 let node = graph.node(ref_id).expect("layer.ref");
                 (node.outputs[0].data_type, graph.edge_count())
             })
@@ -6443,7 +6451,7 @@ mod tests {
         // stays geometry, because an unresolvable reference decides nothing.
         project.update(cx, |project, cx| assert!(project.redo(cx)));
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::remove_layer(project.document(), comp_id, target_layer)
+            let doc = ravel_ui::document::remove_layer(project.document(cx), comp_id, target_layer)
                 .expect("the target layer is there");
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
@@ -6518,8 +6526,8 @@ mod tests {
                 panel.toggle_param_keyframe(blur, "radius", cx);
             })
             .unwrap();
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             let node = graph.node(blur).expect("blur node");
             let param = node
                 .parameters
@@ -6557,12 +6565,12 @@ mod tests {
             let mut registry = NodeRegistry::new();
             register_builtins(&mut registry);
             let node = registry.create_node(type_key, id).expect("registry node");
-            let graph = resolve_network(project.document(), path)
+            let graph = resolve_network(project.document(cx), path)
                 .expect("network")
                 .clone()
                 .add_node(node)
                 .unwrap();
-            let doc = replace_network(project.document(), path, graph).unwrap();
+            let doc = replace_network(project.document(cx), path, graph).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
         window
@@ -6580,8 +6588,8 @@ mod tests {
         key: &str,
         cx: &mut TestAppContext,
     ) -> ParameterValue {
-        project.read_with(cx, |project, _| {
-            resolve_network(project.document(), path)
+        project.read_with(cx, |project, cx| {
+            resolve_network(project.document(cx), path)
                 .expect("network")
                 .node(node)
                 .expect("node")
@@ -6783,9 +6791,9 @@ mod tests {
                 panel.toggle_param_port(layer_ref, "layer", cx);
             })
             .unwrap();
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert!(
-                resolve_network(project.document(), &path)
+                resolve_network(project.document(cx), &path)
                     .expect("network")
                     .node(layer_ref)
                     .expect("layer.ref node")
@@ -6803,9 +6811,9 @@ mod tests {
                 panel.toggle_param_port(polygon, "sides", cx);
             })
             .unwrap();
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert!(
-                resolve_network(project.document(), &path)
+                resolve_network(project.document(cx), &path)
                     .expect("network")
                     .node(polygon)
                     .expect("polygon node")
@@ -6831,14 +6839,14 @@ mod tests {
             let node = Node::new(precomp, "precomp")
                 .with_param("comp_id", ParameterValue::Int(3))
                 .with_output("out", DataTypeId::FRAME_BUFFER);
-            let graph = resolve_network(project.document(), &path)
+            let graph = resolve_network(project.document(cx), &path)
                 .expect("network")
                 .clone()
                 .add_node(node)
                 .unwrap()
                 .expose_param_port(precomp, "comp_id")
                 .expect("the graph API still allows it");
-            let doc = replace_network(project.document(), &path, graph).unwrap();
+            let doc = replace_network(project.document(cx), &path, graph).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
         window
@@ -6847,9 +6855,9 @@ mod tests {
                 panel.toggle_param_port(precomp, "comp_id", cx);
             })
             .unwrap();
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert!(
-                resolve_network(project.document(), &path)
+                resolve_network(project.document(cx), &path)
                     .expect("network")
                     .node(precomp)
                     .expect("precomp node")
@@ -6895,8 +6903,8 @@ mod tests {
                 panel.toggle_param_port(blur, "radius", cx);
             })
             .unwrap();
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).unwrap();
             assert!(
                 graph
                     .node(blur)
@@ -6907,8 +6915,8 @@ mod tests {
         });
 
         project.update(cx, |project, cx| assert!(project.undo(cx)));
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).unwrap();
             assert!(
                 graph
                     .node(blur)
@@ -6921,7 +6929,9 @@ mod tests {
 
         let source_id = NodeId::next();
         project.update(cx, |project, cx| {
-            let graph = resolve_network(project.document(), &path).unwrap().clone();
+            let graph = resolve_network(project.document(cx), &path)
+                .unwrap()
+                .clone();
             let target_port = graph
                 .node(blur)
                 .unwrap()
@@ -6943,7 +6953,7 @@ mod tests {
                     target_port,
                 )
                 .unwrap();
-            let doc = replace_network(project.document(), &path, graph).unwrap();
+            let doc = replace_network(project.document(cx), &path, graph).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
 
@@ -6952,8 +6962,8 @@ mod tests {
                 panel.toggle_param_port(blur, "radius", cx);
             })
             .unwrap();
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).unwrap();
             assert!(
                 graph
                     .node(blur)
@@ -6969,8 +6979,8 @@ mod tests {
         });
 
         project.update(cx, |project, cx| assert!(project.undo(cx)));
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).unwrap();
             assert!(
                 graph
                     .node(blur)
@@ -6989,8 +6999,8 @@ mod tests {
         let (window, project, path, blur) = setup(cx);
 
         let is_bypassed = |project: &Entity<ProjectState>, cx: &mut TestAppContext| {
-            project.read_with(cx, |project, _| {
-                resolve_network(project.document(), &path)
+            project.read_with(cx, |project, cx| {
+                resolve_network(project.document(cx), &path)
                     .expect("network")
                     .node(blur)
                     .expect("blur node")
@@ -7031,8 +7041,8 @@ mod tests {
                 change(panel, blur, 42.0, true, cx);
             })
             .unwrap();
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             let node = graph.node(blur).expect("blur node");
             let param = node
                 .parameters
@@ -7063,8 +7073,8 @@ mod tests {
                 assert!(panel.graph.node(blur).is_none());
             })
             .unwrap();
-        project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).unwrap();
+        project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).unwrap();
             assert!(graph.node(blur).is_none());
         });
 
@@ -7088,7 +7098,7 @@ mod tests {
         let (window, project, path, _blur) = setup(cx);
 
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::remove_layer(project.document(), path.comp, path.layer)
+            let doc = ravel_ui::document::remove_layer(project.document(cx), path.comp, path.layer)
                 .unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
@@ -7109,13 +7119,15 @@ mod tests {
 
         let synthetic_id = NodeId::next();
         project.update(cx, |project, cx| {
-            let graph = resolve_network(project.document(), &path).unwrap().clone();
+            let graph = resolve_network(project.document(cx), &path)
+                .unwrap()
+                .clone();
             let mut node = Node::new(synthetic_id, "comp.opacity")
                 .with_output("output", DataTypeId::FRAME_BUFFER);
             node.metadata.position = (500.0, 500.0);
             node.metadata.synthetic = true;
             let graph = graph.add_node(node).unwrap();
-            let doc = replace_network(project.document(), &path, graph).unwrap();
+            let doc = replace_network(project.document(cx), &path, graph).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
 
@@ -7143,7 +7155,9 @@ mod tests {
         let in_id = NodeId::next();
         let out_id = NodeId::next();
         project.update(cx, |project, cx| {
-            let graph = resolve_network(project.document(), &path).unwrap().clone();
+            let graph = resolve_network(project.document(cx), &path)
+                .unwrap()
+                .clone();
             let graph = graph
                 .add_node(
                     Node::new(in_id, ravel_core::network::NET_IN_TYPE_KEY)
@@ -7155,7 +7169,7 @@ mod tests {
                         .with_input("frame", &[DataTypeId::FRAME_BUFFER]),
                 )
                 .unwrap();
-            let doc = replace_network(project.document(), &path, graph).unwrap();
+            let doc = replace_network(project.document(cx), &path, graph).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
 
@@ -7220,7 +7234,9 @@ mod tests {
         let out_id = NodeId::next();
         let synthetic_id = NodeId::next();
         project.update(cx, |project, cx| {
-            let graph = resolve_network(project.document(), &path).unwrap().clone();
+            let graph = resolve_network(project.document(cx), &path)
+                .unwrap()
+                .clone();
             let mut synthetic = Node::new(synthetic_id, "comp.opacity")
                 .with_output("output", DataTypeId::FRAME_BUFFER);
             synthetic.metadata.synthetic = true;
@@ -7237,7 +7253,7 @@ mod tests {
                 .unwrap()
                 .add_node(synthetic)
                 .unwrap();
-            let doc = replace_network(project.document(), &path, graph).unwrap();
+            let doc = replace_network(project.document(cx), &path, graph).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
 
@@ -7393,12 +7409,12 @@ mod tests {
         project.update(cx, |project, cx| {
             let mut registry = NodeRegistry::new();
             register_builtins(&mut registry);
-            let mut graph = resolve_network(project.document(), path).unwrap().clone();
+            let mut graph = resolve_network(project.document(cx), path).unwrap().clone();
             for &id in &ids {
                 let node = registry.create_node("image.blur", id).expect("blur node");
                 graph = graph.add_node(node).unwrap();
             }
-            let doc = replace_network(project.document(), path, graph).unwrap();
+            let doc = replace_network(project.document(cx), path, graph).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
         ids
@@ -7962,7 +7978,9 @@ mod tests {
         let in_id = NodeId::next();
         let sink_id = NodeId::next();
         project.update(cx, |project, cx| {
-            let graph = resolve_network(project.document(), &path).unwrap().clone();
+            let graph = resolve_network(project.document(cx), &path)
+                .unwrap()
+                .clone();
             // Both built-in outputs are declared up front: load-time
             // normalization appends a missing frame index, and an In node
             // that grew one behind the test's back would shift every index
@@ -8001,7 +8019,7 @@ mod tests {
                     InputPortIndex(1),
                 )
                 .unwrap();
-            let doc = replace_network(project.document(), &path, graph).unwrap();
+            let doc = replace_network(project.document(cx), &path, graph).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
         window
@@ -8109,7 +8127,7 @@ mod tests {
                     .expect("assign the group");
             })
             .unwrap();
-        let after_assign = project.read_with(cx, |project, _| project.mirror_epoch());
+        let after_assign = project.read_with(cx, |project, cx| project.document(cx).clone());
 
         window
             .update(cx, |panel, _window, cx| {
@@ -8127,7 +8145,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            project.read_with(cx, |project, _| project.mirror_epoch()),
+            project.read_with(cx, |project, cx| project.document(cx).clone()),
             after_assign,
             "neither no-op reached the document"
         );
@@ -8426,7 +8444,7 @@ mod tests {
 
         // Two nodes at the same spot cannot be told apart by a press.
         project.update(cx, |project, cx| {
-            let mut graph = resolve_network(project.document(), &path)
+            let mut graph = resolve_network(project.document(cx), &path)
                 .expect("network")
                 .clone();
             for (id, position) in [(blur, (0.0, 0.0)), (other, (400.0, 0.0))] {
@@ -8435,7 +8453,7 @@ mod tests {
                 updated.metadata.position = position;
                 graph = graph.replace_node(Arc::new(updated));
             }
-            let doc = replace_network(project.document(), &path, graph).unwrap();
+            let doc = replace_network(project.document(cx), &path, graph).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
         window
@@ -9090,20 +9108,20 @@ mod tests {
             ),
         });
         cx.run_until_parked();
-        let before = probe.read_with(cx, |probe, _| probe.publishes);
+        let before = probe.read_with(cx, |probe, _cx| probe.publishes);
 
         // Replace the layer's network with an empty graph: the same network
         // stays open, but the selected node is gone from it.
         project.update(cx, |project, cx| {
             let document =
-                ravel_ui::document::replace_network(project.document(), &path, Graph::new())
+                ravel_ui::document::replace_network(project.document(cx), &path, Graph::new())
                     .unwrap();
             project.apply_document(document, InvalidationHint::Structural, cx);
         });
         cx.run_until_parked();
 
         assert!(
-            probe.read_with(cx, |probe, _| probe.publishes) > before,
+            probe.read_with(cx, |probe, _cx| probe.publishes) > before,
             "pruning the selected node out of the graph must republish"
         );
         let sel = cx.read(crate::panels::canvas_selection);
@@ -9150,8 +9168,8 @@ mod tests {
         cx.run_until_parked();
         let counts = |cx: &mut TestAppContext| {
             (
-                selection.read_with(cx, |probe, _| probe.publishes),
-                properties.read_with(cx, |probe, _| probe.publishes),
+                selection.read_with(cx, |probe, _cx| probe.publishes),
+                properties.read_with(cx, |probe, _cx| probe.publishes),
             )
         };
         let before = counts(cx);
@@ -9216,7 +9234,7 @@ mod tests {
             }),
         });
         cx.run_until_parked();
-        let publishes = |cx: &mut TestAppContext| probe.read_with(cx, |probe, _| probe.publishes);
+        let publishes = |cx: &mut TestAppContext| probe.read_with(cx, |probe, _cx| probe.publishes);
 
         window
             .update(cx, |panel, _window, cx| {
@@ -9455,7 +9473,7 @@ mod tests {
 
         project.update(cx, |project, cx| {
             let document =
-                ravel_ui::document::replace_network(project.document(), &path, Graph::new())
+                ravel_ui::document::replace_network(project.document(cx), &path, Graph::new())
                     .unwrap();
             project.apply_document(document, InvalidationHint::Structural, cx);
         });
@@ -9489,8 +9507,8 @@ mod tests {
                 NodeCategory::Utility,
             ));
             let project = cx.new(crate::project_state::ProjectState::new);
-            project.update(cx, |state, _cx| {
-                state.set_registry(std::sync::Arc::new(custom))
+            project.update(cx, |state, cx| {
+                state.set_registry(std::sync::Arc::new(custom), cx)
             });
             cx.set_global(crate::project_state::ProjectStateHandle(
                 project.downgrade(),

@@ -28,17 +28,9 @@ use ravel_ui::properties::composition::{
 use ravel_widgets::ActiveTokens as _;
 use ravel_widgets::{ColorPicker, ColorPickerState, InputState, NumberInput};
 
-/// Localized label for a composition field key (the Properties panel resolves
-/// the same `properties.field.*` keys).
-fn field_label(key: &str) -> String {
-    let lookup = format!("properties.field.{key}");
-    let translated = ravel_i18n::translate(&lookup);
-    if translated == lookup {
-        key.to_string()
-    } else {
-        translated
-    }
-}
+use crate::panels::shared::{
+    field_label, hsla_from_linear_color as hsla_from_rgba, linear_color_from_hsla as rgba_from_hsla,
+};
 
 pub struct CompositionForm {
     /// Values the form was opened with. Numeric text that cannot be parsed
@@ -242,28 +234,7 @@ fn format_fps(fps: f64) -> String {
     }
 }
 
-/// Working-space background colour → the picker's display-referred `Hsla`.
-///
-/// `Composition.background_color` is linear light from `.ravprj` v8 on
-/// (`CM-2`), and a colour picker is a display — so it gets the display
-/// encoding, exactly like the Properties picker. Without the pair the form
-/// **writes a display value into a linear field** the moment the user opens
-/// it and confirms.
-fn hsla_from_rgba(color: ravel_core::types::Color) -> Hsla {
-    let display = ravel_core::color::ColorSpace::DISPLAY.from_linear([color.r, color.g, color.b]);
-    gpui::rgb_to_hsla(Rgba::new(display[0], display[1], display[2], color.a))
-}
-
-/// The inverse. Must stay a pair with [`hsla_from_rgba`].
-fn rgba_from_hsla(hsla: Hsla) -> ravel_core::types::Color {
-    let rgba = gpui::hsla_to_rgba(hsla);
-    let linear = ravel_core::color::ColorSpace::DISPLAY.to_linear([
-        rgba.color.red,
-        rgba.color.green,
-        rgba.color.blue,
-    ]);
-    ravel_core::types::Color::new(linear[0], linear[1], linear[2], rgba.alpha)
-}
+// Colour picker conversion lives in `crate::panels::shared`.
 
 /// Title of the dialog that hosts the form.
 pub fn new_composition_title() -> SharedString {

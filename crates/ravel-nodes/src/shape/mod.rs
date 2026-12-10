@@ -377,8 +377,8 @@ impl NodeProcessor for CustomPathProcessor {
         params: &ResolvedParams,
         _scope: &mut dyn EvalScope,
     ) -> anyhow::Result<Arc<dyn NodeData>> {
-        let points = params.path_points("points").unwrap_or(&[]);
-        let closed = params.bool_or("closed", false);
+        let points = params.path_points(crate::keys::PARAM_POINTS).unwrap_or(&[]);
+        let closed = params.bool_or(crate::keys::PARAM_CLOSED, false);
 
         let mut geo = Geometry::from_points(points.iter().map(|point| point.p).collect());
         if let Some((first, rest)) = points.split_first() {

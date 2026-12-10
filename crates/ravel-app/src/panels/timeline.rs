@@ -18,10 +18,8 @@
 //! no selection state of its own, so the Timeline and the Outliner cannot
 //! drift apart (REQ-UI-013).
 
-use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::ops::{Range, RangeInclusive};
-use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::*;
@@ -41,8 +39,7 @@ use ravel_core::runtime::playback::LoopRange;
 use ravel_core::types::{FrameRate, Vec2};
 use ravel_i18n::t;
 use ravel_ui::document::{
-    duplicate_layer as duplicate_layer_document, duplicate_layers, remove_layers, reorder_layer,
-    split_layers, update_layer, update_layers,
+    duplicate_layers, remove_layers, reorder_layer, split_layers, update_layer, update_layers,
 };
 use ravel_ui::invalidation;
 use ravel_ui::keyframes::{self, PropertyRow, PropertyRowId};
@@ -598,17 +595,17 @@ pub struct TimelineGpuiPanel {
     curve_value_range: CurveValueRange,
     /// Last painted width of the ruler/layer area (pixels), captured during
     /// prepaint so follow-playhead scrolling knows the visible range.
-    ruler_width: Rc<Cell<f32>>,
+    ruler_width: super::shared::CapturedCell<f32>,
     /// Origin x of the ruler area, captured during prepaint so a scrub drag
     /// can map window coordinates to frames from anywhere in the panel.
-    ruler_origin_x: Rc<Cell<f32>>,
+    ruler_origin_x: super::shared::CapturedCell<f32>,
     /// Origin of the layer bar area, captured during prepaint for
     /// bar hit-testing in panel coordinates.
-    area_origin: Rc<Cell<(f32, f32)>>,
+    area_origin: super::shared::CapturedCell<(f32, f32)>,
     /// Size of the graph editor area, captured during prepaint beside
     /// [`Self::area_origin`]. The wheel handler sits on the panel root, so
     /// this is how a value zoom knows where the pointer is inside the graph.
-    graph_area_size: Rc<Cell<(f32, f32)>>,
+    graph_area_size: super::shared::CapturedCell<(f32, f32)>,
     /// Vertical scroll of the layer stack. Read during render to build and
     /// paint only the rows on screen ([`TimelineGpuiPanel::visible_content_y`]);
     /// gpui wakes this view whenever the offset moves, so the value is never a
@@ -616,7 +613,7 @@ pub struct TimelineGpuiPanel {
     layer_scroll: ScrollHandle,
     /// Last context-menu invocation in layer-area coordinates. Header
     /// clicks have a negative x but share the layer area's content y.
-    last_right_click: Rc<Cell<(f32, f32)>>,
+    last_right_click: super::shared::CapturedCell<(f32, f32)>,
     /// Transient frame editor shown after an explicit timecode click.
     timecode_input: Option<Entity<InputState>>,
     timecode_input_sub: Option<Subscription>,
@@ -640,8 +637,8 @@ pub struct TimelineGpuiPanel {
     project_sub: Option<Subscription>,
     #[allow(dead_code)]
     audio_sub: Option<Subscription>,
-    /// Gate for the observer above (see [`super::MirrorEpoch`]).
-    mirror_epoch: super::MirrorEpoch,
+    /// Records skipped document notifications while hidden behind another tab.
+    doc_dirty_while_hidden: bool,
     /// Pays off the syncs skipped while the panel was behind another tab
     /// (see [`super::on_became_visible`]).
     #[allow(dead_code)]
@@ -673,23 +670,15 @@ impl TimelineGpuiPanel {
             .try_global::<crate::project_state::ProjectStateHandle>()
             .and_then(|handle| handle.0.upgrade());
         let project_sub = project.as_ref().map(|project| {
-            cx.observe(project, move |this: &mut Self, project, cx| {
+            let doc_entity = project.read(cx).document_entity().clone();
+            cx.observe(&doc_entity, move |this: &mut Self, _doc, cx| {
                 // Behind another tab the mirror has no reader, so the update
-                // waits for the panel to come back. This has to come *before*
-                // the epoch gate: an epoch recorded while hidden would tell
-                // the panel it is already up to date (`visibility_sub` below).
+                // waits for the panel to come back.
                 if !super::is_instance_visible(instance, cx) {
+                    this.doc_dirty_while_hidden = true;
                     return;
                 }
-                // `ProjectState` also notifies for things this panel does not
-                // mirror (a completed save moves the window title). Comparing
-                // the mirror epoch keeps the `Composition` deep compare and the
-                // repaint off those notifications; the composition-switch
-                // observer below calls `sync_from_project` on its own path, so
-                // the gate belongs here and not inside it.
-                if !this.mirror_epoch.advanced(project.read(cx).mirror_epoch()) {
-                    return;
-                }
+                this.doc_dirty_while_hidden = false;
                 this.sync_from_project(cx);
             })
         });
@@ -704,13 +693,13 @@ impl TimelineGpuiPanel {
 
         let mut state = TimelinePanel::new(FrameRate::new(30, 1));
         if let Some(project) = &project {
-            let comp = super::active_composition_in(project.read(cx).document(), cx).cloned();
+            let comp = super::active_composition_in(project.read(cx).document(cx), cx).cloned();
             // Before the composition: `set_composition` enumerates the rows to
             // drop a stale channel selection, and that enumeration reads the
             // templates (`TimelinePanel::set_registry`).
-            state.set_registry(project.read(cx).shared_registry());
+            state.set_registry(project.read(cx).shared_registry(cx));
             state.set_composition(comp);
-            state.sync_offline_layers(project.read(cx).document());
+            state.sync_offline_layers(project.read(cx).document(cx));
         }
         state.set_playhead(super::playback_frame(cx));
 
@@ -728,11 +717,8 @@ impl TimelineGpuiPanel {
                 && super::is_instance_visible(instance, cx)
                 && super::active_composition(cx) != this.state.comp_id()
             {
+                this.doc_dirty_while_hidden = false;
                 this.sync_from_project(cx);
-                if let Some(project) = this.project.clone() {
-                    let epoch = project.read(cx).mirror_epoch();
-                    this.mirror_epoch.advanced(epoch);
-                }
                 return;
             }
             if layers_changed {
@@ -777,10 +763,10 @@ impl TimelineGpuiPanel {
         // `sync_from_project` reads the active composition itself, so one call
         // covers a document edit and a composition switch alike.
         let visibility_sub = super::on_became_visible(instance, cx, |this, cx| {
-            this.sync_from_project(cx);
-            if let Some(project) = this.project.clone() {
-                let epoch = project.read(cx).mirror_epoch();
-                this.mirror_epoch.advanced(epoch);
+            if this.doc_dirty_while_hidden || super::active_composition(cx) != this.state.comp_id()
+            {
+                this.doc_dirty_while_hidden = false;
+                this.sync_from_project(cx);
             }
         });
         let focus_handle = cx.focus_handle();
@@ -814,12 +800,12 @@ impl TimelineGpuiPanel {
             edit_scrub: None,
             show_curve_grid: true,
             curve_value_range: CurveValueRange::auto(),
-            ruler_width: Rc::new(Cell::new(0.0)),
-            ruler_origin_x: Rc::new(Cell::new(0.0)),
-            area_origin: Rc::new(Cell::new((0.0, 0.0))),
-            graph_area_size: Rc::new(Cell::new((0.0, 0.0))),
+            ruler_width: super::shared::CapturedCell::new(0.0),
+            ruler_origin_x: super::shared::CapturedCell::new(0.0),
+            area_origin: super::shared::CapturedCell::new((0.0, 0.0)),
+            graph_area_size: super::shared::CapturedCell::new((0.0, 0.0)),
             layer_scroll: ScrollHandle::new(),
-            last_right_click: Rc::new(Cell::new((0.0, 0.0))),
+            last_right_click: super::shared::CapturedCell::new((0.0, 0.0)),
             timecode_input: None,
             timecode_input_sub: None,
             bpm_input: None,
@@ -831,7 +817,7 @@ impl TimelineGpuiPanel {
             playback_sub,
             project_sub,
             audio_sub,
-            mirror_epoch: super::MirrorEpoch::default(),
+            doc_dirty_while_hidden: false,
             visibility_sub,
             selection_sub,
             bpm_grid_sub,
@@ -851,24 +837,17 @@ impl TimelineGpuiPanel {
         // `None` (composition 0, or an active id this document does not
         // have) empties the panel instead of leaving a stale composition on
         // screen.
-        let comp = super::active_composition_in(project.read(cx).document(), cx).cloned();
-        // No deep compare. This used to ask `self.state.composition() != comp`,
-        // which walks every layer and every layer network of both sides on
-        // every `ProjectState` notify — and then repainted anyway
-        // (`MED-UI-04`). Whether anything changed is already decided before the
-        // call: the `ProjectState` observer passes only when
-        // `ProjectState::mirror_epoch` moved, and that epoch is defined as the
-        // generation of what the document-mirroring panels display. The
-        // composition-switch observer is the other caller, and a switch is by
-        // definition a change.
+        let comp = super::active_composition_in(project.read(cx).document(cx), cx).cloned();
         let old_comp_id = self.state.comp_id();
         let new_comp_id = comp.as_ref().map(|comp| comp.id);
-        self.state.set_registry(project.read(cx).shared_registry());
+        self.state
+            .set_registry(project.read(cx).shared_registry(cx));
         self.state.set_composition(comp);
         // Which layers reference an offline asset is a document question (the
         // asset table plus a walk of each layer network), so it is answered
         // here, on the sync, and never in `render()`.
-        self.state.sync_offline_layers(project.read(cx).document());
+        self.state
+            .sync_offline_layers(project.read(cx).document(cx));
         // Drop a keyframe selection whose diamond disappeared (undo or
         // an external edit) — a stale selection would hijack Delete.
         self.selected_keyframes.retain(|keyframe| {
@@ -998,7 +977,7 @@ impl TimelineGpuiPanel {
             return;
         };
         project.update(cx, |project, cx| {
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             let mut edited = Vec::new();
             for baseline in baselines {
                 if let Some(next) =
@@ -1163,7 +1142,7 @@ impl TimelineGpuiPanel {
         let targets = self.operation_targets(lid, cx);
         project.update(cx, |project, cx| {
             let Some(clicked) = project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .and_then(|comp| comp.get_layer(lid))
             else {
@@ -1171,7 +1150,7 @@ impl TimelineGpuiPanel {
             };
             let value = !read(clicked);
             let hint = invalidation::layer_field_hint(key, comp_id, clicked);
-            let Some(doc) = update_layers(project.document(), comp_id, &targets, |layer| {
+            let Some(doc) = update_layers(project.document(cx), comp_id, &targets, |layer| {
                 write(layer, value)
             }) else {
                 return;
@@ -1198,21 +1177,10 @@ impl TimelineGpuiPanel {
     fn duplicate_layer(&mut self, lid: LayerId, cx: &mut Context<Self>) -> Option<LayerId> {
         let project = self.project.clone()?;
         let comp_id = self.state.comp_id()?;
-        let mut duplicated = None;
-        project.update(cx, |project, cx| {
-            let source_index = project
-                .document()
-                .get_composition(comp_id)?
-                .layers
-                .iter()
-                .position(|layer| layer.id == lid)?;
-            let doc = duplicate_layer_document(project.document(), comp_id, lid)?;
-            duplicated = doc
-                .get_composition(comp_id)
-                .and_then(|composition| composition.layers.get(source_index + 1))
-                .map(|layer| layer.id);
+        let duplicated = project.update(cx, |project, cx| {
+            let (doc, copies) = duplicate_layers(project.document(cx), comp_id, &[lid])?;
             project.commit_document(doc, InvalidationHint::Structural, cx);
-            Some(())
+            copies.into_iter().next()
         });
         if let Some(new_layer) = duplicated {
             self.selected_keyframes.clear();
@@ -1241,7 +1209,7 @@ impl TimelineGpuiPanel {
             return;
         };
         let copies = project.update(cx, |project, cx| {
-            let (doc, copies) = duplicate_layers(project.document(), comp_id, &targets)?;
+            let (doc, copies) = duplicate_layers(project.document(cx), comp_id, &targets)?;
             project.commit_document(doc, InvalidationHint::Structural, cx);
             Some(copies)
         });
@@ -1274,7 +1242,7 @@ impl TimelineGpuiPanel {
         };
         let targets = self.operation_targets(lid, cx);
         let deleted = project.update(cx, |project, cx| {
-            match remove_layers(project.document(), comp_id, &targets) {
+            match remove_layers(project.document(cx), comp_id, &targets) {
                 Some(doc) => {
                     project.commit_document(doc, InvalidationHint::Structural, cx);
                     true
@@ -1308,7 +1276,7 @@ impl TimelineGpuiPanel {
         self.project.as_ref().is_some_and(|project| {
             project
                 .read(cx)
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .is_some_and(|comp| comp.get_layer(lid).is_some())
         })
@@ -1359,7 +1327,7 @@ impl TimelineGpuiPanel {
         let targets = self.operation_targets(lid, cx);
         let frame = self.state.playhead() as i64;
         let tails = project.update(cx, |project, cx| {
-            let (doc, tails) = split_layers(project.document(), comp_id, &targets, frame)?;
+            let (doc, tails) = split_layers(project.document(cx), comp_id, &targets, frame)?;
             project.commit_document(doc, InvalidationHint::Structural, cx);
             Some(tails)
         });
@@ -1399,7 +1367,7 @@ impl TimelineGpuiPanel {
             // The lock is read from the document, not from the panel mirror:
             // the mirror lags a commit by one observer flush, so a layer
             // locked a moment ago would still look movable here.
-            let Some(composition) = project.document().get_composition(comp_id) else {
+            let Some(composition) = project.document(cx).get_composition(comp_id) else {
                 return;
             };
             let targets: Vec<LayerId> = selected
@@ -1410,7 +1378,7 @@ impl TimelineGpuiPanel {
                         .is_some_and(|layer| !layer.locked)
                 })
                 .collect();
-            let Some(doc) = update_layers(project.document(), comp_id, &targets, |layer| {
+            let Some(doc) = update_layers(project.document(cx), comp_id, &targets, |layer| {
                 layer.start_frame = if to_start {
                     playhead
                 } else {
@@ -1423,7 +1391,7 @@ impl TimelineGpuiPanel {
             // step that undoes to an identical document is one the user has to
             // press twice to get anywhere — the same rule the declarations
             // list follows for a no-op rename.
-            if doc == *project.document() {
+            if doc == *project.document(cx) {
                 return;
             }
             project.commit_document(doc, InvalidationHint::Structural, cx);
@@ -1476,7 +1444,7 @@ impl TimelineGpuiPanel {
         let selection = self.selected_keyframes.clone();
         let mut retained = HashSet::new();
         project.update(cx, |project, cx| {
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             let mut removed_any = false;
             // The selection spans rows and layers, so the hint is the merge
             // of what each removed key invalidates: a shell row scrubs the
@@ -1589,7 +1557,7 @@ impl TimelineGpuiPanel {
         };
         let selection = self.selected_keyframes.clone();
         project.update(cx, |project, cx| {
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             let mut changed = false;
             // As in the deletion above: one hint merged over a selection that
             // may span both kinds of row and several layers.
@@ -1979,7 +1947,7 @@ impl TimelineGpuiPanel {
             return;
         };
         project.update(cx, |project, cx| {
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             // A baseline is one row of one layer, and a gesture may hold
             // several of both — the merge names every one it moved.
             let mut hint = InvalidationHint::None;
@@ -2021,7 +1989,7 @@ impl TimelineGpuiPanel {
             return;
         };
         project.update(cx, |project, cx| {
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             // A baseline is one row of one layer, and a gesture may hold
             // several of both — the merge names every one it moved.
             let mut hint = InvalidationHint::None;
@@ -2071,7 +2039,7 @@ impl TimelineGpuiPanel {
             return;
         };
         project.update(cx, |project, cx| {
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             // A baseline is one row of one layer, and a gesture may hold
             // several of both — the merge names every one it moved.
             let mut hint = InvalidationHint::None;
@@ -2465,7 +2433,8 @@ impl TimelineGpuiPanel {
                     return;
                 }
                 project.update(cx, |project, cx| {
-                    if let Some(doc) = reorder_layer(project.document(), comp_id, layer, to_index) {
+                    if let Some(doc) = reorder_layer(project.document(cx), comp_id, layer, to_index)
+                    {
                         project.apply_document(doc, InvalidationHint::Structural, cx);
                     }
                 });
@@ -2829,7 +2798,7 @@ impl TimelineGpuiPanel {
         // The gesture's live edits become one Document undo step.
         if let Some(project) = self.project.clone() {
             project.update(cx, |project, cx| {
-                let doc = project.document().clone();
+                let doc = project.document(cx).clone();
                 let hint = if structural {
                     InvalidationHint::Structural
                 } else {
@@ -3033,7 +3002,7 @@ impl TimelineGpuiPanel {
         };
         project.update(cx, |project, cx| {
             let locked = project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .and_then(|c| c.get_layer(lid))
                 .is_none_or(|l| l.locked);
@@ -3041,7 +3010,7 @@ impl TimelineGpuiPanel {
                 return;
             }
             let mut inserted = false;
-            let Some(doc) = update_layer(project.document(), comp_id, lid, |l| {
+            let Some(doc) = update_layer(project.document(cx), comp_id, lid, |l| {
                 let local = keyframes::layer_local_frame(l, comp_frame);
                 inserted = keyframes::insert_keyframe(l, &row, component, local);
             }) else {
@@ -3133,7 +3102,7 @@ impl TimelineGpuiPanel {
         let comp_frame = self.state.playhead();
         project.update(cx, |project, cx| {
             let Some(layer) = project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .and_then(|c| c.get_layer(lid))
             else {
@@ -3150,7 +3119,7 @@ impl TimelineGpuiPanel {
             let fully_keyed = (0..components)
                 .all(|component| keyframes::has_keyframe_at(layer, row, component, local));
             let mut changed = false;
-            let Some(doc) = update_layer(project.document(), comp_id, lid, |l| {
+            let Some(doc) = update_layer(project.document(cx), comp_id, lid, |l| {
                 for component in 0..components {
                     if fully_keyed {
                         changed |= keyframes::remove_keyframe(l, row, component, local);
@@ -3384,7 +3353,7 @@ impl TimelineGpuiPanel {
         project.update(cx, |project, cx| {
             // The document already holds the gesture's values; only the undo
             // step is new, so nothing needs re-evaluating.
-            let live = project.document().clone();
+            let live = project.document(cx).clone();
             project.commit_document(live, InvalidationHint::None, cx);
         });
     }
@@ -3433,7 +3402,7 @@ impl TimelineGpuiPanel {
         cx: &App,
     ) -> Option<u64> {
         let project = self.project.as_ref()?;
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         let layer = document
             .get_composition(comp_id)?
             .get_layer(channel.layer)?;
@@ -3461,7 +3430,7 @@ impl TimelineGpuiPanel {
         let playhead = self.state.playhead();
         let Some((locked, frame_now)) = project
             .read(cx)
-            .document()
+            .document(cx)
             .get_composition(comp_id)
             .and_then(|comp| comp.get_layer(channel.layer))
             .map(|layer| (layer.locked, keyframes::layer_local_frame(layer, playhead)))
@@ -3479,7 +3448,7 @@ impl TimelineGpuiPanel {
         let channel = channel.clone();
         project.update(cx, |project, cx| {
             let mut applied = false;
-            let Some(doc) = update_layer(project.document(), comp_id, channel.layer, |layer| {
+            let Some(doc) = update_layer(project.document(cx), comp_id, channel.layer, |layer| {
                 applied = keyframes::set_channel_value(
                     layer,
                     &channel.row,
@@ -4342,7 +4311,7 @@ impl TimelineGpuiPanel {
         &self,
         theme_colors: &Colors,
         bpm: BpmGrid,
-        area_origin: Rc<Cell<(f32, f32)>>,
+        area_origin: super::shared::CapturedCell<(f32, f32)>,
         cx: &App,
     ) -> impl IntoElement + use<> {
         let state = self.state.clone();
@@ -4612,7 +4581,7 @@ impl TimelineGpuiPanel {
     fn build_curve_editor_shell(
         &self,
         theme_colors: &Colors,
-        area_origin: Rc<Cell<(f32, f32)>>,
+        area_origin: super::shared::CapturedCell<(f32, f32)>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let state = self.state.clone();
@@ -7204,11 +7173,11 @@ mod tests {
         });
 
         let (comp_id, a, b) = project.update(cx, |project, cx| {
-            let comp_id = project.document().root_comp.expect("root comp");
+            let comp_id = project.document(cx).root_comp.expect("root comp");
             let a = LayerId::next();
             let b = LayerId::next();
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 comp_id,
                 Layer::new(a, "A", stub_network()).with_time(0, 0, 100),
             )
@@ -7235,9 +7204,9 @@ mod tests {
         lid: LayerId,
         cx: &mut TestAppContext,
     ) -> Layer {
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             project
-                .document()
+                .document(cx)
                 .get_composition(comp)
                 .unwrap()
                 .get_layer(lid)
@@ -7289,7 +7258,7 @@ mod tests {
         });
 
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::update_layer(project.document(), comp_id, a, |l| {
+            let doc = ravel_ui::document::update_layer(project.document(cx), comp_id, a, |l| {
                 l.start_frame = 42;
             })
             .unwrap();
@@ -7330,7 +7299,7 @@ mod tests {
 
         // An unrelated document edit flows through the observer.
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::update_layer(project.document(), comp_id, a, |l| {
+            let doc = ravel_ui::document::update_layer(project.document(cx), comp_id, a, |l| {
                 l.start_frame = 42;
             })
             .unwrap();
@@ -7389,7 +7358,7 @@ mod tests {
                 300,
             )
             .add_layer(Layer::new(a, "unrelated", stub_network()).with_time(0, 0, 100));
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             doc.compositions
                 .insert(new_comp_id, std::sync::Arc::new(comp));
             doc.root_comp = Some(new_comp_id);
@@ -7580,8 +7549,8 @@ mod tests {
         // `setup` builds the composition, which is `Structural` — and
         // `Structural` absorbs everything, so the gesture's own hint would be
         // invisible behind it.
-        project.update(cx, |project, _cx| {
-            project.take_pending_hint();
+        project.update(cx, |project, cx| {
+            project.take_pending_hint(cx);
         });
 
         window
@@ -7612,9 +7581,9 @@ mod tests {
             .unwrap();
         assert_eq!(layer(&project, comp_id, a, cx).start_frame, 5);
 
-        project.update(cx, |project, _cx| {
+        project.update(cx, |project, cx| {
             assert_eq!(
-                project.take_pending_hint(),
+                project.take_pending_hint(cx),
                 ravel_ui::invalidation::shell_hint_for_layers(comp_id, [a, b]),
                 "a bar drag did not post a Shell hint naming both dragged layers"
             );
@@ -7639,8 +7608,8 @@ mod tests {
         ] {
             // Drop whatever the previous step left pending: `Structural`
             // absorbs everything, so a leftover would hide the next answer.
-            project.update(cx, |project, _cx| {
-                project.take_pending_hint();
+            project.update(cx, |project, cx| {
+                project.take_pending_hint(cx);
             });
             window
                 .update(cx, |panel, _window, cx| match toggle {
@@ -7649,9 +7618,9 @@ mod tests {
                     _ => panel.toggle_lock(a, cx),
                 })
                 .unwrap();
-            project.update(cx, |project, _cx| {
+            project.update(cx, |project, cx| {
                 assert_eq!(
-                    project.take_pending_hint(),
+                    project.take_pending_hint(cx),
                     expected,
                     "{toggle} posted the wrong invalidation"
                 );
@@ -7728,7 +7697,7 @@ mod tests {
         let (window, project, comp_id, a, b) = setup(cx);
 
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::update_layer(project.document(), comp_id, b, |layer| {
+            let doc = ravel_ui::document::update_layer(project.document(cx), comp_id, b, |layer| {
                 layer.out_frame = 20;
             })
             .unwrap();
@@ -7767,7 +7736,7 @@ mod tests {
         let (window, project, comp_id, a, b) = setup(cx);
 
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::update_layer(project.document(), comp_id, b, |layer| {
+            let doc = ravel_ui::document::update_layer(project.document(cx), comp_id, b, |layer| {
                 layer.locked = true;
             })
             .unwrap();
@@ -7806,7 +7775,7 @@ mod tests {
         let (window, project, comp_id, a, b) = setup(cx);
 
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::update_layer(project.document(), comp_id, b, |layer| {
+            let doc = ravel_ui::document::update_layer(project.document(cx), comp_id, b, |layer| {
                 layer.locked = true;
             })
             .unwrap();
@@ -7952,10 +7921,10 @@ mod tests {
                 panel.delete_selected_layers(cx);
             })
             .unwrap();
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .get_layer(a)
@@ -7975,9 +7944,9 @@ mod tests {
     #[gpui::test]
     fn the_duplicate_action_duplicates_the_selected_layer(cx: &mut TestAppContext) {
         let (window, project, comp_id, a, _b) = setup(cx);
-        let before = project.read_with(cx, |project, _| {
+        let before = project.read_with(cx, |project, cx| {
             project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .layers
@@ -7991,8 +7960,12 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
-            let layers = &project.document().get_composition(comp_id).unwrap().layers;
+        project.read_with(cx, |project, cx| {
+            let layers = &project
+                .document(cx)
+                .get_composition(comp_id)
+                .unwrap()
+                .layers;
             assert_eq!(layers.len(), before + 1);
             // The copy lands directly above its source, named after it.
             let source = layers.iter().position(|l| l.id == a).unwrap();
@@ -8005,10 +7978,10 @@ mod tests {
         project.update(cx, |project, cx| {
             assert!(project.undo(cx));
         });
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert_eq!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layers
@@ -8028,8 +8001,8 @@ mod tests {
             .update(cx, |panel, _window, cx| panel.duplicate_layer(a, cx))
             .unwrap()
             .expect("duplicate");
-        project.read_with(cx, |project, _| {
-            let composition = project.document().get_composition(comp_id).unwrap();
+        project.read_with(cx, |project, cx| {
+            let composition = project.document(cx).get_composition(comp_id).unwrap();
             let ids: Vec<_> = composition.layers.iter().map(|layer| layer.id).collect();
             assert_eq!(ids, vec![a, copy, b]);
             assert_eq!(composition.get_layer(copy).unwrap().name, "A copy");
@@ -8041,8 +8014,8 @@ mod tests {
             .unwrap();
 
         project.update(cx, |project, cx| assert!(project.undo(cx)));
-        project.read_with(cx, |project, _| {
-            let composition = project.document().get_composition(comp_id).unwrap();
+        project.read_with(cx, |project, cx| {
+            let composition = project.document(cx).get_composition(comp_id).unwrap();
             assert_eq!(composition.layers.len(), 2);
             assert!(composition.get_layer(copy).is_none());
         });
@@ -8057,10 +8030,10 @@ mod tests {
         window
             .update(cx, |panel, _window, cx| panel.delete_layer(a, cx))
             .unwrap();
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .get_layer(a)
@@ -8204,9 +8177,9 @@ mod tests {
     fn a_header_drag_that_returns_to_its_own_slot_records_no_undo_step(cx: &mut TestAppContext) {
         let (window, project, comp_id, a, b) = setup(cx);
         let order = |cx: &mut TestAppContext| {
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layers
@@ -8282,9 +8255,9 @@ mod tests {
                 panel.drag_ended(cx);
             })
             .unwrap();
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let ids: Vec<LayerId> = project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .layers
@@ -8304,7 +8277,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::update_layer(project.document(), comp, lid, |l| {
+            let doc = ravel_ui::document::update_layer(project.document(cx), comp, lid, |l| {
                 let mut curve = KeyframeCurve::new();
                 curve.insert(0, 0.0, Interpolation::Linear);
                 curve.insert(10, 100.0, Interpolation::Linear);
@@ -8332,9 +8305,9 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let layer = project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .get_layer(layer_id)
@@ -8352,9 +8325,9 @@ mod tests {
         });
 
         project.update(cx, |project, cx| assert!(project.undo(cx)));
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let layer = project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .get_layer(layer_id)
@@ -8382,7 +8355,7 @@ mod tests {
     ) -> PropertyRowId {
         let node_id = NodeId::next();
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::update_layer(project.document(), comp, lid, |l| {
+            let doc = ravel_ui::document::update_layer(project.document(cx), comp, lid, |l| {
                 let mut steps = ravel_core::animation::step::StepCurve::new("a".to_string());
                 steps.insert(10, "b".to_string());
                 steps.insert(20, "c".to_string());
@@ -8452,9 +8425,9 @@ mod tests {
             })
             .unwrap();
 
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let layer = project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .get_layer(layer_id)
@@ -8725,8 +8698,11 @@ mod tests {
         let (window, project, comp_id, layer_id, _b) = setup(cx);
         let row = PropertyRowId::Shell(PropertyGroup::Position);
         project.update(cx, |project, cx| {
-            let doc =
-                ravel_ui::document::update_layer(project.document(), comp_id, layer_id, |layer| {
+            let doc = ravel_ui::document::update_layer(
+                project.document(cx),
+                comp_id,
+                layer_id,
+                |layer| {
                     let mut curve = KeyframeCurve::new();
                     curve.insert_keyframe(
                         ravel_core::animation::curve::Keyframe::new(0, 0.0, Interpolation::Bezier)
@@ -8742,8 +8718,9 @@ mod tests {
                     );
                     curve.insert(20, 100.0, Interpolation::Linear);
                     layer.transform.position[0] = AnimationChannel::keyframes(curve);
-                })
-                .unwrap();
+                },
+            )
+            .unwrap();
             project.commit_document(doc, InvalidationHint::None, cx);
         });
         let channel = TimelineChannelRef {
@@ -9051,7 +9028,7 @@ mod tests {
 
         cx.dispatch_action(window.into(), crate::workspace::TimelineRevealPosition);
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert_eq!(
                     panel.state.reveal_filters(),
                     &HashSet::from([RevealFilter::Group(PropertyGroup::Position)])
@@ -9062,7 +9039,7 @@ mod tests {
         // The same action again clears it, the way pressing the key twice does.
         cx.dispatch_action(window.into(), crate::workspace::TimelineRevealPosition);
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert!(panel.state.reveal_filters().is_empty());
             })
             .unwrap();
@@ -9182,7 +9159,7 @@ mod tests {
         add_position_x_keys(&project, comp_id, a, cx);
         let row = PropertyRowId::Shell(PropertyGroup::Position);
         project.update(cx, |project, cx| {
-            let doc = update_layer(project.document(), comp_id, a, |layer| {
+            let doc = update_layer(project.document(cx), comp_id, a, |layer| {
                 keyframes::insert_keyframe(layer, &row, 0, 20);
                 keyframes::set_channel_value(layer, &row, 0, 20, 200.0);
             })
@@ -9255,7 +9232,7 @@ mod tests {
             })
             .unwrap();
         project.update(cx, |project, cx| {
-            let doc = update_layer(project.document(), comp_id, a, |layer| {
+            let doc = update_layer(project.document(cx), comp_id, a, |layer| {
                 keyframes::remove_keyframe(layer, &row, 0, 0);
             })
             .unwrap();
@@ -9329,7 +9306,7 @@ mod tests {
             .unwrap();
         sync(window, cx);
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 let comp_id = panel.state.comp_id().expect("an active composition");
                 panel
                     .scrubs
@@ -9373,7 +9350,7 @@ mod tests {
 
         // 5px over a 4000-unit UI span (200px sweeps it) is +100.
         drag(&scrub, 5.0, cx);
-        let live = scrub.read_with(cx, |state, _| state.value());
+        let live = scrub.read_with(cx, |state, _cx| state.value());
         assert!(
             (live - 100.0).abs() < 1e-3,
             "the drag moved the value: {live}"
@@ -9460,7 +9437,7 @@ mod tests {
 
         // The live change reaches the document, whose observer syncs the panel.
         drag(&scrub, 5.0, cx);
-        let live = scrub.read_with(cx, |state, _| state.value());
+        let live = scrub.read_with(cx, |state, _cx| state.value());
         window
             .read_with(cx, |panel, cx| {
                 let bound = panel
@@ -9506,7 +9483,7 @@ mod tests {
         };
         let scrub = channel_scrub_widget(&window, &channel, cx);
         drag(&scrub, 5.0, cx);
-        let live = scrub.read_with(cx, |state, _| state.value());
+        let live = scrub.read_with(cx, |state, _cx| state.value());
 
         // A reveal filter drops the row: this is the last sync the gesture
         // will ever see.
@@ -9521,11 +9498,11 @@ mod tests {
         cx.run_until_parked();
 
         assert!(
-            !scrub.read_with(cx, |state, _| state.is_dragging()),
+            !scrub.read_with(cx, |state, _cx| state.is_dragging()),
             "the stranded gesture is ended, not left dragging"
         );
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert!(
                     !panel.scrubs.contains_key(&(comp_id, channel.clone())),
                     "and its binding is gone once the commit has landed"
@@ -9691,7 +9668,7 @@ mod tests {
         cx.run_until_parked();
 
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert!(
                     panel.scrubs.is_empty(),
                     "drawing the panel created {} scrub widget(s)",
@@ -9733,9 +9710,9 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
 
-        assert!(!scrub.read_with(cx, |state, _| state.is_dragging()));
+        assert!(!scrub.read_with(cx, |state, _cx| state.is_dragging()));
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert!(
                     panel.scrubs.is_empty(),
                     "the binding goes with the gesture, commit or no commit"
@@ -9779,10 +9756,10 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
 
-        assert!(!scrub.read_with(cx, |state, _| state.is_dragging()));
+        assert!(!scrub.read_with(cx, |state, _cx| state.is_dragging()));
         let ended = scrub.entity_id();
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 // The row is still on screen, so the sync that follows the
                 // lock builds it a fresh widget — but the one that carried the
                 // gesture is gone, and so is the frame it captured.
@@ -9822,7 +9799,7 @@ mod tests {
         };
         let scrub = channel_scrub_widget(&window, &channel, cx);
         drag(&scrub, 5.0, cx);
-        let live = scrub.read_with(cx, |state, _| state.value());
+        let live = scrub.read_with(cx, |state, _cx| state.value());
         drop(scrub);
 
         // The pane goes away with the pointer still down.
@@ -9911,7 +9888,7 @@ mod tests {
         };
         let scrub = channel_scrub_widget(&window, &channel, cx);
         drag(&scrub, 5.0, cx);
-        let live = scrub.read_with(cx, |state, _| state.value());
+        let live = scrub.read_with(cx, |state, _cx| state.value());
 
         window
             .update(cx, |panel, _window, cx| panel.toggle_lock(a, cx))
@@ -9919,7 +9896,7 @@ mod tests {
         cx.run_until_parked();
 
         assert!(
-            !scrub.read_with(cx, |state, _| state.is_dragging()),
+            !scrub.read_with(cx, |state, _cx| state.is_dragging()),
             "the gesture is ended, not left half-applied"
         );
         assert!(layer(&project, comp_id, a, cx).locked);
@@ -9954,7 +9931,7 @@ mod tests {
         };
         let scrub = channel_scrub_widget(&window, &channel, cx);
         drag(&scrub, 5.0, cx);
-        let live = scrub.read_with(cx, |state, _| state.value());
+        let live = scrub.read_with(cx, |state, _cx| state.value());
 
         // Delete the *other* layer, so the scrubbed one survives and its step
         // can be inspected.
@@ -9964,7 +9941,7 @@ mod tests {
         cx.run_until_parked();
 
         assert!(
-            !scrub.read_with(cx, |state, _| state.is_dragging()),
+            !scrub.read_with(cx, |state, _cx| state.is_dragging()),
             "the gesture is ended, not left half-applied"
         );
 
@@ -10013,7 +9990,7 @@ mod tests {
         sync(&window, cx);
 
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert_eq!(
                     panel.scrubs.keys().collect::<Vec<_>>(),
                     vec![&(comp_id, opacity.clone())],
@@ -10023,12 +10000,12 @@ mod tests {
             .unwrap();
 
         let scrub = window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 panel.scrubs[&(comp_id, opacity.clone())].state.clone()
             })
             .unwrap();
         assert_eq!(
-            scrub.read_with(cx, |state, _| state.value()),
+            scrub.read_with(cx, |state, _cx| state.value()),
             100.0,
             "opacity reads as a percentage"
         );
@@ -10077,7 +10054,7 @@ mod tests {
                 300,
             )
             .add_layer(Layer::new(a, "unrelated", stub_network()).with_time(0, 0, 100));
-            let mut doc = project.document().clone();
+            let mut doc = project.document(cx).clone();
             doc.compositions
                 .insert(new_comp_id, std::sync::Arc::new(comp));
             project.commit_document(doc, InvalidationHint::Structural, cx);
@@ -10088,7 +10065,7 @@ mod tests {
         sync(&window, cx);
 
         let fresh = window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert!(
                     !panel.scrubs.contains_key(&(comp_id, channel.clone())),
                     "the composition left behind keeps no binding"
@@ -10154,8 +10131,8 @@ mod tests {
             keyframes::has_keyframe_at(&l, &row, 0, 10),
             "Delete was aimed at the clicked layer, not at a stale keyframe"
         );
-        project.read_with(cx, |project, _| {
-            let comp = project.document().get_composition(comp_id).unwrap();
+        project.read_with(cx, |project, cx| {
+            let comp = project.document(cx).get_composition(comp_id).unwrap();
             assert!(comp.get_layer(b).is_none(), "the clicked layer is deleted");
             assert!(comp.get_layer(a).is_some(), "and the other one stands");
         });
@@ -10201,7 +10178,7 @@ mod tests {
     fn keyframe_hit_test_uses_comp_frame_with_in_offset(cx: &mut TestAppContext) {
         let (window, project, comp_id, a, _b) = setup(cx);
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::update_layer(project.document(), comp_id, a, |l| {
+            let doc = ravel_ui::document::update_layer(project.document(cx), comp_id, a, |l| {
                 l.start_frame = 10;
                 l.in_frame = 5;
                 l.out_frame = 105;
@@ -10336,7 +10313,7 @@ mod tests {
         add_position_x_keys(&project, comp_id, a, cx); // local keys at 0, 10
         // Offset the layer: local 0 → comp 5, local 10 → comp 15.
         project.update(cx, |project, cx| {
-            let doc = update_layer(project.document(), comp_id, a, |l| {
+            let doc = update_layer(project.document(cx), comp_id, a, |l| {
                 l.start_frame = 10;
                 l.in_frame = 5;
                 l.out_frame = 105;
@@ -10439,7 +10416,7 @@ mod tests {
         let c = project.update(cx, |project, cx| {
             let c = LayerId::next();
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 comp_id,
                 Layer::new(c, "C", stub_network()).with_time(0, 0, 100),
             )
@@ -10589,7 +10566,7 @@ mod tests {
         let c = project.update(cx, |project, cx| {
             let c = LayerId::next();
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 comp_id,
                 Layer::new(c, "C", stub_network()).with_time(0, 0, 100),
             )
@@ -10599,9 +10576,9 @@ mod tests {
         });
         cx.run_until_parked();
         let layers = |cx: &mut TestAppContext| {
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layers
@@ -10664,9 +10641,9 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
 
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let layers: Vec<LayerId> = project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .layers
@@ -10730,9 +10707,9 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
 
-        let layers: Vec<LayerId> = project.read_with(cx, |project, _| {
+        let layers: Vec<LayerId> = project.read_with(cx, |project, cx| {
             project
-                .document()
+                .document(cx)
                 .get_composition(comp_id)
                 .unwrap()
                 .layers
@@ -10752,10 +10729,10 @@ mod tests {
 
         project.update(cx, |project, cx| assert!(project.undo(cx)));
         cx.run_until_parked();
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert_eq!(
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layers
@@ -10936,7 +10913,7 @@ mod tests {
         cx.run_until_parked();
 
         let (graph_origin, graph_size) = window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 (panel.area_origin.get(), panel.graph_area_size.get())
             })
             .unwrap();
@@ -10969,19 +10946,19 @@ mod tests {
         // What the axis follows while it is auto, which is where the zoom
         // starts from.
         let auto = window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 curve_value_bounds(&selected_timeline_curves(&panel.state))
                     .unwrap_or((-CURVE_DEGENERATE_MARGIN, CURVE_DEGENERATE_MARGIN))
             })
             .unwrap();
         let range = |cx: &mut TestAppContext| {
             window
-                .read_with(cx, |panel, _| panel.curve_value_range)
+                .read_with(cx, |panel, _cx| panel.curve_value_range)
                 .unwrap()
         };
         let pixels_per_frame = |cx: &mut TestAppContext| {
             window
-                .read_with(cx, |panel, _| panel.state.pixels_per_frame())
+                .read_with(cx, |panel, _cx| panel.state.pixels_per_frame())
                 .unwrap()
         };
         assert!(range(cx).is_auto(), "the axis starts on the data");
@@ -11158,9 +11135,9 @@ mod tests {
         cx.run_until_parked();
 
         let ranges = |cx: &mut TestAppContext| -> Vec<(i64, i64)> {
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layers
@@ -11190,9 +11167,9 @@ mod tests {
     fn a_split_outside_the_layer_or_on_a_locked_one_does_nothing(cx: &mut TestAppContext) {
         let (window, project, comp_id, a, _b) = setup(cx);
         let layer_count = |cx: &mut TestAppContext| {
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 project
-                    .document()
+                    .document(cx)
                     .get_composition(comp_id)
                     .unwrap()
                     .layers

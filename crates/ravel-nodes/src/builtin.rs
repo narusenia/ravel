@@ -3746,25 +3746,29 @@ fn shape_grid() -> NodeTemplate {
 }
 
 fn shape_custom_path() -> NodeTemplate {
-    NodeTemplate::new("shape.custom_path", "Custom Path", NodeCategory::Geometry)
-        .with_output(OutputPort {
-            name: "output".into(),
-            data_type: DataTypeId::GEOMETRY,
-        })
-        // Pen-tool output (REQ-UI-011): control points with bezier tangent
-        // offsets (zero tangent = corner). Read-only in Properties.
-        .with_param(Parameter {
-            key: "points".into(),
-            value: ParameterValue::PathPoints(Vec::new()),
-        })
-        .with_param(Parameter {
-            key: "closed".into(),
-            value: ParameterValue::Bool(false),
-        })
-        // The control points *are* where this node is, and REQ-UI-011 already
-        // moves a `PathPoints` node by shifting all of them; the section adds the
-        // rotation and scale a path had to borrow a `geometry.transform` for.
-        .with_transform_section()
+    NodeTemplate::new(
+        crate::keys::TYPE_SHAPE_CUSTOM_PATH,
+        "Custom Path",
+        NodeCategory::Geometry,
+    )
+    .with_output(OutputPort {
+        name: crate::keys::PORT_OUTPUT.into(),
+        data_type: DataTypeId::GEOMETRY,
+    })
+    // Pen-tool output (REQ-UI-011): control points with bezier tangent
+    // offsets (zero tangent = corner). Read-only in Properties.
+    .with_param(Parameter {
+        key: crate::keys::PARAM_POINTS.into(),
+        value: ParameterValue::PathPoints(Vec::new()),
+    })
+    .with_param(Parameter {
+        key: crate::keys::PARAM_CLOSED.into(),
+        value: ParameterValue::Bool(false),
+    })
+    // The control points *are* where this node is, and REQ-UI-011 already
+    // moves a `PathPoints` node by shifting all of them; the section adds the
+    // rotation and scale a path had to borrow a `geometry.transform` for.
+    .with_transform_section()
 }
 
 /// `text.font`: resolves a family, weight, and style into a font face.

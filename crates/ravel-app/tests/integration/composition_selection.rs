@@ -48,7 +48,7 @@ fn add_composition(
         let id = CompId::next();
         let comp = Composition::new(id, "Other", (1280, 720), FrameRate::new(24, 1), 120)
             .add_layer(Layer::new(layer, "Solid", Graph::new()).with_time(0, 0, 120));
-        let mut doc = project.document().clone();
+        let mut doc = project.document(cx).clone();
         doc.compositions.insert(id, std::sync::Arc::new(comp));
         project.commit_document(doc, InvalidationHint::Structural, cx);
         id
@@ -62,7 +62,7 @@ fn startup_activates_the_document_root_composition(cx: &mut TestAppContext) {
     let project = project(cx);
 
     project.read_with(cx, |project, cx| {
-        let root = project.document().root_comp;
+        let root = project.document(cx).root_comp;
         assert!(root.is_some());
         assert_eq!(panels::active_composition(cx), root);
         assert_eq!(
@@ -84,7 +84,7 @@ fn switching_the_active_composition_leaves_the_document_alone(cx: &mut TestAppCo
     let project = project(cx);
     let layer = LayerId::next();
     let other = add_composition(&project, cx, layer);
-    let root = project.read_with(cx, |project, _| project.document().root_comp.unwrap());
+    let root = project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap());
 
     // A selection in the root composition, with the Properties panel on it.
     cx.update(|cx| {
@@ -98,7 +98,7 @@ fn switching_the_active_composition_leaves_the_document_alone(cx: &mut TestAppCo
         );
     });
 
-    let before = project.read_with(cx, |project, _| project.document().clone());
+    let before = project.read_with(cx, |project, cx| project.document(cx).clone());
     project.update(cx, |project, cx| {
         assert_eq!(
             project.playback_params(cx),
@@ -111,12 +111,12 @@ fn switching_the_active_composition_leaves_the_document_alone(cx: &mut TestAppCo
             "the playback clock follows the active composition"
         );
         assert_eq!(
-            project.document().root_comp,
+            project.document(cx).root_comp,
             Some(root),
             "a UI switch must not rewrite the document root"
         );
         assert!(
-            *project.document() == before,
+            *project.document(cx) == before,
             "a UI switch must not edit the document at all — no undo step, \
              no saved diff"
         );
@@ -256,7 +256,7 @@ fn the_loop_range_follows_the_active_composition(cx: &mut TestAppContext) {
     });
 
     // And switching back restores the range that belongs to that composition.
-    let root = project.read_with(cx, |project, _| project.document().root_comp.unwrap());
+    let root = project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap());
     project.update(cx, |project, cx| {
         project.set_active_composition(Some(root), cx)
     });
@@ -277,7 +277,7 @@ fn the_loop_range_follows_the_active_composition(cx: &mut TestAppContext) {
 fn the_active_composition_is_restored_by_a_save_and_load(cx: &mut TestAppContext) {
     let project = project(cx);
     let other = add_composition(&project, cx, LayerId::next());
-    let root = project.read_with(cx, |project, _| project.document().root_comp.unwrap());
+    let root = project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap());
 
     let dir = std::env::temp_dir().join(format!("ravel_ui_state_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -307,7 +307,7 @@ fn the_active_composition_is_restored_by_a_save_and_load(cx: &mut TestAppContext
             Some(other),
             "the saved session's composition, not the document root"
         );
-        assert_eq!(project.document().root_comp, Some(root));
+        assert_eq!(project.document(cx).root_comp, Some(root));
         // The invariant holds across the restore.
         assert_eq!(panels::layer_selection(cx).comp(), Some(other));
         assert!(panels::layer_selection(cx).is_empty());
@@ -325,9 +325,9 @@ fn the_active_composition_is_restored_by_a_save_and_load(cx: &mut TestAppContext
 fn a_deleted_layer_leaves_the_selection_without_any_panel(cx: &mut TestAppContext) {
     let project = project(cx);
     let (comp, kept, removed) = project.update(cx, |project, cx| {
-        let comp = project.document().root_comp.expect("root comp");
+        let comp = project.document(cx).root_comp.expect("root comp");
         let (kept, removed) = (LayerId::next(), LayerId::next());
-        let mut doc = project.document().clone();
+        let mut doc = project.document(cx).clone();
         for (id, name) in [(kept, "Kept"), (removed, "Removed")] {
             doc = ravel_ui::document::add_layer(
                 &doc,
@@ -352,7 +352,7 @@ fn a_deleted_layer_leaves_the_selection_without_any_panel(cx: &mut TestAppContex
     });
 
     project.update(cx, |project, cx| {
-        let doc = ravel_ui::document::remove_layer(project.document(), comp, removed).unwrap();
+        let doc = ravel_ui::document::remove_layer(project.document(cx), comp, removed).unwrap();
         project.commit_document(doc, InvalidationHint::Structural, cx);
     });
 
@@ -405,7 +405,7 @@ fn losing_the_active_composition_empties_the_selection(cx: &mut TestAppContext) 
     // The composition disappears without anyone handing the active id over —
     // what an undo past `create_composition` does.
     project.update(cx, |project, cx| {
-        let doc = ravel_ui::document::remove_composition(project.document(), other).unwrap();
+        let doc = ravel_ui::document::remove_composition(project.document(cx), other).unwrap();
         project.commit_document(doc, InvalidationHint::Structural, cx);
     });
 
@@ -434,7 +434,7 @@ fn losing_the_active_composition_empties_the_selection(cx: &mut TestAppContext) 
 fn a_replaced_document_activates_its_own_root(cx: &mut TestAppContext) {
     let project = project(cx);
     let (old_root, layer) = (
-        project.read_with(cx, |project, _| project.document().root_comp.unwrap()),
+        project.read_with(cx, |project, cx| project.document(cx).root_comp.unwrap()),
         LayerId::next(),
     );
     cx.update(|cx| panels::set_layer_selection(vec![layer], cx));
@@ -442,7 +442,7 @@ fn a_replaced_document_activates_its_own_root(cx: &mut TestAppContext) {
     project.update(cx, |project, cx| project.new_document(cx));
 
     project.read_with(cx, |project, cx| {
-        let root = project.document().root_comp.expect("a fresh root comp");
+        let root = project.document(cx).root_comp.expect("a fresh root comp");
         assert_ne!(root, old_root);
         assert_eq!(panels::active_composition(cx), Some(root));
         let selection = panels::layer_selection(cx);

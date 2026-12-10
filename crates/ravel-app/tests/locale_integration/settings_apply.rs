@@ -222,7 +222,7 @@ fn a_project_layer_edit_survives_a_save_and_open(cx: &mut TestAppContext) {
         );
     });
     assert!(
-        project.read_with(cx, |project, _| project.is_dirty()),
+        project.read_with(cx, |project, cx| project.is_dirty(cx)),
         "the unsaved settings change is an unsaved change"
     );
 
@@ -230,7 +230,7 @@ fn a_project_layer_edit_survives_a_save_and_open(cx: &mut TestAppContext) {
         project.save_project_to(project_path.clone(), None, cx)
     });
     cx.run_until_parked();
-    assert!(!project.read_with(cx, |project, _| project.is_dirty()));
+    assert!(!project.read_with(cx, |project, cx| project.is_dirty(cx)));
 
     let reopened = ProjectFile::load(&project_path).unwrap();
     assert_eq!(

@@ -69,8 +69,8 @@ use ravel_ui::properties::composition::{apply_composition_field, sections_for_co
 use ravel_ui::properties::exposed::{ExposedRow, exposed_section};
 use ravel_ui::properties::expression::{self, ExpressionScope};
 use ravel_ui::properties::layer::{
-    CUSTOM_FIELD_PREFIX, apply_layer_field, layer_field_keyframed, sections_for_layer,
-    sections_for_layers, toggle_layer_keyframe,
+    apply_layer_field, layer_field_keyframed, sections_for_layer, sections_for_layers,
+    toggle_layer_keyframe,
 };
 use ravel_ui::properties::media_asset::{
     SECTION_FILE, apply_media_asset_field, sections_for_media_asset,
@@ -98,21 +98,7 @@ use ravel_widgets::{
 
 use super::{PropertiesTarget, port_error_message};
 
-/// Localized display label for a property field key. Custom In-node
-/// parameters show their bare name; other unknown keys (dynamic node
-/// parameters) fall back to the key rather than the lookup path.
-pub(crate) fn field_label(key: &str) -> String {
-    if let Some(name) = key.strip_prefix(CUSTOM_FIELD_PREFIX) {
-        return name.to_string();
-    }
-    let lookup = format!("properties.field.{key}");
-    let translated = ravel_i18n::translate(&lookup);
-    if translated == lookup {
-        key.to_string()
-    } else {
-        translated
-    }
-}
+pub(crate) use super::shared::field_label;
 
 /// Display text of a read-only value. `ravel-ui` has no i18n dependency, so a
 /// value that names a *state* rather than carrying data (a merged boolean of a
@@ -2020,24 +2006,9 @@ fn exposed_error_message(err: &ExposedParameterError) -> SharedString {
 /// the commit is debounced (matching the scrub-gesture undo granularity).
 const COLOR_COMMIT_QUIET: std::time::Duration = std::time::Duration::from_millis(300);
 
-/// Working-space colour → the picker's display-referred `Hsla`.
-///
-/// Parameter colours are linear light from `.ravprj` v8 on (`CM-2`); a colour
-/// picker — its swatch, its sliders and its hex field — is a display, so it
-/// gets the display encoding, exactly like the viewer. Without this a
-/// migrated project would show every colour far darker than it renders.
-/// [`rgba_from_hsla`] is the inverse and the two must stay a pair.
-fn hsla_from_rgba(r: f32, g: f32, b: f32, a: f32) -> Hsla {
-    let display = ColorSpace::DISPLAY.from_linear([r, g, b]);
-    gpui::rgb_to_hsla(Rgba::new(display[0], display[1], display[2], a))
-}
-
-/// The picker's display-referred value → a working-space colour.
-fn rgba_from_hsla(hsla: Hsla) -> [f32; 4] {
-    let rgba = gpui::hsla_to_rgba(hsla);
-    let linear = ColorSpace::DISPLAY.to_linear([rgba.color.red, rgba.color.green, rgba.color.blue]);
-    [linear[0], linear[1], linear[2], rgba.alpha]
-}
+use super::shared::{
+    hsla_from_linear_rgba as hsla_from_rgba, linear_rgba_from_hsla as rgba_from_hsla,
+};
 
 /// What kind of target the current widgets were built for. Same-identity
 /// target updates (undo refresh, live document sync) update values in place
@@ -2289,8 +2260,10 @@ pub struct PropertiesGpuiPanel {
     selection_sub: Subscription,
     #[allow(dead_code)]
     project_sub: Option<Subscription>,
-    /// Gate for the observer above (see [`super::MirrorEpoch`]).
-    mirror_epoch: super::MirrorEpoch,
+    /// Records skipped document notifications while hidden behind another tab.
+    doc_dirty_while_hidden: bool,
+    /// Records skipped playhead ticks while hidden behind another tab.
+    playhead_dirty_while_hidden: bool,
     /// Whether anything the panel currently shows is sampled at the playhead
     /// frame — an animated channel, an expression, a driven parameter.
     ///
@@ -2339,14 +2312,12 @@ impl PropertiesGpuiPanel {
                 if same {
                     this.target = target;
                     if super::is_instance_visible(instance, cx) {
-                        let epoch = this
-                            .project
-                            .as_ref()
-                            .map(|project| project.read(cx).mirror_epoch());
-                        match epoch {
-                            Some(epoch) if !this.mirror_epoch.advanced(epoch) => {}
-                            _ => this.refresh_values_checked(cx),
+                        if this.doc_dirty_while_hidden {
+                            this.doc_dirty_while_hidden = false;
+                            this.refresh_values_checked(cx);
                         }
+                    } else {
+                        this.doc_dirty_while_hidden = true;
                     }
                 } else {
                     this.end_gestures(cx);
@@ -2364,13 +2335,7 @@ impl PropertiesGpuiPanel {
                     this.row_heights.clear();
                     this.row_resize = None;
                     this.needs_rebuild = true;
-                    // This branch rebuilds the widgets in `render` rather than
-                    // calling `refresh_values`, so nothing here recomputes the
-                    // playhead gate. Reopening it is what keeps a switch from a
-                    // static target to an animated one from inheriting "nothing
-                    // follows the playhead" and freezing the new target's values:
-                    // the next playhead move refreshes once and settles the flag on
-                    // what is actually on screen.
+                    this.doc_dirty_while_hidden = !super::is_instance_visible(instance, cx);
                     this.playhead_sensitive = true;
                 }
                 cx.notify();
@@ -2381,23 +2346,18 @@ impl PropertiesGpuiPanel {
         // semantics as a same-target republish, so an in-flight scrub
         // gesture is never destroyed.
         let project_sub = project.as_ref().map(|project| {
-            cx.observe(project, move |this: &mut Self, project, cx| {
+            let doc_entity = project.read(cx).document_entity().clone();
+            cx.observe(&doc_entity, move |this: &mut Self, _doc, cx| {
                 if matches!(this.target, PropertiesTarget::Empty) {
                     return;
                 }
                 // Behind another tab nobody can read these values, so the
-                // resolve waits for the panel to come back — *before* the
-                // epoch gate below, so the skipped change stays owed.
+                // resolve waits for the panel to come back.
                 if !super::is_instance_visible(instance, cx) {
+                    this.doc_dirty_while_hidden = true;
                     return;
                 }
-                // Re-resolving every section is what makes this expensive, and
-                // a notify that left the document alone cannot have changed a
-                // value. The target-republish and playhead paths below are
-                // separate and stay unconditional.
-                if !this.mirror_epoch.advanced(project.read(cx).mirror_epoch()) {
-                    return;
-                }
+                this.doc_dirty_while_hidden = false;
                 this.refresh_values_checked(cx);
                 cx.notify();
             })
@@ -2411,20 +2371,15 @@ impl PropertiesGpuiPanel {
                 if matches!(this.target, PropertiesTarget::Empty) {
                     return;
                 }
-                // Playback behind another tab paints nothing here. Unlike the
-                // document paths there is no epoch to leave alone: the forced
-                // sync on the way back re-samples at whatever frame the playhead
-                // has reached by then.
-                if !super::is_instance_visible(instance, cx) {
-                    return;
-                }
-                // Nothing on display is sampled at the playhead, so moving it
-                // cannot change a value, a ◆/◇ state or a string. Re-resolving the
-                // target here is what made a paused-looking panel cost a full
-                // section rebuild on every playback frame (`MED-UI-02`).
                 if !this.playhead_sensitive {
                     return;
                 }
+                // Playback behind another tab paints nothing here.
+                if !super::is_instance_visible(instance, cx) {
+                    this.playhead_dirty_while_hidden = true;
+                    return;
+                }
+                this.playhead_dirty_while_hidden = false;
                 this.refresh_values(cx);
                 cx.notify();
             });
@@ -2435,14 +2390,12 @@ impl PropertiesGpuiPanel {
             if matches!(this.target, PropertiesTarget::Empty) {
                 return;
             }
-            // Adopt the epoch of what is being resolved now, so the next
-            // document notify is gated as usual instead of resolving twice.
-            if let Some(project) = this.project.clone() {
-                let epoch = project.read(cx).mirror_epoch();
-                this.mirror_epoch.advanced(epoch);
+            if this.doc_dirty_while_hidden || this.playhead_dirty_while_hidden {
+                this.doc_dirty_while_hidden = false;
+                this.playhead_dirty_while_hidden = false;
+                this.refresh_values_checked(cx);
+                cx.notify();
             }
-            this.refresh_values_checked(cx);
-            cx.notify();
         });
 
         let focus_handle = cx.focus_handle();
@@ -2450,7 +2403,7 @@ impl PropertiesGpuiPanel {
 
         let registry = project
             .as_ref()
-            .map(|project| project.read(cx).shared_registry())
+            .map(|project| project.read(cx).shared_registry(cx))
             .unwrap_or_else(|| {
                 let mut registry = NodeRegistry::new();
                 register_builtins(&mut registry);
@@ -2506,7 +2459,8 @@ impl PropertiesGpuiPanel {
             selection_sub,
             collapsed_groups_sub,
             project_sub,
-            mirror_epoch: super::MirrorEpoch::default(),
+            doc_dirty_while_hidden: false,
+            playhead_dirty_while_hidden: false,
             playhead_sensitive: true,
             playback_sub,
             visibility_sub,
@@ -2687,7 +2641,7 @@ impl PropertiesGpuiPanel {
             return;
         };
         project.update(cx, |project, cx| {
-            let live = project.document().clone();
+            let live = project.document(cx).clone();
             // The document is unchanged by this call, so nothing needs
             // re-evaluating: only the undo step is new.
             project.commit_document(live, InvalidationHint::None, cx);
@@ -2714,7 +2668,7 @@ impl PropertiesGpuiPanel {
             .project
             .as_ref()?
             .read(cx)
-            .document()
+            .document(cx)
             .get_composition(*comp_id)?
             .clone();
         let layer = comp.get_layer(*layer_id)?.clone();
@@ -2732,7 +2686,7 @@ impl PropertiesGpuiPanel {
             self.project
                 .as_ref()?
                 .read(cx)
-                .document()
+                .document(cx)
                 .get_media_asset(audio.asset_id)?
                 .metadata
                 .clone(),
@@ -2750,7 +2704,7 @@ impl PropertiesGpuiPanel {
             .project
             .as_ref()?
             .read(cx)
-            .document()
+            .document(cx)
             .get_composition(*comp_id)?
             .clone();
         let layers: Vec<Layer> = layer_ids
@@ -2773,7 +2727,7 @@ impl PropertiesGpuiPanel {
         let PropertiesTarget::Nodes { network, ids } = &self.target else {
             return None;
         };
-        let document = self.project.as_ref()?.read(cx).document();
+        let document = self.project.as_ref()?.read(cx).document(cx);
         let graph = resolve_network(document, network)?;
         let nodes: Vec<Arc<Node>> = ids
             .iter()
@@ -2802,7 +2756,7 @@ impl PropertiesGpuiPanel {
             let PropertiesTarget::Nodes { network, .. } = &self.target else {
                 return None;
             };
-            let document = self.project.as_ref()?.read(cx).document();
+            let document = self.project.as_ref()?.read(cx).document(cx);
             let comp = document.get_composition(network.comp)?;
             Some(EvalContext::new(
                 Self::playback_frame(cx),
@@ -2869,7 +2823,7 @@ impl PropertiesGpuiPanel {
             .project
             .as_ref()?
             .read(cx)
-            .document()
+            .document(cx)
             .get_composition(*comp_id)?;
         Some(CompositionSettings::from_composition(comp))
     }
@@ -2905,9 +2859,9 @@ impl PropertiesGpuiPanel {
             InvalidationHint::Structural
         };
         project.update(cx, |project, cx| {
-            let Some(doc) =
-                update_composition(project.document(), comp_id, |comp| settings.apply_to(comp))
-            else {
+            let Some(doc) = update_composition(project.document(cx), comp_id, |comp| {
+                settings.apply_to(comp)
+            }) else {
                 return;
             };
             if commit {
@@ -2928,7 +2882,7 @@ impl PropertiesGpuiPanel {
         self.project
             .as_ref()?
             .read(cx)
-            .document()
+            .document(cx)
             .get_media_asset(*id)
             .cloned()
     }
@@ -2956,12 +2910,15 @@ impl PropertiesGpuiPanel {
         let Some(mut entry) = self.resolved_media_asset(cx) else {
             return;
         };
-        let root = project.read(cx).project_root();
+        let root = project.read(cx).project_root(cx);
         if !apply_media_asset_field(&mut entry, key, &value, root.as_deref()) {
             return;
         }
         project.update(cx, |project, cx| {
-            let doc = project.document().clone().with_media_asset_entry(id, entry);
+            let doc = project
+                .document(cx)
+                .clone()
+                .with_media_asset_entry(id, entry);
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
     }
@@ -2987,7 +2944,7 @@ impl PropertiesGpuiPanel {
         // the layer's timing come from the live document at call time.
         let Some(layer) = project
             .read(cx)
-            .document()
+            .document(cx)
             .get_composition(comp_id)
             .and_then(|comp| comp.get_layer(layer_id))
             .cloned()
@@ -3004,7 +2961,7 @@ impl PropertiesGpuiPanel {
         let key = key.to_string();
         project.update(cx, |project, cx| {
             let mut applied = false;
-            let doc = update_layer(project.document(), comp_id, layer_id, |l| {
+            let doc = update_layer(project.document(cx), comp_id, layer_id, |l| {
                 applied = apply_layer_field(l, &key, &value, local_frame);
             });
             let Some(doc) = doc else {
@@ -3038,7 +2995,7 @@ impl PropertiesGpuiPanel {
         };
         let Some(layer) = project
             .read(cx)
-            .document()
+            .document(cx)
             .get_composition(comp_id)
             .and_then(|comp| comp.get_layer(layer_id))
             .cloned()
@@ -3052,7 +3009,7 @@ impl PropertiesGpuiPanel {
             let mut toggled = false;
             // Apply to the document's latest layer: the local frame is
             // derived from its current timing.
-            let doc = update_layer(project.document(), comp_id, layer_id, |l| {
+            let doc = update_layer(project.document(cx), comp_id, layer_id, |l| {
                 let local_frame = layer_local_frame(l, frame);
                 toggled = toggle_layer_keyframe(l, &key, local_frame).is_some();
             });
@@ -3395,7 +3352,7 @@ impl PropertiesGpuiPanel {
             return std::collections::HashMap::new();
         };
         let frame = self.node_frame(cx);
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         sections
             .iter()
             .flat_map(|section| &section.fields)
@@ -3441,11 +3398,11 @@ impl PropertiesGpuiPanel {
         };
         let mut refusal = None;
         project.update(cx, |project, cx| {
-            let mut declarations = project.document().exposed_parameters.clone();
+            let mut declarations = project.document(cx).exposed_parameters.clone();
             match edit(&mut declarations) {
                 Ok(true) => {
                     let document = project
-                        .document()
+                        .document(cx)
                         .clone()
                         .with_exposed_parameters(declarations);
                     project.commit_document(document, InvalidationHint::None, cx);
@@ -3498,7 +3455,7 @@ impl PropertiesGpuiPanel {
         };
         let current = project
             .read(cx)
-            .document()
+            .document(cx)
             .exposed_parameters
             .get(name)
             .map(|declaration| declaration.description().to_string());
@@ -3556,7 +3513,7 @@ impl PropertiesGpuiPanel {
         };
         let binding = ExposedBinding::new(node_id, key);
         let frame = self.node_frame(cx);
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         if document.exposed_parameters.bound_to(node_id, key).is_some() {
             self.refuse_declaration_edit("properties.exposed.error.already_exposed", cx);
             return;
@@ -3597,7 +3554,7 @@ impl PropertiesGpuiPanel {
         };
         let declared: Vec<String> = project
             .read(cx)
-            .document()
+            .document(cx)
             .exposed_parameters
             .iter()
             .filter(|declaration| {
@@ -4040,7 +3997,7 @@ impl PropertiesGpuiPanel {
                         .project
                         .as_ref()
                         .and_then(|project| {
-                            project.read(cx).document().get_composition(network.comp)
+                            project.read(cx).document(cx).get_composition(network.comp)
                         })
                         .map(|comp| &**comp);
                     let mut sections = sections_for_node(
@@ -4100,7 +4057,7 @@ impl PropertiesGpuiPanel {
             // section exists even when nothing is declared, so the list has
             // somewhere to say so.
             PropertiesTarget::Project => match &self.project {
-                Some(project) => vec![exposed_section(project.read(cx).document())],
+                Some(project) => vec![exposed_section(project.read(cx).document(cx))],
                 None => Vec::new(),
             },
         }
@@ -4121,7 +4078,7 @@ impl PropertiesGpuiPanel {
         let Some(project) = &self.project else {
             return true;
         };
-        let document = project.read(cx).document();
+        let document = project.read(cx).document(cx);
         match &self.target {
             PropertiesTarget::Empty => false,
             PropertiesTarget::Layer { comp_id, layer_id } => {
@@ -5793,10 +5750,10 @@ mod tests {
         });
 
         let (comp_id, lid) = project.update(cx, |project, cx| {
-            let comp_id = project.document().root_comp.unwrap();
+            let comp_id = project.document(cx).root_comp.unwrap();
             let lid = LayerId::next();
             let layer = Layer::new(lid, "L", network).with_time(0, 0, 300);
-            let doc = ravel_ui::document::add_layer(project.document(), comp_id, layer).unwrap();
+            let doc = ravel_ui::document::add_layer(project.document(cx), comp_id, layer).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
             (comp_id, lid)
         });
@@ -5821,9 +5778,9 @@ mod tests {
         lid: LayerId,
         cx: &mut TestAppContext,
     ) -> Layer {
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             project
-                .document()
+                .document(cx)
                 .get_composition(comp)
                 .unwrap()
                 .get_layer(lid)
@@ -5893,7 +5850,7 @@ mod tests {
         let (properties, project, comp_id, lid) = setup(cx);
         let node_id = node.id;
         project.update(cx, |project, cx| {
-            let doc = update_layer(project.document(), comp_id, lid, |layer| {
+            let doc = update_layer(project.document(cx), comp_id, lid, |layer| {
                 layer.network = layer.network.clone().add_node(node.clone()).unwrap();
             })
             .unwrap();
@@ -5936,7 +5893,7 @@ mod tests {
         node_id: NodeId,
         cx: &mut TestAppContext,
     ) -> Document {
-        let document = project.read_with(cx, |project, _| project.document().clone());
+        let document = project.read_with(cx, |project, cx| project.document(cx).clone());
         let graph = resolve_network(&document, path).expect("network").clone();
         let graph = graph
             .expose_param_port(node_id, "amount")
@@ -5973,7 +5930,7 @@ mod tests {
         node_id: NodeId,
         cx: &mut TestAppContext,
     ) -> Document {
-        let document = project.read_with(cx, |project, _| project.document().clone());
+        let document = project.read_with(cx, |project, cx| project.document(cx).clone());
         let graph = resolve_network(&document, path).expect("network").clone();
         let graph = graph.remove_node(node_id).expect("node exists");
         ravel_ui::document::replace_network(&document, path, graph).expect("replace network")
@@ -5992,8 +5949,8 @@ mod tests {
     ) {
         let (properties, project, comp_id, lid) = setup(cx);
         let path = ravel_ui::document::NetworkPath::layer(comp_id, lid);
-        let in_id = project.read_with(cx, |project, _| {
-            let graph = resolve_network(project.document(), &path).expect("network");
+        let in_id = project.read_with(cx, |project, cx| {
+            let graph = resolve_network(project.document(cx), &path).expect("network");
             net::find_in_node(graph)
                 .expect("the layer network has an In node")
                 .id
@@ -6057,8 +6014,8 @@ mod tests {
         key: &str,
         cx: &mut TestAppContext,
     ) -> ParameterValue {
-        project.read_with(cx, |project, _| {
-            resolve_network(project.document(), path)
+        project.read_with(cx, |project, cx| {
+            resolve_network(project.document(cx), path)
                 .and_then(|graph| graph.node(node_id))
                 .and_then(|node| node.parameters.iter().find(|param| param.key == key))
                 .map(|param| param.value.clone())
@@ -6078,7 +6035,7 @@ mod tests {
             let mut layer =
                 Layer::new(second, "Other", network_with_custom_param()).with_time(0, 0, 300);
             layer.muted = true;
-            let doc = ravel_ui::document::add_layer(project.document(), comp_id, layer).unwrap();
+            let doc = ravel_ui::document::add_layer(project.document(cx), comp_id, layer).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
             second
         });
@@ -6171,7 +6128,7 @@ mod tests {
     fn audio_gain_keyframe_is_one_undo_step_and_redoes(cx: &mut TestAppContext) {
         let (window, project, comp_id, lid) = setup(cx);
         project.update(cx, |project, cx| {
-            let doc = update_layer(project.document(), comp_id, lid, |layer| {
+            let doc = update_layer(project.document(cx), comp_id, lid, |layer| {
                 layer.audio = Some(AudioSource::new(ravel_core::id::AssetId::next(), 0));
             })
             .unwrap();
@@ -6236,7 +6193,7 @@ mod tests {
                 },
             ];
             let doc = project
-                .document()
+                .document(cx)
                 .clone()
                 .with_media_asset_entry(clip, entry);
             let doc = update_layer(&doc, comp_id, lid, |layer| {
@@ -6306,7 +6263,7 @@ mod tests {
         let clip = AssetId::new(7);
         project.update(cx, |project, cx| {
             let doc = project
-                .document()
+                .document(cx)
                 .clone()
                 .with_media_asset(clip, "/media/clip.mov");
             project.commit_document(doc, InvalidationHint::Structural, cx);
@@ -6319,9 +6276,9 @@ mod tests {
             .unwrap();
 
         let entry = |cx: &mut TestAppContext| {
-            project.read_with(cx, |project, _| {
+            project.read_with(cx, |project, cx| {
                 project
-                    .document()
+                    .document(cx)
                     .get_media_asset(clip)
                     .expect("the asset")
                     .clone()
@@ -6388,7 +6345,7 @@ mod tests {
         let clip = AssetId::new(11);
         project.update(cx, |project, cx| {
             let doc = project
-                .document()
+                .document(cx)
                 .clone()
                 .with_media_asset(clip, "/media/clip.mov");
             project.commit_document(doc, InvalidationHint::Structural, cx);
@@ -6416,10 +6373,10 @@ mod tests {
             shown, "/media/clip.mov",
             "the row shows the reference the document still holds"
         );
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert_eq!(
                 project
-                    .document()
+                    .document(cx)
                     .get_media_asset(clip)
                     .expect("the asset")
                     .path,
@@ -6540,7 +6497,7 @@ mod tests {
         });
         cx.run_until_parked();
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert!(
                     panel.pending_color_commit.is_none(),
                     "the switch consumed the pending commit"
@@ -6708,7 +6665,7 @@ mod tests {
         let sibling = LayerId::next();
         project.update(cx, |project, cx| {
             let doc = ravel_ui::document::add_layer(
-                project.document(),
+                project.document(cx),
                 path.comp,
                 Layer::new(sibling, "Backdrop", Graph::new()),
             )
@@ -6838,7 +6795,7 @@ mod tests {
             .unwrap();
 
         let scrub = window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 panel
                     .scrubs
                     .iter()
@@ -6854,7 +6811,7 @@ mod tests {
             state.drag_to(120.0, &gpui::Modifiers::default(), cx);
         });
         cx.run_until_parked();
-        let scrubbed = scrub.read_with(cx, |state, _| state.value());
+        let scrubbed = scrub.read_with(cx, |state, _cx| state.value());
         assert_ne!(scrubbed, 1.0, "the drag moved the value");
         assert_eq!(
             node_parameter(&project, &path, node_id, "amount", cx),
@@ -6911,7 +6868,7 @@ mod tests {
             setup_target_for_node(cx, expression_node());
         let before = node_parameter(&project, &path, node_id, "amount", cx);
         let scrub = window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 panel
                     .scrubs
                     .iter()
@@ -6968,7 +6925,7 @@ mod tests {
         let b = project.update(cx, |project, cx| {
             let b = LayerId::next();
             let layer = Layer::new(b, "B", network_with_custom_param()).with_time(0, 0, 300);
-            let doc = ravel_ui::document::add_layer(project.document(), comp_id, layer).unwrap();
+            let doc = ravel_ui::document::add_layer(project.document(cx), comp_id, layer).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
             b
         });
@@ -6985,7 +6942,7 @@ mod tests {
             .update(cx, |panel, window, cx| panel.rebuild_widgets(window, cx))
             .unwrap();
         let scrub = window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 panel
                     .scrubs
                     .iter()
@@ -7000,7 +6957,7 @@ mod tests {
             state.drag_to(120.0, &gpui::Modifiers::default(), cx);
         });
         cx.run_until_parked();
-        let scrubbed = scrub.read_with(cx, |state, _| state.value());
+        let scrubbed = scrub.read_with(cx, |state, _cx| state.value());
         assert_ne!(scrubbed, 0.0, "the drag moved the value");
 
         // The user selects another layer with the pointer still down.
@@ -7159,7 +7116,7 @@ mod tests {
             "the arrow presses never reached the document"
         );
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert!(
                     panel.pending_color_commit.is_some(),
                     "the presses committed instead of debouncing"
@@ -7477,7 +7434,7 @@ mod tests {
             .unwrap();
 
         project.update(cx, |project, cx| {
-            let doc = update_layer(project.document(), comp_id, lid, |l| {
+            let doc = update_layer(project.document(cx), comp_id, lid, |l| {
                 l.transform.position[0] = AnimationChannel::constant(42.0);
             })
             .unwrap();
@@ -7522,7 +7479,7 @@ mod tests {
         // Behind another tab: nothing is published for this instance.
         set_visible(&[], cx);
         project.update(cx, |project, cx| {
-            let doc = update_layer(project.document(), comp_id, lid, |l| {
+            let doc = update_layer(project.document(cx), comp_id, lid, |l| {
                 l.transform.position[0] = AnimationChannel::constant(42.0);
             })
             .unwrap();
@@ -7559,7 +7516,7 @@ mod tests {
     fn playback_position_updates_animated_layer_values(cx: &mut TestAppContext) {
         let (window, project, comp_id, lid) = setup(cx);
         project.update(cx, |project, cx| {
-            let doc = update_layer(project.document(), comp_id, lid, |l| {
+            let doc = update_layer(project.document(cx), comp_id, lid, |l| {
                 let mut curve = ravel_core::animation::curve::KeyframeCurve::new();
                 curve.insert(
                     0,
@@ -7610,7 +7567,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         project.update(cx, |project, cx| {
-            let doc = update_layer(project.document(), comp_id, lid, |l| {
+            let doc = update_layer(project.document(cx), comp_id, lid, |l| {
                 let mut curve = ravel_core::animation::curve::KeyframeCurve::new();
                 let linear = ravel_core::animation::interpolation::Interpolation::Linear;
                 curve.insert(0, 0.0, linear);
@@ -7653,7 +7610,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) -> Entity<ScrubInputState> {
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 panel
                     .scrubs
                     .iter()
@@ -7725,7 +7682,7 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(layer(&project, comp_id, lid, cx), before);
-        let shown = scrub.read_with(cx, |state, _| state.value());
+        let shown = scrub.read_with(cx, |state, _cx| state.value());
         assert!(
             (shown - 50.0).abs() < 1e-3,
             "the field shows the live value again once the editor closes: {shown}"
@@ -7772,7 +7729,7 @@ mod tests {
             .unwrap();
 
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::remove_layer(project.document(), comp_id, lid).unwrap();
+            let doc = ravel_ui::document::remove_layer(project.document(cx), comp_id, lid).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
 
@@ -7812,7 +7769,7 @@ mod tests {
         project.update(cx, |project, cx| {
             let lid = LayerId::next();
             let layer = Layer::new(lid, name, network_with_custom_param()).with_time(0, 0, 300);
-            let doc = ravel_ui::document::add_layer(project.document(), comp_id, layer).unwrap();
+            let doc = ravel_ui::document::add_layer(project.document(cx), comp_id, layer).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
             lid
         })
@@ -7867,8 +7824,10 @@ mod tests {
         let (window, project, comp_id, lid) = setup(cx);
         let other = add_sibling(&project, comp_id, "Parent", cx);
         project.update(cx, |project, cx| {
-            let doc =
-                update_layer(project.document(), comp_id, lid, |l| l.parent = Some(other)).unwrap();
+            let doc = update_layer(project.document(cx), comp_id, lid, |l| {
+                l.parent = Some(other)
+            })
+            .unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
 
@@ -7903,8 +7862,8 @@ mod tests {
         let (window, project, comp_id, lid) = setup(cx);
         let source = add_sibling(&project, comp_id, "Matte", cx);
         let compiled = |cx: &mut TestAppContext| {
-            let comp = project.read_with(cx, |p, _| {
-                p.document().get_composition(comp_id).unwrap().clone()
+            let comp = project.read_with(cx, |p, cx| {
+                p.document(cx).get_composition(comp_id).unwrap().clone()
             });
             let result = compile_composition(&comp, Graph::new()).unwrap();
             let has = |layer: LayerId, role: NodeRole| {
@@ -8021,8 +7980,10 @@ mod tests {
         let grandchild = add_sibling(&project, comp_id, "Grandchild", cx);
         let free = add_sibling(&project, comp_id, "Free", cx);
         project.update(cx, |project, cx| {
-            let doc =
-                update_layer(project.document(), comp_id, child, |l| l.parent = Some(lid)).unwrap();
+            let doc = update_layer(project.document(cx), comp_id, child, |l| {
+                l.parent = Some(lid)
+            })
+            .unwrap();
             let doc = update_layer(&doc, comp_id, grandchild, |l| l.parent = Some(child)).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
@@ -8124,13 +8085,16 @@ mod tests {
         let (window, project, comp_id, lid) = setup(cx);
         let other = add_sibling(&project, comp_id, "Parent", cx);
         project.update(cx, |project, cx| {
-            let doc =
-                update_layer(project.document(), comp_id, lid, |l| l.parent = Some(other)).unwrap();
+            let doc = update_layer(project.document(cx), comp_id, lid, |l| {
+                l.parent = Some(other)
+            })
+            .unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
 
         project.update(cx, |project, cx| {
-            let doc = ravel_ui::document::remove_layer(project.document(), comp_id, other).unwrap();
+            let doc =
+                ravel_ui::document::remove_layer(project.document(cx), comp_id, other).unwrap();
             project.commit_document(doc, InvalidationHint::Structural, cx);
         });
 
@@ -8193,8 +8157,8 @@ mod tests {
         key: &str,
         cx: &mut TestAppContext,
     ) -> Option<CurveParam> {
-        project.read_with(cx, |project, _| {
-            resolve_network(project.document(), path)
+        project.read_with(cx, |project, cx| {
+            resolve_network(project.document(cx), path)
                 .and_then(|graph| graph.node(node_id))
                 .and_then(|node| node.parameters.iter().find(|param| param.key == key))
                 .and_then(|param| match &param.value {
@@ -8211,7 +8175,7 @@ mod tests {
         y: f32,
         cx: &mut TestAppContext,
     ) -> ravel_widgets::curve_editor::CurvePoint {
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             ravel_widgets::param_curve_editor::transform_for(state.view(), CURVE_TEST_SIZE)
                 .data_to_widget(ravel_widgets::curve_editor::CurvePoint::new(
                     x as f64, y as f64,
@@ -8371,7 +8335,7 @@ mod tests {
             .unwrap();
 
         let state = curve_editor_state(&window, "points", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), CURVE_TEST_SIZE)
         });
         let start = curve_widget_pos(&state, 0.5, 0.5, cx);
@@ -8439,7 +8403,7 @@ mod tests {
             .unwrap();
 
         let state = curve_editor_state(&window, "points", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), CURVE_TEST_SIZE)
         });
         let start = curve_widget_pos(&state, 0.5, 0.5, cx);
@@ -8493,7 +8457,7 @@ mod tests {
             })
             .unwrap();
         let state = curve_editor_state(&window, "points", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), CURVE_TEST_SIZE)
         });
         let start = curve_widget_pos(&state, 0.5, 0.5, cx);
@@ -8531,7 +8495,7 @@ mod tests {
         let (window, _editor, project, path, node_id) = setup_target_for_node(cx, curve_node());
         let original = node_curve(&project, &path, node_id, "points", cx).expect("curve");
         let state = curve_editor_state(&window, "points", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), CURVE_TEST_SIZE)
         });
 
@@ -8564,7 +8528,7 @@ mod tests {
         let (window, _editor, project, path, node_id) = setup_target_for_node(cx, curve_node());
         let before = node_curve(&project, &path, node_id, "points", cx).expect("curve");
         let state = curve_editor_state(&window, "points", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), CURVE_TEST_SIZE)
         });
 
@@ -8591,7 +8555,7 @@ mod tests {
     fn adding_and_removing_curve_points_reach_the_document(cx: &mut TestAppContext) {
         let (window, _editor, project, path, node_id) = setup_target_for_node(cx, curve_node());
         let state = curve_editor_state(&window, "shape", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), CURVE_TEST_SIZE)
         });
         assert_eq!(
@@ -8745,8 +8709,8 @@ mod tests {
         key: &str,
         cx: &mut TestAppContext,
     ) -> Option<ravel_core::param_ramp::RampParam> {
-        project.read_with(cx, |project, _| {
-            resolve_network(project.document(), path)
+        project.read_with(cx, |project, cx| {
+            resolve_network(project.document(cx), path)
                 .and_then(|graph| graph.node(node_id))
                 .and_then(|node| node.parameters.iter().find(|param| param.key == key))
                 .and_then(|param| match &param.value {
@@ -8871,7 +8835,7 @@ mod tests {
             .unwrap();
 
         let state = ramp_editor_state(&window, "stops", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), RAMP_TEST_SIZE)
         });
 
@@ -8924,7 +8888,7 @@ mod tests {
         let (window, _editor, project, path, node_id) = setup_target_for_node(cx, ramp_node());
         let original = node_ramp(&project, &path, node_id, "stops", cx).expect("ramp");
         let state = ramp_editor_state(&window, "stops", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), RAMP_TEST_SIZE)
         });
         state.update(cx, |state, cx| {
@@ -8962,7 +8926,7 @@ mod tests {
     fn a_ramp_drag_ends_before_rebuild_when_its_row_disappears(cx: &mut TestAppContext) {
         let (window, _editor, project, path, node_id) = setup_target_for_node(cx, ramp_node());
         let state = ramp_editor_state(&window, "stops", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), RAMP_TEST_SIZE)
         });
         state.update(cx, |state, cx| {
@@ -8995,7 +8959,7 @@ mod tests {
     fn adding_and_removing_ramp_stops_reach_the_document(cx: &mut TestAppContext) {
         let (window, _editor, project, path, node_id) = setup_target_for_node(cx, ramp_node());
         let state = ramp_editor_state(&window, "stops", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), RAMP_TEST_SIZE)
         });
         assert_eq!(
@@ -9045,7 +9009,7 @@ mod tests {
     fn the_last_ramp_stop_cannot_be_removed(cx: &mut TestAppContext) {
         let (window, _editor, project, path, node_id) = setup_target_for_node(cx, ramp_node());
         let state = ramp_editor_state(&window, "stops", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), RAMP_TEST_SIZE)
         });
 
@@ -9077,7 +9041,7 @@ mod tests {
         let (window, _editor, project, path, node_id) = setup_target_for_node(cx, ramp_node());
         let original = node_ramp(&project, &path, node_id, "stops", cx).expect("ramp");
         let state = ramp_editor_state(&window, "stops", cx);
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state.set_bounds_for_tests((0.0, 0.0), RAMP_TEST_SIZE)
         });
         let picker = ramp_picker(&window, "stops", cx);
@@ -9424,8 +9388,8 @@ mod tests {
         info_id: NodeId,
         cx: &mut TestAppContext,
     ) -> Vec<String> {
-        project.read_with(cx, |project, _| {
-            resolve_network(project.document(), path)
+        project.read_with(cx, |project, cx| {
+            resolve_network(project.document(cx), path)
                 .and_then(|graph| graph.node(info_id))
                 .expect("the info node is still in the network")
                 .outputs
@@ -9496,7 +9460,7 @@ mod tests {
         // Wire the first and the third default port into two nodes, so
         // removing the first shifts the third.
         let (sink_a, sink_b) = project.update(cx, |project, cx| {
-            let document = project.document().clone();
+            let document = project.document(cx).clone();
             let graph = resolve_network(&document, &path).expect("network").clone();
             let sink_a = NodeId::next();
             let sink_b = NodeId::next();
@@ -9530,8 +9494,8 @@ mod tests {
         // Which info port each sink reads, by name, so the answer survives a
         // re-index.
         let wired = |project: &Entity<ProjectState>, cx: &mut TestAppContext, sink: NodeId| {
-            project.read_with(cx, |project, _| {
-                let graph = resolve_network(project.document(), &path).expect("network");
+            project.read_with(cx, |project, cx| {
+                let graph = resolve_network(project.document(cx), &path).expect("network");
                 let edge = graph.edges().find(|e| e.target == sink)?;
                 graph
                     .node(edge.source)?
@@ -9610,8 +9574,8 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(
-            project.read_with(cx, |project, _| {
-                resolve_network(project.document(), &path)
+            project.read_with(cx, |project, cx| {
+                resolve_network(project.document(cx), &path)
                     .and_then(|graph| graph.node(in_id))
                     .and_then(|node| node.param_groups.get("amount").cloned())
             }),
@@ -9872,8 +9836,8 @@ mod tests {
         key: &str,
         cx: &mut TestAppContext,
     ) -> ParameterValue {
-        project.read_with(cx, |project, _| {
-            resolve_network(project.document(), path)
+        project.read_with(cx, |project, cx| {
+            resolve_network(project.document(cx), path)
                 .expect("network")
                 .node(node_id)
                 .expect("node")
@@ -9892,7 +9856,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) -> ExpressionRow {
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 panel
                     .expressions
                     .iter()
@@ -9929,7 +9893,7 @@ mod tests {
                 ExposedBinding::new(in_id, "amount"),
             )
             .expect("a float defaults to a float");
-            let document = project.document().clone().with_exposed_parameters(
+            let document = project.document(cx).clone().with_exposed_parameters(
                 ExposedParameters::from_declarations([declaration]).expect("one name"),
             );
             project.commit_document(document, InvalidationHint::None, cx);
@@ -10029,7 +9993,7 @@ mod tests {
         curve.insert(100, 1.0, Interpolation::Linear);
         project.update(cx, |project, cx| {
             let doc = ravel_ui::document::update_layer(
-                project.document(),
+                project.document(cx),
                 path.comp,
                 path.layer,
                 |layer| {
@@ -10070,9 +10034,9 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
 
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let declaration = project
-                .document()
+                .document(cx)
                 .exposed_parameters
                 .get("tint")
                 .expect("the declaration is in the document");
@@ -10108,9 +10072,9 @@ mod tests {
         assert_eq!(rows[0].default, "1");
         assert_eq!(rows[0].issue, None, "the declaration reaches its parameter");
 
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             let declaration = project
-                .document()
+                .document(cx)
                 .exposed_parameters
                 .get("amount")
                 .expect("the declaration is in the document");
@@ -10302,7 +10266,7 @@ mod tests {
             })
             .unwrap();
         cx.run_until_parked();
-        let revision = project.read_with(cx, |project, _| project.document().clone());
+        let revision = project.read_with(cx, |project, cx| project.document(cx).clone());
 
         properties
             .update(cx, |panel, _window, cx| {
@@ -10320,9 +10284,9 @@ mod tests {
         // One undo puts the old name back: the repeat recorded no second step.
         project.update(cx, |project, cx| assert!(project.undo(cx)));
         assert_eq!(declaration_names(&properties, cx), ["amount"]);
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert_eq!(
-                project.document().exposed_parameters,
+                project.document(cx).exposed_parameters,
                 revision.exposed_parameters
             );
         });
@@ -10429,7 +10393,7 @@ mod tests {
             })
             .unwrap();
         cx.run_until_parked();
-        let before = project.read_with(cx, |project, _| project.document().clone());
+        let before = project.read_with(cx, |project, cx| project.document(cx).clone());
 
         properties
             .update(cx, |panel, _window, cx| {
@@ -10446,9 +10410,9 @@ mod tests {
             // The single step still on the stack is the expose.
             assert!(project.undo(cx));
         });
-        project.read_with(cx, |project, _| {
+        project.read_with(cx, |project, cx| {
             assert!(
-                project.document().exposed_parameters.is_empty(),
+                project.document(cx).exposed_parameters.is_empty(),
                 "the no-ops recorded nothing, so one undo removed the declaration"
             );
         });
@@ -10473,7 +10437,7 @@ mod tests {
         // binding dangling, the row reports it.
         project.update(cx, |project, cx| {
             let declaration = project
-                .document()
+                .document(cx)
                 .exposed_parameters
                 .get("amount")
                 .expect("declared")
@@ -10482,7 +10446,7 @@ mod tests {
             let declarations =
                 ExposedParameters::from_declarations([declaration]).expect("one name");
             let document = project
-                .document()
+                .document(cx)
                 .clone()
                 .with_exposed_parameters(declarations);
             project.commit_document(document, InvalidationHint::None, cx);
@@ -10518,7 +10482,7 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
 
-        let document = project.read_with(cx, |project, _| project.document().clone());
+        let document = project.read_with(cx, |project, cx| project.document(cx).clone());
 
         // The listing a CLI reads: name, type, default, description, resolved.
         let listing = ExposedListing::of(&document);
@@ -10583,7 +10547,7 @@ mod tests {
             .update(cx, |panel, window, cx| panel.rebuild_widgets(window, cx))
             .unwrap();
         let scrub = window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 panel
                     .scrubs
                     .iter()
@@ -10804,7 +10768,7 @@ mod tests {
 
     /// How many underlined ranges the box carries.
     fn underlines(state: &Entity<EditorState>, cx: &mut TestAppContext) -> usize {
-        state.read_with(cx, |state, _| {
+        state.read_with(cx, |state, _cx| {
             state
                 .diagnostics()
                 .map_or(0, |set| set.range(0..state.text().len()).count())
@@ -10817,7 +10781,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) -> Entity<EditorState> {
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 panel
                     .expression_inputs
                     .iter()
@@ -10883,7 +10847,7 @@ mod tests {
             .unwrap();
         assert_eq!(underlines(&state, cx), 1, "the synced broken source");
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert!(panel.field_expressions[0].1.error.is_some());
             })
             .unwrap();
@@ -10908,7 +10872,7 @@ mod tests {
                 panel.sync_expression_widgets(window, cx);
             })
             .unwrap();
-        let range = state.read_with(cx, |state, _| {
+        let range = state.read_with(cx, |state, _cx| {
             state.diagnostics().and_then(|set| {
                 set.range(0..state.text().len())
                     .next()
@@ -10932,7 +10896,7 @@ mod tests {
         let (window, _editor, project, path, node_id) =
             setup_target_for_node(cx, field_expression_node("@P.x"));
         window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 assert!(
                     panel
                         .field_expressions
@@ -10989,7 +10953,7 @@ mod tests {
         type_expression(&window, "amount", 0, "frame *", cx);
 
         let error = window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 panel
                     .expression_draft("amount", 0)
                     .expect("the keystroke is held as a draft")
@@ -11015,7 +10979,7 @@ mod tests {
         let span_of = |window: &gpui::WindowHandle<PropertiesGpuiPanel>,
                        cx: &mut TestAppContext| {
             window
-                .read_with(cx, |panel, _| {
+                .read_with(cx, |panel, _cx| {
                     panel
                         .expression_draft("amount", 0)
                         .map(|draft| (draft.error.clone(), draft.error_span))
@@ -11085,7 +11049,9 @@ mod tests {
         assert_eq!(committed_source(&project, &path, node_id, cx), "frame *");
         assert!(
             window
-                .read_with(cx, |panel, _| panel.expression_draft("amount", 0).is_none())
+                .read_with(cx, |panel, _cx| panel
+                    .expression_draft("amount", 0)
+                    .is_none())
                 .unwrap(),
             "the draft is spent once committed"
         );
@@ -11205,7 +11171,9 @@ mod tests {
         assert_eq!(input_text(&window, "amount", 0, cx), "frame *");
         assert!(
             window
-                .read_with(cx, |panel, _| panel.expression_draft("amount", 0).is_some())
+                .read_with(cx, |panel, _cx| panel
+                    .expression_draft("amount", 0)
+                    .is_some())
                 .unwrap()
         );
     }
@@ -11263,7 +11231,7 @@ mod tests {
             .update(cx, |panel, window, cx| panel.rebuild_widgets(window, cx))
             .unwrap();
         let scrub = window
-            .read_with(cx, |panel, _| {
+            .read_with(cx, |panel, _cx| {
                 panel
                     .scrubs
                     .iter()
@@ -11362,7 +11330,7 @@ mod tests {
                     .with_param_range("gain", 0.0..=10.0, 0.0..=5.0),
             );
             let project = cx.new(ProjectState::new);
-            project.update(cx, |state, _cx| state.set_registry(Arc::new(custom)));
+            project.update(cx, |state, cx| state.set_registry(Arc::new(custom), cx));
             cx.set_global(crate::project_state::ProjectStateHandle(
                 project.downgrade(),
             ));

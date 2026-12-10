@@ -194,7 +194,7 @@ async fn handle(
         let p = project.read(cx);
         // The generation tells a reopened project apart from this one even
         // when the two documents are equal.
-        let doc = (p.generation(), p.document().clone());
+        let doc = (p.generation(cx), p.document(cx).clone());
         let (ask, verdict) =
             confirm::RemovalRequest::new(confirm::describe_removals(&doc.1, request.ops()));
         // With nobody subscribed the event is dropped with `ask`, which reads
@@ -208,7 +208,7 @@ async fn handle(
     }
     Some(cx.update(|cx| {
         project.update(cx, |p, cx| {
-            if (p.generation(), p.document()) == (asked.0, &asked.1) {
+            if (p.generation(cx), p.document(cx)) == (asked.0, &asked.1) {
                 apply(p, request, cx)
             } else {
                 protocol::document_changed(&request.id)
@@ -227,7 +227,10 @@ async fn read_document(
 ) -> String {
     let (document, path) = cx.update(|cx| {
         let p = project.read(cx);
-        (p.document().clone(), p.project_path().map(PathBuf::from))
+        (
+            p.document(cx).clone(),
+            p.project_path(cx).map(PathBuf::from),
+        )
     });
     // The JSON line is built there too: it is as large as the RON text.
     let id = id.clone();
@@ -518,7 +521,7 @@ mod tests {
     fn one_request_is_one_undo_step(cx: &mut TestAppContext) {
         disable_background_eval_for_tests();
         let project = cx.new(ProjectState::new);
-        let original = project.read_with(cx, |p, _| p.document().clone());
+        let original = project.read_with(cx, |p, cx| p.document(cx).clone());
         let ops = [
             EditOp::AddComposition {
                 settings: CompositionSettings::fallback("Live"),
@@ -537,9 +540,9 @@ mod tests {
         assert_eq!(reply["id"], "r1");
         assert_eq!(reply["ok"]["created"].as_array().unwrap().len(), 2);
         project.update(cx, |p, cx| {
-            assert_ne!(*p.document(), original);
+            assert_ne!(*p.document(cx), original);
             assert!(p.undo(cx), "no undo step");
-            assert_eq!(*p.document(), original);
+            assert_eq!(*p.document(cx), original);
             assert!(!p.undo(cx), "more than one undo step");
         });
     }
@@ -591,7 +594,7 @@ mod tests {
         }
 
         fn document(&self, cx: &TestAppContext) -> ravel_core::composition::Document {
-            self.project.read_with(cx, |p, _| p.document().clone())
+            self.project.read_with(cx, |p, cx| p.document(cx).clone())
         }
 
         fn undo_steps(&self, cx: &mut TestAppContext) -> usize {
@@ -851,7 +854,7 @@ mod tests {
             })
             .unwrap();
         project.update(cx, |p, cx| {
-            let doc = p.document().clone();
+            let doc = p.document(cx).clone();
             let graph = ravel_core::edit::document::resolve_network(&doc, &path)
                 .unwrap()
                 .clone()
@@ -868,7 +871,7 @@ mod tests {
             let doc = ravel_core::edit::document::replace_network(&doc, &path, graph).unwrap();
             p.commit_document(doc, ravel_core::runtime::InvalidationHint::Structural, cx);
         });
-        let before = project.read_with(cx, |p, _| p.document().clone());
+        let before = project.read_with(cx, |p, cx| p.document(cx).clone());
         let ops = [EditOp::SetParameter {
             path: path.into(),
             node: NodeRef::Id(node),
@@ -880,6 +883,6 @@ mod tests {
         let reply = project.update(cx, |p, cx| apply(p, &request, cx));
         let reply: Value = serde_json::from_str(&reply).unwrap();
         assert_eq!(reply["error"]["code"], "driven-parameter");
-        project.read_with(cx, |p, _| assert_eq!(*p.document(), before));
+        project.read_with(cx, |p, cx| assert_eq!(*p.document(cx), before));
     }
 }

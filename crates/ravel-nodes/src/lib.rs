@@ -26,6 +26,7 @@ pub mod geometry_ops;
 mod gpu_util;
 pub mod iterate;
 pub use gpu_util::{GpuImage, begin_upload_scope, clone_frame_value, ensure_cpu, ensure_gpu};
+pub mod keys;
 pub mod layer_info;
 pub mod layer_ref;
 pub mod math;

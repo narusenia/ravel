@@ -7,7 +7,7 @@
 //! output buffer. Each track can have independent gain, mute, and solo
 //! states. Tracks enter the mixer already converted to its output rate.
 
-use crate::effects::{apply_fade_in, apply_fade_out, apply_gain};
+use crate::effects::apply_gain;
 use dasp_sample::Sample;
 use std::sync::Arc;
 
@@ -47,19 +47,6 @@ impl TrackGain {
                 .unwrap_or(1.0),
         }
     }
-
-    /// Apply the gain to an interleaved track buffer.
-    fn apply(&self, samples: &mut [f32], channels: usize, frame_offset: usize) {
-        if channels == 0 {
-            return;
-        }
-        for (local_frame, frame_samples) in samples.chunks_exact_mut(channels).enumerate() {
-            let gain = self.at_frame(frame_offset + local_frame);
-            for sample in frame_samples {
-                *sample *= gain;
-            }
-        }
-    }
 }
 
 /// A single audio track in the mixer.
@@ -70,6 +57,12 @@ pub struct Track {
     /// Interleaved `f32` sample data (already at the mixer's output rate
     /// after resampling).
     pub samples: Arc<[f32]>,
+    /// First sample frame within `samples` that this track plays (zero-copy
+    /// trim head, `MED-APP-09`).
+    pub source_start_frame: usize,
+    /// Number of active sample frames starting at `source_start_frame`, or
+    /// `None` to use the remainder of `samples`.
+    pub source_frame_count: Option<usize>,
     /// Number of channels in `samples`.
     pub channels: u32,
     /// Frame on the output timeline where this track starts playing.
@@ -97,6 +90,8 @@ impl Track {
         Self {
             id,
             samples,
+            source_start_frame: 0,
+            source_frame_count: None,
             channels,
             start_frame: 0,
             gain: TrackGain::Constant(1.0),
@@ -107,12 +102,25 @@ impl Track {
         }
     }
 
-    /// Total number of frames in this track.
+    /// Restrict this track to `frame_count` frames starting at `start_frame`
+    /// inside `self.samples` without copying the buffer.
+    pub fn with_source_range(mut self, start_frame: usize, frame_count: usize) -> Self {
+        self.source_start_frame = start_frame;
+        self.source_frame_count = Some(frame_count);
+        self
+    }
+
+    /// Total number of active frames in this track.
     pub fn frame_count(&self) -> usize {
         if self.channels == 0 {
             return 0;
         }
-        self.samples.len() / self.channels as usize
+        let total = self.samples.len() / self.channels as usize;
+        let available = total.saturating_sub(self.source_start_frame);
+        match self.source_frame_count {
+            Some(count) => count.min(available),
+            None => available,
+        }
     }
 }
 
@@ -238,11 +246,22 @@ impl Mixer {
     /// master gain. Keeping automation and fades before summing ensures each
     /// track is shaped independently while the master scales the final mix.
     pub fn mix(&self, frame_offset: usize, frame_count: usize) -> Vec<f32> {
+        let mut output = Vec::new();
+        self.mix_into(frame_offset, frame_count, &mut output);
+        output
+    }
+
+    /// Mix `frame_count` frames starting at `frame_offset` directly into
+    /// `output`, reusing its allocation and fusing gain, fades, and channel
+    /// mapping without per-track temporary buffers (`MED-AUD-04`).
+    pub fn mix_into(&self, frame_offset: usize, frame_count: usize, output: &mut Vec<f32>) {
         let out_ch = self.config.output_channels as usize;
         let total_samples = frame_count * out_ch;
 
-        // Start with silence (dasp_sample equilibrium).
-        let mut output = vec![f32::EQUILIBRIUM; total_samples];
+        // Start with silence (dasp_sample equilibrium), reusing `output`'s
+        // capacity when already large enough.
+        output.clear();
+        output.resize(total_samples, f32::EQUILIBRIUM);
 
         let any_solo = self.tracks.iter().any(|t| t.solo);
 
@@ -274,77 +293,51 @@ impl Mixer {
             let track_frame_offset = overlap_start - track.start_frame;
             let output_frame_offset = overlap_start - frame_offset;
             let overlap_frames = overlap_end - overlap_start;
-            let sample_start = track_frame_offset * t_ch;
-            let sample_end = sample_start + overlap_frames * t_ch;
-            let mut track_buf = track.samples[sample_start..sample_end].to_vec();
+            let fade_in = track.fade_in_frames;
+            let fade_out = track.fade_out_frames;
+            let fade_out_start = t_frames.saturating_sub(fade_out);
+            let src_base_frame = track.source_start_frame + track_frame_offset;
+            let src_samples = &track.samples;
+            let dst_base_sample = output_frame_offset * out_ch;
 
-            // Apply per-track gain.
-            track.gain.apply(&mut track_buf, t_ch, track_frame_offset);
-
-            // Apply fades.
-            if track.fade_in_frames > 0 {
-                apply_fade_in(
-                    &mut track_buf,
-                    track.channels,
-                    track.fade_in_frames,
-                    track_frame_offset,
-                );
+            // Fused gain + fade-in + fade-out + channel mapping: zero per-track
+            // heap allocation (`MED-AUD-04`).
+            for f in 0..overlap_frames {
+                let local_frame = track_frame_offset + f;
+                let mut scale = track.gain.at_frame(local_frame);
+                if fade_in > 0 && local_frame < fade_in {
+                    scale *= local_frame as f32 / fade_in as f32;
+                }
+                if fade_out > 0 && local_frame >= fade_out_start {
+                    if local_frame >= t_frames {
+                        scale = 0.0;
+                    } else {
+                        let frames_into = local_frame - fade_out_start;
+                        scale *= 1.0 - (frames_into as f32 / fade_out as f32);
+                    }
+                }
+                let src_frame_idx = (src_base_frame + f) * t_ch;
+                let dst_frame_idx = dst_base_sample + f * out_ch;
+                for dc in 0..out_ch {
+                    let sc = if t_ch == 1 {
+                        0
+                    } else if dc < t_ch {
+                        dc
+                    } else {
+                        continue;
+                    };
+                    let src_idx = src_frame_idx + sc;
+                    let dst_idx = dst_frame_idx + dc;
+                    if src_idx < src_samples.len() && dst_idx < output.len() {
+                        output[dst_idx] += src_samples[src_idx] * scale;
+                    }
+                }
             }
-            if track.fade_out_frames > 0 {
-                apply_fade_out(
-                    &mut track_buf,
-                    track.channels,
-                    track.fade_out_frames,
-                    t_frames,
-                    track_frame_offset,
-                );
-            }
-
-            // Mix into output with channel mapping.
-            let output_sample_offset = output_frame_offset * out_ch;
-            mix_into(
-                &mut output[output_sample_offset..],
-                &track_buf,
-                out_ch,
-                t_ch,
-                overlap_frames,
-            );
         }
 
         // Apply master gain.
         if (self.master_gain - 1.0).abs() > f32::EPSILON {
-            apply_gain(&mut output, self.master_gain);
-        }
-
-        output
-    }
-}
-
-/// Mix `src` (interleaved, `src_ch` channels) into `dst` (interleaved,
-/// `dst_ch` channels) by summing.
-///
-/// Channel mapping rules:
-/// - Mono source → duplicated to all output channels.
-/// - Matching channel counts → 1:1 mapping.
-/// - More source channels than output → extra channels discarded.
-/// - Fewer source channels than output (non-mono) → extra output channels
-///   get silence (no contribution from this source).
-fn mix_into(dst: &mut [f32], src: &[f32], dst_ch: usize, src_ch: usize, frame_count: usize) {
-    for f in 0..frame_count {
-        for dc in 0..dst_ch {
-            let sc = if src_ch == 1 {
-                // Mono → duplicate to all output channels.
-                0
-            } else if dc < src_ch {
-                dc
-            } else {
-                continue; // No source for this output channel.
-            };
-            let src_idx = f * src_ch + sc;
-            let dst_idx = f * dst_ch + dc;
-            if src_idx < src.len() && dst_idx < dst.len() {
-                dst[dst_idx] += src[src_idx];
-            }
+            apply_gain(output, self.master_gain);
         }
     }
 }
@@ -674,5 +667,29 @@ mod tests {
         m.add_track(track);
 
         assert_eq!(m.mix(0, 1), vec![0.75, 0.75]);
+    }
+
+    #[test]
+    fn mix_into_reuses_output_buffer_and_respects_zero_copy_source_range() {
+        let mut m = stereo_mixer();
+        let raw: Arc<[f32]> = Arc::from(vec![0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]);
+        let mut track = Track::new(1, raw.clone(), 2).with_source_range(1, 2);
+        track.gain = TrackGain::Constant(0.5);
+        track.fade_in_frames = 2;
+        m.add_track(track);
+
+        let mut buf = Vec::with_capacity(64);
+        let initial_ptr = buf.as_ptr();
+        let initial_cap = buf.capacity();
+        m.mix_into(0, 2, &mut buf);
+        assert_eq!(buf.as_ptr(), initial_ptr);
+        assert_eq!(buf.capacity(), initial_cap);
+        assert_eq!(buf, m.mix(0, 2));
+        // Frame 0 of sliced range (raw frame 1 = [0.3, 0.4]) at fade_in t=0 -> 0.
+        assert_eq!(buf[0], 0.0);
+        assert_eq!(buf[1], 0.0);
+        // Frame 1 of sliced range (raw frame 2 = [0.5, 0.6]) at gain 0.5 * fade_in 0.5 = 0.25.
+        assert!((buf[2] - 0.125).abs() < 1e-6);
+        assert!((buf[3] - 0.15).abs() < 1e-6);
     }
 }

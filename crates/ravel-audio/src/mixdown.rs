@@ -236,17 +236,16 @@ impl AudioMixdown {
     /// currently resolves to ([`TrackSpec::resolved`]). Layer timing comes
     /// from the composition, asset identity from the document.
     ///
-    /// Solo/mute follows the compositor's `active_layers` rule: a muted
-    /// layer is silent, and when any layer (audio or not) is soloed, every
-    /// non-solo layer is silent. Parenting deliberately has no effect on
-    /// audio — the parent's transform means nothing to sound.
+    /// Solo/mute delegates directly to [`Composition::composites`] so audio
+    /// and video share one authoritative rule (`LOW-AUD-04`). Parenting
+    /// deliberately has no effect on audio — the parent's transform means
+    /// nothing to sound.
     pub fn desired_tracks(
         document: &Document,
         comp: &Composition,
         output_rate: u32,
     ) -> Vec<TrackSpec> {
         let fps = comp.frame_rate;
-        let any_solo = comp.layers.iter().any(|layer| layer.solo);
         comp.layers
             .iter()
             .filter_map(|layer| {
@@ -273,7 +272,7 @@ impl AudioMixdown {
                     gain: audio.gain.clone(),
                     fade_in_frames: comp_frames_to_rate(audio.fade_in_frames, fps, output_rate),
                     fade_out_frames: comp_frames_to_rate(audio.fade_out_frames, fps, output_rate),
-                    muted: layer.muted || audio.audio_muted || (any_solo && !layer.solo),
+                    muted: !comp.composites(layer) || audio.audio_muted,
                     solo: layer.solo,
                 })
             })
@@ -308,16 +307,10 @@ impl AudioMixdown {
             return None;
         }
 
-        let ch = channels as usize;
-        let samples: Arc<[f32]> = if in_frame == 0 && out_frame == total_frames {
-            // Untrimmed: share the cached buffer with every user of the asset.
-            decoded.samples.clone()
-        } else {
-            let start = in_frame as usize * ch;
-            let end = out_frame as usize * ch;
-            Arc::from(&decoded.samples[start..end])
-        };
-
+        // Share the cached sample buffer even when trimmed: `Track` slices it
+        // via `source_start_frame` and `source_frame_count` with zero memcpy
+        // (`MED-APP-09`).
+        let samples = decoded.samples.clone();
         let output_frames = out_frame - in_frame;
 
         let gain = match &spec.gain.source {
@@ -331,7 +324,8 @@ impl AudioMixdown {
             )),
         };
 
-        let mut track = Track::new(spec.layer_id.raw(), samples, channels);
+        let mut track = Track::new(spec.layer_id.raw(), samples, channels)
+            .with_source_range(in_frame as usize, output_frames as usize);
         track.start_frame = spec.start_frame as usize;
         track.gain = gain;
         track.muted = spec.muted;
@@ -626,14 +620,14 @@ mod tests {
         assert_eq!(specs[0].source_in_frames, 30);
         assert_eq!(specs[0].source_out_frames, 60);
         // 30..60 comp frames at 30fps = 1s..2s of a 3s 48kHz source.
-        let track = AudioMixdown::build_track(
-            &specs[0],
-            &decoded(3 * 48_000, 2, 48_000),
-            FPS_30,
-            OUTPUT_RATE,
-        )
-        .expect("audible range");
+        let source = decoded(3 * 48_000, 2, 48_000);
+        let track = AudioMixdown::build_track(&specs[0], &source, FPS_30, OUTPUT_RATE)
+            .expect("audible range");
         assert_eq!(track.frame_count(), 48_000);
+        assert!(
+            Arc::ptr_eq(&track.samples, &source.samples),
+            "trimmed tracks must slice zero-copy without copying samples"
+        );
     }
 
     #[test]

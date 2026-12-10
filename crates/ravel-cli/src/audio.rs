@@ -56,12 +56,15 @@
 //! than dead code.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use ravel_audio::MixerConfig;
+use ravel_audio::export::{
+    DEFAULT_EXPORT_CHANNELS, DEFAULT_EXPORT_SAMPLE_RATE, PendingAudio as SharedPendingAudio,
+    prepare_soundtrack,
+};
 use ravel_core::composition::Document;
 use ravel_core::id::CompId;
-use ravel_media::encode::WavWriter;
+use ravel_core::runtime::OverwritePolicy;
 
 use crate::error::CliError;
 use crate::plan::{RenderPlan, Warning};
@@ -91,9 +94,9 @@ pub struct AudioPlan {
 /// tool takes without comment. Assets at another rate are converted on the
 /// way in, which is the conversion `MED-MED-03`'s delay compensation exists
 /// to keep aligned.
-pub const OUTPUT_SAMPLE_RATE: u32 = 48_000;
+pub const OUTPUT_SAMPLE_RATE: u32 = DEFAULT_EXPORT_SAMPLE_RATE;
 /// Channels in the delivered mix. See [`OUTPUT_SAMPLE_RATE`].
-pub const OUTPUT_CHANNELS: u32 = 2;
+pub const OUTPUT_CHANNELS: u32 = DEFAULT_EXPORT_CHANNELS;
 
 /// Decide whether this render has a soundtrack, and what to say if it does
 /// not.
@@ -191,149 +194,46 @@ pub fn render_audio(
         return Ok(None);
     };
 
-    let Some(mix) = ravel_audio::offline::mix_range(
+    // Overwrite conflicts were already checked by `plan_render`.
+    let prepared = prepare_soundtrack(
         &plan.document,
         plan.comp,
         plan.range.clone(),
         &audio.config,
-    ) else {
-        // `plan_audio` only produces a plan for a composition with audio
-        // layers, and both read the same document; this is unreachable rather
-        // than a case with a behaviour.
-        return Ok(None);
-    };
+        audio.path.clone(),
+        OverwritePolicy::Replace,
+    )
+    .map_err(|error| CliError::Encode(error.to_string()))?;
 
-    for skipped in &mix.skipped {
+    for skipped in &prepared.skipped {
         let warning = Warning::AudioSourceSkipped {
-            layer: plan
-                .document
-                .get_composition(plan.comp)
-                .and_then(|comp| comp.layers.iter().find(|l| l.id == skipped.layer_id))
-                .map(|layer| layer.name.clone())
-                .unwrap_or_else(|| skipped.layer_id.raw().to_string()),
-            // The name the user knows the asset by. An id the document has
-            // lost has none, and the same rule as the layer above applies:
-            // fall back to the reference itself rather than say nothing.
-            asset: plan
-                .document
-                .get_media_asset(skipped.asset_id)
-                .map(|entry| entry.name.clone())
-                .unwrap_or_else(|| skipped.asset_id.to_string()),
-            detail: skipped.reason.clone(),
+            layer: skipped.layer.clone(),
+            asset: skipped.asset_or_id(),
+            detail: skipped.detail.clone(),
         };
         let (id, message) = crate::report::warning_text(&warning);
         reporter.note(id, &message);
     }
 
-    // The frames' own directory, which the image encoder creates in `begin` —
-    // and this runs first, so it may not exist yet.
-    if let Some(parent) = audio.path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| {
-            CliError::Encode(format!("cannot create {}: {error}", parent.display()))
-        })?;
-    }
-
-    // Everything from here writes the *temporary* name. The real one is not
-    // opened, truncated or created at any point before the rename, which is
-    // what leaves an existing soundtrack intact until there is a new render to
-    // replace it with. A `WavWriter` that fails or is dropped unfinished
-    // removes its own file, so this stretch needs no cleanup of its own.
-    let temporary = temporary_path(&audio.path);
-    let mut writer = WavWriter::create(&temporary, mix.buffer.sample_rate, mix.buffer.channels)
-        .map_err(|error| CliError::Encode(error.to_string()))?;
-    writer
-        .write_samples(&mix.buffer.data)
-        .map_err(|error| CliError::Encode(error.to_string()))?;
-    writer
-        .finish()
-        .map_err(|error| CliError::Encode(error.to_string()))?;
-
-    Ok(Some(PendingAudio {
-        destination: audio.path.clone(),
-        temporary,
-    }))
+    Ok(prepared.pending.map(PendingAudio))
 }
 
-/// A finished mix, written beside where it belongs and waiting for the render
-/// to earn it.
-///
-/// **Dropping this removes the file.** That is the whole cleanup path for a
-/// render that fails, is cancelled, or never starts: the sound is written
-/// first, so every one of those exits passes through this drop, and none of
-/// them can reach the name the deliverable is under.
-/// [`publish`](Self::publish) is the only thing that does.
-pub struct PendingAudio {
-    destination: PathBuf,
-    /// The file actually written. Emptied by [`publish`](Self::publish), so
-    /// [`Drop`] knows whether there is still anything to take back.
-    temporary: PathBuf,
-}
+/// A finished mix staged beside where it belongs, delegating atomic rename and
+/// drop cleanup to [`ravel_audio::export::PendingAudio`].
+pub struct PendingAudio(SharedPendingAudio);
 
 impl PendingAudio {
     /// Where the soundtrack will go once the frames are there.
     pub fn destination(&self) -> &Path {
-        &self.destination
+        self.0.destination()
     }
 
     /// Put the mix at its real name, and return that name.
-    ///
-    /// Called after the frames, so the rename is the moment the deliverable
-    /// becomes complete — atomically, because the temporary file shares the
-    /// destination's directory. A destination that already exists is replaced
-    /// (the render asked for `--overwrite`, or nothing would have got this
-    /// far); a destination that is a symlink is replaced by the file, which is
-    /// the same refusal-or-replacement the frames get rather than a write
-    /// through to wherever the link pointed.
-    pub fn publish(mut self) -> Result<PathBuf, CliError> {
-        std::fs::rename(&self.temporary, &self.destination).map_err(|error| {
-            CliError::Encode(format!(
-                "cannot put the soundtrack at {}: {error}",
-                self.destination.display()
-            ))
-        })?;
-        // Published: there is no temporary file left to take back, and the
-        // drop that follows must leave the deliverable alone.
-        self.temporary = PathBuf::new();
-        Ok(self.destination.clone())
+    pub fn publish(self) -> Result<PathBuf, CliError> {
+        self.0
+            .publish()
+            .map_err(|error| CliError::Encode(error.to_string()))
     }
-}
-
-impl Drop for PendingAudio {
-    fn drop(&mut self) {
-        if self.temporary.as_os_str().is_empty() {
-            return;
-        }
-        if let Err(error) = std::fs::remove_file(&self.temporary)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            tracing::warn!(
-                path = %self.temporary.display(),
-                %error,
-                "could not remove the unfinished render's audio"
-            );
-        }
-    }
-}
-
-/// The name a mix is written under until the render has earned the real one.
-///
-/// **Beside the destination, never in a system temporary directory.**
-/// Publication is a `rename`, which is atomic within one filesystem and a
-/// copy-then-delete across two — and a copy that fails halfway is exactly the
-/// half-written deliverable this design exists to rule out.
-///
-/// The leading dot keeps it out of a listing; the process id and the serial
-/// keep two renders — the split `--range` slices a render farm runs into one
-/// directory — from writing to one another's file.
-fn temporary_path(destination: &Path) -> PathBuf {
-    static SERIAL: AtomicU64 = AtomicU64::new(0);
-    let name = destination
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-    destination.with_file_name(format!(".{name}.{}-{serial}.part", std::process::id()))
 }
 
 #[cfg(test)]

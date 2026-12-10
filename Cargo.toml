@@ -58,13 +58,13 @@ gpui_platform = { package = "gpui_ce_platform", git = "https://github.com/naruse
 # together: two revisions would put two `gpui` crates in the tree and make
 # `Entity<T>` / `App` two different types (the shape `MED-GPU-07` took with
 # wgpu, only harder to read).
-gpui-component = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "38ebd6385915d33859f4278e0b75b710ff44617d" }
+gpui-component = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "54e13abbe3a5e2f0c6e7734253dde2849d2a8b60" }
 # The behaviour layer under `gpui-component`. Ravel's own widgets are built on
 # this rather than on `gpui-component`'s styled parts
 # (`docs/implementation/M5-ux/ui-component-layer.md`, `UIX-2` onward).
-gpui-base = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "38ebd6385915d33859f4278e0b75b710ff44617d" }
+gpui-base = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "54e13abbe3a5e2f0c6e7734253dde2849d2a8b60" }
 # Renamed with the kit: `gpui-component-assets` → `gpui-kit-assets`.
-gpui-kit-assets = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "38ebd6385915d33859f4278e0b75b710ff44617d" }
+gpui-kit-assets = { git = "https://github.com/narusenia/gpui-kit-ravel", rev = "54e13abbe3a5e2f0c6e7734253dde2849d2a8b60" }
 rust-embed = "8"
 # **No direct `palette` dependency.** `gpui::Hsla` is
 # `palette::Alpha<palette::Hsl, f32>`, but nothing here has to name palette's

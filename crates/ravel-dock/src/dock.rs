@@ -16,13 +16,11 @@ use gpui::{
     MouseUpEvent, ParentElement as _, Pixels, Point, Render, SharedString, Size as GpuiSize,
     Styled as _, Subscription, Window, canvas, div, px, relative,
 };
-use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::tab::{Tab, TabBar};
 use gpui_component::{Sizable as _, Size};
 use ravel_widgets::ActiveTokens as _;
-use ravel_widgets::{Button, Icon, UiIcon};
+use ravel_widgets::{Button, Icon, MenuButton as _, MenuItem, UiIcon};
 
-use crate::menu::MenuButton as _;
 use ravel_i18n::t;
 use ravel_ui::layout::{LayoutNode, Orientation, PanelInstance, PanelInstanceId};
 
@@ -682,7 +680,6 @@ impl DockRoot {
         )))
         .compact()
         .icon(Icon::new(UiIcon::Ellipsis))
-        .with_menu()
         .dropdown_menu(move |mut menu, _window, _cx| {
             for (action, key) in [
                 (AreaAction::SplitRight, "dock.area_menu.split_right"),
@@ -697,7 +694,7 @@ impl DockRoot {
                 let disabled =
                     !can_split && matches!(action, AreaAction::SplitRight | AreaAction::SplitDown);
                 menu = menu.item(
-                    PopupMenuItem::new(SharedString::from(t!(key)))
+                    MenuItem::new(SharedString::from(t!(key)))
                         .disabled(disabled)
                         .on_click(move |_, _window, cx| {
                             weak.update(cx, |_this, cx| {

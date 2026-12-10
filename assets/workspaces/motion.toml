@@ -3,22 +3,22 @@ name = "workspace.preset.motion"
 [layout]
 type = "split"
 orientation = "vertical"
-ratio = 0.8799999952316284
+ratio = 0.82
 
 [layout.first]
 type = "split"
 orientation = "horizontal"
-ratio = 0.699999988079071
+ratio = 0.7
 
 [layout.first.first]
 type = "split"
 orientation = "vertical"
-ratio = 0.44999998807907104
+ratio = 0.45
 
 [layout.first.first.first]
 type = "split"
 orientation = "horizontal"
-ratio = 0.20000000298023224
+ratio = 0.2
 
 [layout.first.first.first.first]
 type = "area"
@@ -55,7 +55,7 @@ active = 0
 
 [[layout.first.second.first.tabs]]
 id = 3
-kind = "text_editor"
+kind = "attribute_spreadsheet"
 
 [layout.first.second.second]
 type = "area"
@@ -71,4 +71,4 @@ active = 0
 
 [[layout.second.tabs]]
 id = 5
-kind = "dopesheet"
+kind = "timeline"

@@ -72,12 +72,19 @@ fn preset_switch_resets_visibility_and_menus() {
     assert_eq!(outcome, CommandOutcome::Handled);
     assert_eq!(s.presets().active_builtin(), Some(BuiltinPreset::Color));
 
-    // Scopes must now be visible (Color preset includes them).
-    assert!(s.visibility().is_visible(PanelKind::Waveform));
-    assert!(s.visibility().is_visible(PanelKind::Vectorscope));
-
-    // Timeline must be hidden (not in Color preset).
-    assert!(!s.visibility().is_visible(PanelKind::Timeline));
+    if cfg!(feature = "experimental-panels") {
+        // Scopes must now be visible (experimental Color preset includes them).
+        assert!(s.visibility().is_visible(PanelKind::Waveform));
+        assert!(s.visibility().is_visible(PanelKind::Vectorscope));
+        // Timeline must be hidden (not in experimental Color preset).
+        assert!(!s.visibility().is_visible(PanelKind::Timeline));
+    } else {
+        // Implemented Color preset shows Viewer/NodeGraph/Properties/Timeline
+        // and hides MediaBin/Outliner.
+        assert!(s.visibility().is_visible(PanelKind::Viewer));
+        assert!(s.visibility().is_visible(PanelKind::Properties));
+        assert!(!s.visibility().is_visible(PanelKind::MediaBin));
+    }
 
     // Workspace menu must check Color.
     let bar = s.menu_bar();
@@ -98,13 +105,23 @@ fn preset_switch_resets_visibility_and_menus() {
 fn preset_switch_then_toggle_preserves_override() {
     let mut s = shell();
     s.handle_command(CommandId::WorkspaceColor);
-    // Waveform is visible in Color preset. Toggle it off.
-    s.handle_command(CommandId::ViewToggleScopes);
-    assert!(!s.visibility().is_visible(PanelKind::Waveform));
+    if cfg!(feature = "experimental-panels") {
+        // Waveform is visible in experimental Color preset. Toggle it off.
+        s.handle_command(CommandId::ViewToggleScopes);
+        assert!(!s.visibility().is_visible(PanelKind::Waveform));
 
-    // Switching back to Color must re-show scopes.
-    s.handle_command(CommandId::WorkspaceColor);
-    assert!(s.visibility().is_visible(PanelKind::Waveform));
+        // Switching back to Color must re-show scopes.
+        s.handle_command(CommandId::WorkspaceColor);
+        assert!(s.visibility().is_visible(PanelKind::Waveform));
+    } else {
+        // Properties is visible in Color preset. Toggle it off.
+        s.handle_command(CommandId::ViewToggleProperties);
+        assert!(!s.visibility().is_visible(PanelKind::Properties));
+
+        // Switching back to Color must re-show Properties.
+        s.handle_command(CommandId::WorkspaceColor);
+        assert!(s.visibility().is_visible(PanelKind::Properties));
+    }
 }
 
 // ---------------------------------------------------------------------------

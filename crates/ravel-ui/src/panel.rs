@@ -97,6 +97,28 @@ impl PanelKind {
         PanelKind::AttributeSpreadsheet,
     ];
 
+    /// Returns whether this panel kind has a concrete UI implementation
+    /// rather than a placeholder view (`MED-APP-49`).
+    pub const fn is_implemented(self) -> bool {
+        matches!(
+            self,
+            PanelKind::Outliner
+                | PanelKind::NodeGraph
+                | PanelKind::Timeline
+                | PanelKind::Viewer
+                | PanelKind::Properties
+                | PanelKind::MediaBin
+                | PanelKind::RenderQueue
+                | PanelKind::AttributeSpreadsheet
+        )
+    }
+
+    /// Returns whether this panel kind is exposed in menus and built-in
+    /// presets for the active build configuration.
+    pub const fn is_enabled(self) -> bool {
+        cfg!(feature = "experimental-panels") || self.is_implemented()
+    }
+
     /// Returns a stable snake_case identifier for serialization and dock identity.
     pub fn panel_id(self) -> &'static str {
         match self {

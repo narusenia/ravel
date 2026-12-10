@@ -614,6 +614,8 @@ pub const CHECKBOX_MARK_SIZE: Pixels = px(10.0);
 pub const COMPACT_GAP: Pixels = px(4.0);
 /// The gap between a default control's icon and its label.
 pub const DEFAULT_GAP: Pixels = px(6.0);
+/// Minimum width of a dropdown menu popup.
+pub const MENU_MIN_WIDTH: Pixels = px(120.0);
 
 /// Which of the two density steps a control is drawn on.
 ///

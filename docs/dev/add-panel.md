@@ -16,7 +16,10 @@
 - [ ] `crates/ravel-app/src/panels/mod.rs` の `build_panel_view`（**単一の
       パネルファクトリ**）の `match` に生成を追加
 - [ ] 表示トグルのコマンドを足す（[`add-command.md`](add-command.md)）
-- [ ] 既定で配置するなら `assets/workspaces/*.toml` を更新
+- [ ] 既定で配置するなら `assets/workspaces/*.toml` を更新（未実装の
+      プレースホルダパネルは `ravel-ui/src/panel.rs` の `is_implemented()`
+      で区分され、`experimental-panels` feature 無効時は View メニューと
+      既定プリセットから隠される）
 - [ ] `mise run check`
 
 **忘れやすいもの**: ロケールキーは `PanelKind::ALL` を走査するテスト

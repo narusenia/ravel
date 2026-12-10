@@ -2652,7 +2652,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.6.0"
-source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=38ebd6385915d33859f4278e0b75b710ff44617d#38ebd6385915d33859f4278e0b75b710ff44617d"
+source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=54e13abbe3a5e2f0c6e7734253dde2849d2a8b60#54e13abbe3a5e2f0c6e7734253dde2849d2a8b60"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2761,7 +2761,7 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "0.6.0"
-source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=38ebd6385915d33859f4278e0b75b710ff44617d#38ebd6385915d33859f4278e0b75b710ff44617d"
+source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=54e13abbe3a5e2f0c6e7734253dde2849d2a8b60#54e13abbe3a5e2f0c6e7734253dde2849d2a8b60"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2804,7 +2804,7 @@ dependencies = [
 [[package]]
 name = "gpui-component-macros"
 version = "0.6.0"
-source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=38ebd6385915d33859f4278e0b75b710ff44617d#38ebd6385915d33859f4278e0b75b710ff44617d"
+source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=54e13abbe3a5e2f0c6e7734253dde2849d2a8b60#54e13abbe3a5e2f0c6e7734253dde2849d2a8b60"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2815,7 +2815,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit-assets"
 version = "0.6.0"
-source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=38ebd6385915d33859f4278e0b75b710ff44617d#38ebd6385915d33859f4278e0b75b710ff44617d"
+source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=54e13abbe3a5e2f0c6e7734253dde2849d2a8b60#54e13abbe3a5e2f0c6e7734253dde2849d2a8b60"
 dependencies = [
  "anyhow",
  "gpui-ce",

@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = []
+# Expose placeholder panels (Dopesheet, CurveEditor, Scopes, TextEditor,
+# ShaderEditor, LuaConsole) in the View menu and built-in workspace presets.
+experimental-panels = []
+
 [dependencies]
 ravel-core = { workspace = true }
 ravel-project = { workspace = true }

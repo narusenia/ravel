@@ -43,20 +43,20 @@
 
 use futures::StreamExt as _;
 use gpui::{App, Context, Entity, EventEmitter, Global, SharedString, WeakEntity};
-use ravel_audio::MixerConfig;
+use ravel_audio::export::{
+    AudioExportError, DEFAULT_EXPORT_CHANNELS, DEFAULT_EXPORT_SAMPLE_RATE, PendingAudio,
+    default_export_config, prepare_soundtrack,
+};
 use ravel_core::composition::Document;
 use ravel_core::id::CompId;
-use ravel_core::runtime::{
-    OverwritePolicy, RenderEvent, RenderJob, RenderJobId, RenderQueue, occupied,
-};
+use ravel_core::runtime::{OverwritePolicy, RenderEvent, RenderJob, RenderJobId, RenderQueue};
 use ravel_i18n::t;
-use ravel_media::encode::{ImageSequenceEncoder, WavWriter};
+use ravel_media::encode::ImageSequenceEncoder;
 use ravel_ui::export::ExportRequest;
 use ravel_ui::panels::render_queue::RenderQueueRows;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Sample rate of a render's soundtrack.
 ///
@@ -65,9 +65,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// every container and editing tool takes without comment. Two front ends
 /// that delivered different rates would make one project's exports
 /// inconsistent with each other.
-pub const AUDIO_SAMPLE_RATE: u32 = 48_000;
+pub const AUDIO_SAMPLE_RATE: u32 = DEFAULT_EXPORT_SAMPLE_RATE;
 /// Channels in the delivered mix. See [`AUDIO_SAMPLE_RATE`].
-pub const AUDIO_CHANNELS: u32 = 2;
+pub const AUDIO_CHANNELS: u32 = DEFAULT_EXPORT_CHANNELS;
 
 /// Whether this build can decode an audio asset at all.
 ///
@@ -612,75 +612,31 @@ fn write_soundtrack(
     destination: PathBuf,
     overwrite: OverwritePolicy,
 ) -> Result<PreparedAudio, String> {
-    // The frames' conflict check knows nothing about the WAV beside them
-    // (`RenderOutput::conflicts` describes frames), so a render that must not
-    // overwrite has to ask about this name itself.
-    if overwrite == OverwritePolicy::Refuse && occupied(&destination) {
-        return Err(format!(
-            "{}\n{}",
-            t!("export.notice.audio_exists_message"),
-            destination.display()
-        ));
-    }
-
-    let config = MixerConfig {
-        output_sample_rate: AUDIO_SAMPLE_RATE,
-        output_channels: AUDIO_CHANNELS,
-    };
-    let Some(mix) = ravel_audio::offline::mix_range(document, comp, range, &config) else {
-        return Ok(PreparedAudio::default());
-    };
-    let mut skipped_sources = Vec::with_capacity(mix.skipped.len());
-    for skipped in &mix.skipped {
-        let asset_name = document
-            .get_media_asset(skipped.asset_id)
-            .map(|entry| entry.name.clone())
-            .unwrap_or_default();
-        tracing::warn!(
-            layer = skipped.layer_id.raw(),
-            asset = %skipped.asset_id,
-            asset_name,
-            reason = %skipped.reason,
-            "an audio source was left out of the render"
-        );
-        skipped_sources.push(SkippedAudioSource {
-            // The name the user knows the layer by; the id is the fallback
-            // for a layer the document no longer has.
-            layer: document
-                .get_composition(comp)
-                .and_then(|comp| comp.layers.iter().find(|l| l.id == skipped.layer_id))
-                .map(|layer| layer.name.clone())
-                .unwrap_or_else(|| skipped.layer_id.raw().to_string()),
-            asset: asset_name,
-            detail: skipped.reason.clone(),
-        });
-    }
-
-    // The image encoder makes this directory in `begin`, and the sound is
-    // written first, so it may not exist yet.
-    if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
-    }
-
-    // Everything below writes the *temporary* name; the real one is not
-    // opened, truncated or created before the rename, which leaves an
-    // existing soundtrack intact until there is a new render to replace it.
-    // A `WavWriter` that fails or is dropped unfinished removes its own file.
-    let temporary = temporary_path(&destination);
-    let mut writer = WavWriter::create(&temporary, mix.buffer.sample_rate, mix.buffer.channels)
-        .map_err(|error| error.to_string())?;
-    writer
-        .write_samples(&mix.buffer.data)
-        .map_err(|error| error.to_string())?;
-    writer.finish().map_err(|error| error.to_string())?;
+    let config = default_export_config();
+    let prepared = prepare_soundtrack(document, comp, range, &config, destination, overwrite)
+        .map_err(|error| match error {
+            AudioExportError::DestinationExists(path) => format!(
+                "{}\n{}",
+                t!("export.notice.audio_exists_message"),
+                path.display()
+            ),
+            other => other.to_string(),
+        })?;
 
     Ok(PreparedAudio {
-        pending: Some(PendingAudio {
-            destination,
-            temporary,
-        }),
-        skipped: skipped_sources,
+        pending: prepared.pending,
+        skipped: prepared
+            .skipped
+            .into_iter()
+            .map(|skipped| {
+                let asset = skipped.asset_or_empty();
+                SkippedAudioSource {
+                    layer: skipped.layer,
+                    asset,
+                    detail: skipped.detail,
+                }
+            })
+            .collect(),
     })
 }
 
@@ -695,73 +651,6 @@ struct PreparedAudio {
     /// here: this is built on the background executor, and the sentences
     /// belong where the user is.
     skipped: Vec<SkippedAudioSource>,
-}
-
-/// A finished mix, written beside where it belongs and waiting for the render
-/// to earn it.
-///
-/// **Dropping this removes the file.** That is the cleanup path for a render
-/// that fails, is cancelled, or never starts: the sound is written first, so
-/// every one of those exits passes through this drop and none of them reaches
-/// the name the deliverable is under. [`publish`](Self::publish) is the only
-/// thing that does.
-struct PendingAudio {
-    destination: PathBuf,
-    /// The file actually written. Emptied by [`publish`](Self::publish), so
-    /// [`Drop`] knows whether there is anything left to take back.
-    temporary: PathBuf,
-}
-
-impl PendingAudio {
-    /// Put the mix at its real name, and return that name.
-    ///
-    /// Atomic, because the temporary file shares the destination's directory.
-    fn publish(mut self) -> Result<PathBuf, String> {
-        std::fs::rename(&self.temporary, &self.destination).map_err(|error| {
-            format!(
-                "cannot put the soundtrack at {}: {error}",
-                self.destination.display()
-            )
-        })?;
-        self.temporary = PathBuf::new();
-        Ok(self.destination.clone())
-    }
-}
-
-impl Drop for PendingAudio {
-    fn drop(&mut self) {
-        if self.temporary.as_os_str().is_empty() {
-            return;
-        }
-        if let Err(error) = std::fs::remove_file(&self.temporary)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            tracing::warn!(
-                path = %self.temporary.display(),
-                %error,
-                "could not remove the unfinished render's audio"
-            );
-        }
-    }
-}
-
-/// The name a mix is written under until the render has earned the real one.
-///
-/// **Beside the destination, never in a system temporary directory**:
-/// publication is a `rename`, which is atomic within one filesystem and a
-/// copy-then-delete across two — and a copy that fails halfway is exactly the
-/// half-written deliverable this design rules out. The leading dot keeps it
-/// out of a listing; the process id and the serial keep two renders into one
-/// directory off each other's file.
-fn temporary_path(destination: &Path) -> PathBuf {
-    static SERIAL: AtomicU64 = AtomicU64::new(0);
-    let name = destination
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-    destination.with_file_name(format!(".{name}.{}-{serial}.part", std::process::id()))
 }
 
 // Named imports rather than a `use super::*;` glob: this file expands the

@@ -611,7 +611,12 @@ mod tests {
         // The main tree matches the Color preset; the detached Viewer window
         // is untouched and still valid alongside the renumbered main tree.
         assert!(s.layout().window(window_id).is_some());
-        assert!(main_contains(&s, PanelKind::Waveform));
+        if cfg!(feature = "experimental-panels") {
+            assert!(main_contains(&s, PanelKind::Waveform));
+        } else {
+            assert!(main_contains(&s, PanelKind::Properties));
+            assert!(!main_contains(&s, PanelKind::MediaBin));
+        }
         assert!(s.layout().is_valid());
         // The detached Viewer instance survived the switch.
         assert_eq!(s.focused_panel(), Some(PanelKind::Viewer));
@@ -625,25 +630,30 @@ mod tests {
             CommandOutcome::Handled
         );
         assert_eq!(s.presets().active_builtin(), Some(BuiltinPreset::Color));
-        assert!(s.visibility().is_visible(PanelKind::Waveform));
+        if cfg!(feature = "experimental-panels") {
+            assert!(s.visibility().is_visible(PanelKind::Waveform));
+        } else {
+            assert!(s.visibility().is_visible(PanelKind::Properties));
+            assert!(!s.visibility().is_visible(PanelKind::MediaBin));
+        }
     }
 
     #[test]
     fn toggle_scopes_moves_all_scope_panels_together() {
         let mut s = shell();
-        s.handle_command(CommandId::WorkspaceColor); // scopes on
+        // Edit preset starts with scopes off.
+        for p in SCOPE_PANELS {
+            assert!(!s.visibility().is_visible(p));
+        }
+        s.handle_command(CommandId::ViewToggleScopes); // scopes on
         for p in SCOPE_PANELS {
             assert!(s.visibility().is_visible(p));
+            assert!(main_contains(&s, p));
         }
         s.handle_command(CommandId::ViewToggleScopes); // scopes off
         for p in SCOPE_PANELS {
             assert!(!s.visibility().is_visible(p));
             assert!(!main_contains(&s, p));
-        }
-        s.handle_command(CommandId::ViewToggleScopes); // scopes back on
-        for p in SCOPE_PANELS {
-            assert!(s.visibility().is_visible(p));
-            assert!(main_contains(&s, p));
         }
         assert!(s.layout().is_valid());
     }

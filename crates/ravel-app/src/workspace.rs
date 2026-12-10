@@ -14,8 +14,6 @@
 //! actions into [`RavelWorkspace::dispatch_command`] — still the only caller of
 //! [`AppShell::handle_command`].
 
-use std::collections::HashSet;
-
 use gpui::*;
 use gpui_component::dialog::DialogFooter;
 use gpui_component::menu::{APP_MENU_BAR_CONTEXT, AppMenuBar, POPUP_MENU_CONTEXT};
@@ -332,318 +330,16 @@ fn chord_to_gpui_string(chord: &KeyChord) -> String {
 // Keybindings — derived from the headless binding table
 // ---------------------------------------------------------------------------
 
-/// A binding that exists only in code, scoped to a panel's key context.
-///
-/// The keybinding assets have no way to express a key context
-/// (`docs/dev/add-command.md`), so a shortcut that must only fire inside one
-/// panel cannot live in `default.toml` — and, for the same reason, cannot be
-/// reassigned from a user file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PanelBinding {
-    /// The command the chord dispatches.
-    pub command: CommandId,
-    /// The chord, written the way the keybinding assets write it (`"Cmd+D"`).
-    pub chord: &'static str,
-    /// The panel the context belongs to, for naming it in the UI.
-    pub panel: PanelKind,
-    /// The GPUI key context the binding is scoped to. Paired with `panel` by
-    /// `panel_bindings_name_their_panels_key_context`.
-    pub context: &'static str,
-}
-
-/// Every binding that exists only in code.
-///
-/// **One table, two readers**: [`build_keybindings`] registers it with GPUI and
-/// [`crate::keybindings`] shows it in the Preferences list, which is also what
-/// lets that list say a command like `tool.pen` is bound rather than reporting
-/// it as unassigned. A second copy of this information would drift, for the same
-/// reason `for_each_command!` is a single table.
-///
-/// It is also the reserved list a user keybinding file is refused
-/// ([`panel_bound_commands`]): these chords are context-scoped by design, and
-/// re-binding them from a file would silently promote them to global.
-///
-/// Order is the order GPUI receives them, which
-/// `node_editor_keybindings_are_context_scoped` asserts verbatim.
-pub const PANEL_BINDINGS: &[PanelBinding] = &[
-    PanelBinding {
-        command: CommandId::EditDuplicate,
-        chord: "Cmd+D",
-        panel: PanelKind::NodeGraph,
-        context: panels::node_editor::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::ViewFit,
-        chord: "F",
-        panel: PanelKind::NodeGraph,
-        context: panels::node_editor::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::NodeSearchPalette,
-        chord: "Tab",
-        panel: PanelKind::NodeGraph,
-        context: panels::node_editor::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::EditDelete,
-        chord: "Delete",
-        panel: PanelKind::NodeGraph,
-        context: panels::node_editor::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::EditDelete,
-        chord: "Backspace",
-        panel: PanelKind::NodeGraph,
-        context: panels::node_editor::KEY_CONTEXT,
-    },
-    // Houdini's alignment key, context-scoped for the same reason as the rest
-    // of this block: it acts on the node editor's selection and means nothing
-    // anywhere else.
-    PanelBinding {
-        command: CommandId::NodeAutoLayout,
-        chord: "L",
-        panel: PanelKind::NodeGraph,
-        context: panels::node_editor::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::EditDelete,
-        chord: "Delete",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::EditDelete,
-        chord: "Backspace",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    // The same chord the node editor uses, because it is the same command on
-    // the same kind of selection — duplicating layers is what Cmd+D means with
-    // the Timeline focused.
-    PanelBinding {
-        command: CommandId::EditDuplicate,
-        chord: "Cmd+D",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    // After Effects' reveal keys, Timeline key context
-    // (`M5-ux/workflow-ux.md`, unit 5). The unmodified chord replaces the
-    // current filter, its `Shift` twin adds to it, and `UU` / `EE` — which a
-    // `KeyChord` cannot express — are `Alt+U` / `Alt+E`. They collide with
-    // nothing: the Viewer's tool keys and the node editor's `L` live in other
-    // key contexts.
-    PanelBinding {
-        command: CommandId::TimelineRevealAnimated,
-        chord: "U",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealAnimatedAdd,
-        chord: "Shift+U",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealAnchorPoint,
-        chord: "A",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealAnchorPointAdd,
-        chord: "Shift+A",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealPosition,
-        chord: "P",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealPositionAdd,
-        chord: "Shift+P",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealScale,
-        chord: "S",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealScaleAdd,
-        chord: "Shift+S",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealRotation,
-        chord: "R",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealRotationAdd,
-        chord: "Shift+R",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealOpacity,
-        chord: "T",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealOpacityAdd,
-        chord: "Shift+T",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealAudioGain,
-        chord: "L",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealAudioGainAdd,
-        chord: "Shift+L",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealModified,
-        chord: "Alt+U",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealModifiedAdd,
-        chord: "Alt+Shift+U",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealExpression,
-        chord: "Alt+E",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineRevealExpressionAdd,
-        chord: "Alt+Shift+E",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    // After Effects' playhead-relative layer timing (`M5-ux/workflow-ux.md`,
-    // unit 7). Every one of them reads the Timeline's layer selection and its
-    // playhead, so they are context-scoped rather than asset bindings: `[`,
-    // `]`, `I` and `O` unqualified would fire from the Viewer and the node
-    // editor as well.
-    //
-    // `Cmd+Shift+D` **shadows the global `panel.detach`** while the Timeline
-    // holds focus (a deeper key context wins). Split is what that chord means
-    // in an AE-shaped timeline, detaching still works from every other panel,
-    // and `panel.detach` is an asset binding a user can move.
-    PanelBinding {
-        command: CommandId::TimelineSplitLayer,
-        chord: "Cmd+Shift+D",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineAlignLayerStart,
-        chord: "[",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineAlignLayerEnd,
-        chord: "]",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineGoToLayerIn,
-        chord: "I",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::TimelineGoToLayerOut,
-        chord: "O",
-        panel: PanelKind::Timeline,
-        context: panels::timeline::KEY_CONTEXT,
-    },
-    // Tool shortcuts (Viewer key context, REQ-UI-011 unit 2).
-    PanelBinding {
-        command: CommandId::ToolSelect,
-        chord: "V",
-        panel: PanelKind::Viewer,
-        context: panels::viewer::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::ToolPen,
-        chord: "P",
-        panel: PanelKind::Viewer,
-        context: panels::viewer::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::ToolRect,
-        chord: "R",
-        panel: PanelKind::Viewer,
-        context: panels::viewer::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::ToolEllipse,
-        chord: "E",
-        panel: PanelKind::Viewer,
-        context: panels::viewer::KEY_CONTEXT,
-    },
-    // Polygon and Star are radially symmetric shape tools; `G` (polyGon, since
-    // `P` is the Pen) and `S` are free of every other Viewer chord and of every
-    // global binding.
-    PanelBinding {
-        command: CommandId::ToolPolygon,
-        chord: "G",
-        panel: PanelKind::Viewer,
-        context: panels::viewer::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::ToolStar,
-        chord: "S",
-        panel: PanelKind::Viewer,
-        context: panels::viewer::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::ToolHand,
-        chord: "H",
-        panel: PanelKind::Viewer,
-        context: panels::viewer::KEY_CONTEXT,
-    },
-    PanelBinding {
-        command: CommandId::ToolZoom,
-        chord: "Z",
-        panel: PanelKind::Viewer,
-        context: panels::viewer::KEY_CONTEXT,
-    },
-];
-
-/// The commands [`PANEL_BINDINGS`] binds, which a user keybinding file must not
-/// reassign.
-///
-/// Derived from the table rather than listed again, so a panel shortcut added
-/// there becomes un-overridable in the same edit.
-pub fn panel_bound_commands() -> HashSet<CommandId> {
-    PANEL_BINDINGS
-        .iter()
-        .map(|binding| binding.command)
-        .collect()
+/// Map a GPUI key context name declared in `keybindings.toml` to the
+/// [`PanelKind`] it belongs to, for displaying scoped shortcuts in the
+/// Preferences keybinding list.
+pub fn panel_for_key_context(context: &str) -> Option<PanelKind> {
+    match context {
+        panels::node_editor::KEY_CONTEXT => Some(PanelKind::NodeGraph),
+        panels::timeline::KEY_CONTEXT => Some(PanelKind::Timeline),
+        panels::viewer::KEY_CONTEXT => Some(PanelKind::Viewer),
+        _ => None,
+    }
 }
 
 /// Where a modal's top edge goes, as a share of the viewport height.
@@ -714,12 +410,13 @@ pub fn panel_binding_context(context: &str) -> String {
 /// popup is not a `PopupMenu` and its face is not an `Input`, so nothing in
 /// the first two exclusions covers it.
 fn yield_to_open_menus(context: &str) -> String {
+    let ravel_menu = ravel_widgets::MENU_CONTEXT;
     format!(
-        "{context} && !{POPUP_MENU_CONTEXT} && !{APP_MENU_BAR_CONTEXT}          && !{COLOR_PICKER_SURFACE_CONTEXT}"
+        "{context} && !{POPUP_MENU_CONTEXT} && !{APP_MENU_BAR_CONTEXT} && !{ravel_menu} && !{COLOR_PICKER_SURFACE_CONTEXT}"
     )
 }
 
-/// Build GPUI keybindings from the headless table and panel-local contexts.
+/// Build GPUI keybindings from the headless table (global + context-scoped).
 pub fn build_keybindings(shell: &AppShell) -> Vec<KeyBinding> {
     let mut out = Vec::new();
     let context = workspace_binding_context();
@@ -736,20 +433,9 @@ pub fn build_keybindings(shell: &AppShell) -> Vec<KeyBinding> {
         }
         for_each_command!(bind);
     }
-    for binding in PANEL_BINDINGS {
-        // A chord the table spells wrong would otherwise vanish silently. It
-        // cannot happen in a checked-in table — `panel_binding_chords_parse`
-        // fails the suite first — so this only has to be loud, not fatal.
-        let Ok(chord) = binding.chord.parse::<KeyChord>() else {
-            tracing::error!(
-                chord = binding.chord,
-                command = %binding.command,
-                "PANEL_BINDINGS holds an unparseable chord; the shortcut is not registered"
-            );
-            continue;
-        };
-        let gpui_chord = chord_to_gpui_string(&chord);
-        let context = panel_binding_context(binding.context);
+    for binding in shell.keybindings().scoped_iter() {
+        let gpui_chord = chord_to_gpui_string(&binding.chord);
+        let context = panel_binding_context(&binding.context);
         macro_rules! bind_panel {
             ($($Action:ident),+ $(,)?) => {
                 match binding.command {
@@ -2918,6 +2604,7 @@ mod tests {
             "Input",
             "PopupMenu",
             "AppMenuBar",
+            ravel_widgets::MENU_CONTEXT,
             super::COLOR_PICKER_SURFACE_CONTEXT,
         ] {
             assert!(
@@ -2964,9 +2651,8 @@ mod tests {
                 "{cmd:?} binds {chord}, which is one keystroke off macOS"
             );
         }
-        for binding in super::PANEL_BINDINGS {
-            let gpui = binding.chord.replace('+', "-").to_lowercase();
-            let gpui = gpui.replace("cmd-", "secondary-");
+        for binding in shell.keybindings().scoped_iter() {
+            let gpui = super::chord_to_gpui_string(&binding.chord);
             assert!(
                 !(gpui.contains("secondary-") && gpui.contains("ctrl-")),
                 "{:?} binds {}, which is one keystroke off macOS",

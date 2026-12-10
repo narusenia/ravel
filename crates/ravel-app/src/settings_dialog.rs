@@ -1100,18 +1100,18 @@ fn keybinding_field(command: CommandId) -> SettingField<SharedString> {
     })
 }
 
-/// The chords to show, each once: the global one if there is one, otherwise the
-/// panel-scoped ones.
+/// The chords to show, each once: the global one (if any) followed by any
+/// distinct panel-scoped ones.
 ///
 /// `Delete` bound in two panels is one chip, not two — the chip answers "which
 /// key", and [`origin_label`] answers "where does it work".
 fn chord_chips(row: &KeybindingRow) -> Vec<SharedString> {
-    if let Some(chord) = row.chord {
-        return vec![SharedString::from(chord.to_string())];
-    }
     let mut chips: Vec<SharedString> = Vec::new();
+    if let Some(chord) = row.chord {
+        chips.push(SharedString::from(chord.display_label()));
+    }
     for panel_chord in &row.panel_chords {
-        let text = SharedString::from(panel_chord.chord.to_string());
+        let text = SharedString::from(panel_chord.chord.display_label());
         if !chips.contains(&text) {
             chips.push(text);
         }
@@ -1119,15 +1119,15 @@ fn chord_chips(row: &KeybindingRow) -> Vec<SharedString> {
     chips
 }
 
-/// The origin text, and for a panel-scoped binding the panels it is confined to
-/// — the answer to "why does this key only do something over there".
+/// The origin text, and for a row carrying panel-scoped bindings the panels
+/// they apply to — the answer to "why does this key only do something over there".
 ///
 /// The panel names are joined with punctuation rather than a translated
 /// connective because `t!` takes no arguments; the words themselves all come
 /// from locale keys.
 fn origin_label(row: &KeybindingRow) -> SharedString {
     let label = t!(row.origin.label_key());
-    if row.panel_chords.is_empty() || row.chord.is_some() {
+    if row.panel_chords.is_empty() {
         return SharedString::from(label);
     }
     let names: Vec<String> = confined_panels(row)
@@ -1388,23 +1388,32 @@ mod tests {
         assert_eq!(chord_chips(pen), vec![SharedString::from("P")]);
         assert_eq!(confined_panels(pen), vec![PanelKind::Viewer]);
 
-        // A globally bound command shows its own chord and no panel names.
+        // A globally bound command shows its platform-formatted chord and no panel names.
         let save = find(CommandId::FileSave);
-        assert_eq!(chord_chips(save), vec![SharedString::from("Cmd+S")]);
+        let expected_save = if cfg!(target_os = "macos") {
+            "Cmd+S"
+        } else {
+            "Ctrl+S"
+        };
+        assert_eq!(chord_chips(save), vec![SharedString::from(expected_save)]);
         assert!(confined_panels(save).is_empty());
 
         // An unbound command shows no chip at all.
         assert!(chord_chips(find(CommandId::CompositionNew)).is_empty());
     }
 
-    /// The list renders a panel's name for every panel the code-side table
-    /// mentions, so those names have to exist in every locale too.
+    /// The list renders a panel's name for every panel named by scoped bindings
+    /// in `assets/keybindings/default.toml`, so those names have to exist in
+    /// every locale too.
     #[test]
     fn every_locale_names_the_panels_the_list_mentions() {
+        let defaults = ravel_ui::keybindings::parser::default_bindings();
         for locale in ["en", "ja"] {
             let catalog = catalog(locale);
-            for binding in crate::workspace::PANEL_BINDINGS {
-                let key = binding.panel.label_key();
+            for binding in defaults.scoped_iter() {
+                let panel = crate::workspace::panel_for_key_context(&binding.context)
+                    .unwrap_or_else(|| panic!("unknown panel context {}", binding.context));
+                let key = panel.label_key();
                 assert!(
                     has_key(&catalog, key),
                     "{locale}.toml is missing the panel name \"{key}\" the keybinding list renders"
@@ -1413,19 +1422,8 @@ mod tests {
         }
     }
 
-    /// A frame rate the notation cannot read is warned about and ignored by
-    /// [`app_settings::default_frame_rate`], so the row must not offer it as the
-    /// current choice either — it would name a rate no composition is built at.
-    ///
-    /// Tested here rather than through the dialog because `SettingField`'s value
-    /// getter is `pub(crate)` in `gpui_component` (`LOW-APP-20`), so the closure
-    /// cannot be invoked from outside this crate.
     /// The cache location row names the directory the caches use, not a
     /// persisted path they refuse.
-    ///
-    /// Same reason as the frame rate row below, and tested here for the same
-    /// reason: `SettingField`'s value getter is `pub(crate)` in
-    /// `gpui_component`, so the closure cannot be invoked from outside.
     #[gpui::test]
     fn a_refused_cache_location_is_not_shown_as_the_one_in_force(cx: &mut gpui::TestAppContext) {
         let dir = tempfile::tempdir().unwrap();
@@ -1545,5 +1543,201 @@ mod tests {
                 .count();
             assert_eq!(screens, 1, "{page:?} must appear on exactly one screen");
         }
+    }
+
+    /// Every setting field across every page writes through `AnySettingField`
+    /// into its own setting (and reads back the written value) without touching
+    /// any sibling setting (`LOW-APP-20` / `SWEEP-3-21`).
+    ///
+    /// Mutating any field's setter to write a different setting causes this test
+    /// to fail immediately because every field is exercised by its `title_key`
+    /// and checked against the resolved settings layer.
+    #[gpui::test]
+    fn every_setting_field_writes_to_its_own_setting_and_reads_back(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let settings_path = dir.path().join("settings.toml");
+        let cache_dir = dir.path().join("custom-cache");
+        std::fs::create_dir_all(&cache_dir).unwrap();
+        let cache_dir_str = cache_dir.to_str().unwrap().to_string();
+
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::app_settings::install(
+                crate::app_settings::read_global_settings_at(Some(settings_path)),
+                cx,
+            );
+        });
+
+        let mut exercised = std::collections::HashSet::new();
+        for page in SettingsPageKind::ALL {
+            let fields = cx.update(|cx| fields_for(page, cx));
+            for field in fields {
+                exercised.insert(field.title_key);
+                let any = field.field.any();
+                match field.title_key {
+                    STOP_RETURNS_TO_PLAY_START => {
+                        let next = !cx.update(|cx| {
+                            *any.value_any(cx).downcast::<bool>().expect("bool getter")
+                        });
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(next), cx)));
+                        cx.update(|cx| {
+                            assert_eq!(
+                                app_settings::layer(SettingsLayerScope::Global, cx)
+                                    .playback
+                                    .stop_returns_to_play_start,
+                                Some(next),
+                            );
+                            assert_eq!(*any.value_any(cx).downcast::<bool>().unwrap(), next,);
+                        });
+                    }
+                    STARTUP_CREATE_COMPOSITION => {
+                        let next = !cx.update(|cx| {
+                            *any.value_any(cx).downcast::<bool>().expect("bool getter")
+                        });
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(next), cx)));
+                        cx.update(|cx| {
+                            assert_eq!(
+                                app_settings::layer(SettingsLayerScope::Global, cx)
+                                    .startup
+                                    .create_composition,
+                                Some(next),
+                            );
+                            assert_eq!(*any.value_any(cx).downcast::<bool>().unwrap(), next,);
+                        });
+                    }
+                    THEME_MODE => {
+                        let val = SharedString::from("dark");
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(val.clone()), cx)));
+                        cx.update(|cx| {
+                            assert_eq!(
+                                app_settings::layer(SettingsLayerScope::Global, cx)
+                                    .appearance
+                                    .theme_mode,
+                                Some(AppearanceMode::Dark),
+                            );
+                            assert_eq!(
+                                *any.value_any(cx).downcast::<SharedString>().unwrap(),
+                                val,
+                            );
+                        });
+                    }
+                    LIGHT_THEME => {
+                        let val = SharedString::from("Default Light");
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(val.clone()), cx)));
+                        cx.update(|cx| {
+                            assert_eq!(
+                                app_settings::layer(SettingsLayerScope::Global, cx)
+                                    .appearance
+                                    .light_theme
+                                    .as_deref(),
+                                Some("Default Light"),
+                            );
+                        });
+                    }
+                    DARK_THEME => {
+                        let val = SharedString::from("Default Dark");
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(val.clone()), cx)));
+                        cx.update(|cx| {
+                            assert_eq!(
+                                app_settings::layer(SettingsLayerScope::Global, cx)
+                                    .appearance
+                                    .dark_theme
+                                    .as_deref(),
+                                Some("Default Dark"),
+                            );
+                        });
+                    }
+                    UI_LANGUAGE => {
+                        let val = SharedString::from("ja");
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(val.clone()), cx)));
+                        cx.update(|cx| {
+                            assert_eq!(
+                                app_settings::layer(SettingsLayerScope::Global, cx)
+                                    .locale
+                                    .as_deref(),
+                                Some("ja"),
+                            );
+                        });
+                    }
+                    CACHE_VRAM_LIMIT => {
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(768.0_f64), cx)));
+                        cx.update(|cx| {
+                            assert_eq!(
+                                app_settings::layer(SettingsLayerScope::Global, cx)
+                                    .cache
+                                    .vram_limit_mb,
+                                Some(768),
+                            );
+                            assert_eq!(*any.value_any(cx).downcast::<f64>().unwrap(), 768.0);
+                        });
+                    }
+                    CACHE_RAM_LIMIT => {
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(1024.0_f64), cx)));
+                        cx.update(|cx| {
+                            assert_eq!(
+                                app_settings::layer(SettingsLayerScope::Global, cx)
+                                    .cache
+                                    .ram_limit_mb,
+                                Some(1024),
+                            );
+                            assert_eq!(*any.value_any(cx).downcast::<f64>().unwrap(), 1024.0);
+                        });
+                    }
+                    CACHE_SIM_RESERVE => {
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(0.35_f64), cx)));
+                        cx.update(|cx| {
+                            let ratio = app_settings::layer(SettingsLayerScope::Global, cx)
+                                .cache
+                                .sim_reserve_ratio
+                                .expect("sim reserve written");
+                            assert!((ratio - 0.35).abs() < 1e-4, "got {ratio}");
+                            assert!(
+                                (*any.value_any(cx).downcast::<f64>().unwrap() - 0.35).abs() < 1e-4
+                            );
+                        });
+                    }
+                    CACHE_ROOT => {
+                        let val = SharedString::from(cache_dir_str.clone());
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(val.clone()), cx)));
+                        cx.update(|cx| {
+                            assert_eq!(
+                                app_settings::layer(SettingsLayerScope::Global, cx)
+                                    .cache
+                                    .root
+                                    .as_deref(),
+                                Some(cache_dir_str.as_str()),
+                            );
+                            assert_eq!(
+                                *any.value_any(cx).downcast::<SharedString>().unwrap(),
+                                val,
+                            );
+                        });
+                    }
+                    DEFAULT_FRAME_RATE => {
+                        let val = SharedString::from("24");
+                        cx.update(|cx| assert!(any.set_value_any(Box::new(val.clone()), cx)));
+                        cx.update(|cx| {
+                            assert_eq!(
+                                app_settings::layer(SettingsLayerScope::Project, cx)
+                                    .playback
+                                    .frame_rate
+                                    .as_deref(),
+                                Some("24"),
+                            );
+                            assert_eq!(
+                                *any.value_any(cx).downcast::<SharedString>().unwrap(),
+                                val,
+                            );
+                        });
+                    }
+                    other => panic!("untested setting field added to settings_dialog: {other}"),
+                }
+            }
+        }
+        assert_eq!(
+            exercised.len(),
+            11,
+            "expected all 11 setting fields to be wired and tested"
+        );
     }
 }

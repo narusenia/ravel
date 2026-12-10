@@ -182,23 +182,17 @@ impl RavelThemes {
             .map(|theme| &theme.derived)
     }
 
-    /// Every theme as the JSON `gpui_component::ThemeRegistry` takes.
+    /// Every theme as gpui-component [`ThemeConfig`]s, ready to install
+    /// directly via [`gpui_component::ThemeRegistry::replace_themes`] without
+    /// a JSON round-trip.
     ///
-    /// Sorted by name and mode so a file that claims one name for both modes —
-    /// which the registry, keyed by name alone, can only hold one of — resolves
-    /// the same way on every load.
-    pub fn registry_json(&self) -> anyhow::Result<String> {
+    /// Sorted by name and mode for deterministic registration order.
+    pub fn derived_configs(&self) -> Vec<ThemeConfig> {
         let mut keys: Vec<_> = self.0.keys().collect();
         keys.sort_by_key(|(name, mode)| (name.clone(), mode.is_dark()));
-        Ok(serde_json::to_string(&ThemeSet {
-            name: "Ravel".into(),
-            author: None,
-            url: None,
-            themes: keys
-                .into_iter()
-                .map(|key| self.0[key].derived.clone())
-                .collect(),
-        })?)
+        keys.into_iter()
+            .map(|key| self.0[key].derived.clone())
+            .collect()
     }
 }
 

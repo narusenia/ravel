@@ -41,6 +41,7 @@ pub mod effects;
 #[cfg(feature = "playback")]
 pub mod engine;
 pub mod error;
+pub mod export;
 pub mod mixdown;
 pub mod mixer;
 pub mod offline;

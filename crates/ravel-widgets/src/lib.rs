@@ -34,6 +34,7 @@ pub mod expression_editor;
 pub mod fonts;
 pub mod icon;
 pub mod input;
+pub mod menu;
 pub mod number_input;
 pub mod param_curve_editor;
 pub mod param_ramp_editor;
@@ -91,6 +92,11 @@ pub use gpui_base::input::EditorState;
 
 pub use input::{Input, InputFace, InputLayers, frame_is_focused, input_layers};
 
+pub use menu::{
+    DropdownMenu, MENU_CONTEXT, Menu, MenuButton, MenuEntry, MenuItem, MenuItemFace,
+    MenuItemLayers, MenuSurface, init as init_menu, menu_item_layers, menu_surface,
+};
+
 pub use number_input::NumberInput;
 
 pub use param_curve_editor::{
@@ -145,7 +151,17 @@ pub use gpui_base::TooltipOverlay;
 pub use theme::{ActiveTokens, set_active_tokens};
 
 pub use tokens::{
-    CHECKBOX_MARK_SIZE, CHECKBOX_SIZE, Colors, Density, Metrics, Motion, Radii, RavelTheme, Rows,
-    Spacing, ThemeFile, ThemeMode, ThemeSpec, Typography, hex_color_string, hsla_from_hsv, hsv_of,
-    hue_color, hue_fraction, mix, parse_hex_color, with_alpha, with_hue,
+    CHECKBOX_MARK_SIZE, CHECKBOX_SIZE, Colors, Density, MENU_MIN_WIDTH, Metrics, Motion, Radii,
+    RavelTheme, Rows, Spacing, ThemeFile, ThemeMode, ThemeSpec, Typography, hex_color_string,
+    hsla_from_hsv, hsv_of, hue_color, hue_fraction, mix, parse_hex_color, with_alpha, with_hue,
 };
+
+/// Initialize `ravel-widgets` keybindings (menu arrow navigation).
+///
+/// Hosts that call `gpui_component::init` already initialize `gpui_base`; call
+/// this once afterward so [`MENU_CONTEXT`] arrow bindings are installed.
+/// Standalone hosts without `gpui-component` (such as `examples/gallery`)
+/// call `gpui_base::init` and then this.
+pub fn init(cx: &mut gpui::App) {
+    menu::init(cx);
+}

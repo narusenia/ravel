@@ -12,8 +12,8 @@
 - [ ] `crates/ravel-app/src/workspace.rs` の `for_each_command!` テーブルに追加
 - [ ] `assets/locales/en.toml` / `ja.toml` にラベルを追加
 - [ ] キーバインドを付けるなら `assets/keybindings/default.toml`
-      （グローバル。ユーザー上書きが効くのはここ）またはコード側
-      （パネル固有。キーコンテキスト付き）
+      （グローバルは文字列、パネル固有は `{ chord = "...", context = "..." }`
+      またはその配列で記述する。どちらもユーザー上書きが効く）
 - [ ] メニューに出すなら `crates/ravel-ui/src/menu.rs`
 - [ ] ハンドラを置く（パネル固有なら `on_action`、それ以外は
       `RavelWorkspace::dispatch_command`）
@@ -53,19 +53,17 @@
 
 | 種類 | 置き場所 |
 |---|---|
-| グローバル（File / Edit / View / Playback …） | `assets/keybindings/default.toml`。セクション名 + アクション名が `CommandId` と一致必須 |
-| パネル固有（ツール切替、Fit View、Delete …） | `workspace.rs` の `PANEL_BINDINGS` に 1 行足す（コマンド / chord / パネル / キーコンテキスト） |
-| ユーザーによる上書き | `<config>/ravel/keybindings.toml`。既定と同じ形式で、起動時に上へ重ねる（`ravel_app::keybindings`） |
+| グローバル（File / Edit / View / Playback …） | `assets/keybindings/default.toml` に `"Cmd+S"` のような文字列で記述。セクション名 + アクション名が `CommandId` と一致必須 |
+| パネル固有（ツール切替、Fit View、Delete …） | 同じく `assets/keybindings/default.toml` に `{ chord = "P", context = "Viewer" }` または配列で記述。新コンテキストを増やす場合はパネルのルート要素に `.key_context(...)` を設定し（[`add-panel.md`](add-panel.md)）、`workspace::panel_for_key_context` にも 1 行足す |
+| ユーザーによる上書き | `<config>/ravel/keybindings.toml`。既定と同じ形式（グローバル・`context` 付きの両方）で、起動時に上へ重ねる（`ravel_app::keybindings`） |
 
-アセット側にはコンテキストを表現する形が無いので、パネル固有のものはコードに
-しか書けない。**したがってユーザー上書きが効くのは既定アセットに載っている
-グローバルなバインドだけ**で、パネル固有のものは対象外（`SET-12`）。
-
-`PANEL_BINDINGS` は**表を 1 つだけ持つ**という規約に従う（`for_each_command!` と
-同じ理由）。GPUI への登録と環境設定のキーバインド一覧の両方がこの表を読み、
-`panel_bound_commands()` が「ユーザーファイルから再割り当てさせないコマンド」を
-そこから導く。**バインドを直接 `KeyBinding::new` で足すな** — 一覧に出てこない
-ショートカットができ、ユーザーには「割り当てなし」と見える。
+グローバル・パネル固有ともに `assets/keybindings/default.toml` が唯一の既定表で、
+GPUI への登録（`workspace::build_keybindings`）と環境設定のキーバインド一覧
+（`ravel_app::keybindings`）の両方が `KeyBindings` を読む。**バインドを直接
+`KeyBinding::new` で足すな** — 一覧に出てこないショートカットができ、ユーザーには
+「割り当てなし」と見える。また `KeyChord` の `Display` は保存形（`Cmd+S`）で、
+画面表示には `KeyChord::display_label()`（macOS は `Cmd+`、非 macOS は `Ctrl+`）
+を使う。
 
 ユーザーファイルは既定へ**重ねる**（`parser::overlay_user_toml`）。同じコマンドを
 別 chord に割り当てると既定の chord は外れ、chord が既定と衝突すればユーザーが

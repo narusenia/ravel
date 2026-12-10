@@ -45,6 +45,7 @@ fn main() {
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
             gpui_component::init(cx);
+            ravel_widgets::init(cx);
             // Before the theme: it names families that only resolve once the
             // bundled faces are registered. Before the splash too — the splash
             // draws text.

@@ -152,20 +152,12 @@ pub fn load(dirs: &[PathBuf], cx: &mut App) {
         }
     }
 
-    // The borrowed components resolve their theme through the registry, and so
-    // does the appearance dropdown, so it gets a copy of the derived set. It
-    // can only be added to — `load_themes_from_str` keeps the first theme it
-    // sees under a name and nothing removes one — which is why the set above
-    // is what an edited or deleted file is resolved against.
+    // Hand the derived `ThemeConfig`s straight to `ThemeRegistry` — replacing
+    // any previous set wholesale without a JSON round-trip so edited and
+    // deleted theme files stay in lockstep with `RavelThemes` (`MED-APP-48`,
+    // `LOW-APP-21`).
     if cx.has_global::<ThemeRegistry>() {
-        match themes.registry_json() {
-            Ok(json) => {
-                if let Err(e) = ThemeRegistry::global_mut(cx).load_themes_from_str(&json) {
-                    tracing::error!("failed to hand the themes to the registry: {e}");
-                }
-            }
-            Err(e) => tracing::error!("failed to encode the themes for the registry: {e}"),
-        }
+        ThemeRegistry::global_mut(cx).replace_themes(themes.derived_configs());
     }
 
     themes.install(cx);
@@ -572,6 +564,69 @@ mod tests {
                 themes.config("Kept", tokens::ThemeMode::Dark).is_some(),
                 "and keeps what is still on disk",
             );
+            let registry = ThemeRegistry::global(cx);
+            assert!(
+                !registry.themes().contains_key("Gone"),
+                "ThemeRegistry must drop themes removed from disk on reload",
+            );
+            assert!(
+                registry.themes().contains_key("Kept"),
+                "ThemeRegistry must retain themes still on disk",
+            );
         });
+    }
+
+    /// `LOW-APP-21`: editing a theme file whose theme sets `"is_default": true`
+    /// twice must update both `ThemeRegistry` and `ActiveTokens` both times.
+    #[gpui::test]
+    fn an_is_default_theme_updates_across_two_consecutive_edits(cx: &mut TestAppContext) {
+        let config = tempfile::tempdir().unwrap();
+        let dirs = dirs(config.path(), config.path());
+        let path = user_dir(config.path()).join("ravel.json");
+        let make = |primary: &str| {
+            format!(
+                r#"{{"name":"Ravel","themes":[{{"name":"Ravel Dark","mode":"dark","is_default":true,"colors":{{"primary.background":"{primary}"}}}}]}}"#
+            )
+        };
+        std::fs::write(&path, make("#010203")).unwrap();
+        let settings = config.path().join("settings.toml");
+        std::fs::write(
+            &settings,
+            "[appearance]\ntheme_mode = \"dark\"\ndark_theme = \"Ravel Dark\"\n",
+        )
+        .unwrap();
+
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            load(&dirs, cx);
+            crate::app_settings::install(
+                crate::app_settings::read_global_settings_at(Some(settings.clone())),
+                cx,
+            );
+        });
+
+        for expected_hex in ["#0A0B0C", "#1A2B3C"] {
+            std::fs::write(&path, make(expected_hex)).unwrap();
+            cx.update(|cx| load(&dirs, cx));
+            let expected = tokens::parse_hex_color(expected_hex).unwrap();
+            assert_eq!(
+                cx.update(|cx| gpui_component::Theme::global(cx).colors.primary),
+                expected,
+                "gpui-component Theme must update on every edit of an is_default theme"
+            );
+            assert_eq!(
+                cx.update(|cx| ravel_widgets::ActiveTokens::tokens(&*cx).colors.primary),
+                expected,
+                "Ravel active tokens must update on every edit of an is_default theme"
+            );
+            assert_eq!(
+                cx.update(|cx| ThemeRegistry::global(cx).themes()["Ravel Dark"]
+                    .colors
+                    .primary
+                    .clone()),
+                Some(expected_hex.into()),
+                "ThemeRegistry itself must hold the latest derived config"
+            );
+        }
     }
 }

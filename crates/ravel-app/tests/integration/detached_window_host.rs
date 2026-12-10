@@ -494,11 +494,11 @@ fn preset_switch_retrees_the_main_window(cx: &mut TestAppContext) {
 
     let panels = main_dock_panels(cx);
     assert!(
-        panels.contains(&PanelKind::Waveform),
-        "the Color preset's scopes must be rendered: {panels:?}"
+        panels.contains(&PanelKind::Viewer) && panels.contains(&PanelKind::NodeGraph),
+        "the Color preset's core panels must be rendered: {panels:?}"
     );
     assert!(
-        !panels.contains(&PanelKind::Outliner),
+        !panels.contains(&PanelKind::Outliner) && !panels.contains(&PanelKind::MediaBin),
         "panels the new preset does not lay out must be gone: {panels:?}"
     );
 }

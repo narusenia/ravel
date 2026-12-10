@@ -223,6 +223,7 @@ pub(super) fn visible_blocks(blocks: &[LayerBlock], window: Option<(f32, f32)>) 
     &blocks[first..end.max(first)]
 }
 
+#[cfg(test)]
 pub(super) fn total_layer_height(state: &TimelinePanel) -> f32 {
     layer_blocks(state)
         .last()

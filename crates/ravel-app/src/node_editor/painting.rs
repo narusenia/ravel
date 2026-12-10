@@ -515,15 +515,15 @@ const EDGE_CULL_MARGIN: f32 = 16.0;
 /// so backward-looping curves whose endpoints lie slightly off-screen are still
 /// painted when their curve enters the viewport.
 pub fn edge_in_viewport(
-    sx: f32,
-    sy: f32,
-    tx: f32,
-    ty: f32,
+    source: (f32, f32),
+    target: (f32, f32),
     flow: FlowDirection,
     edge_style: super::EdgeStyle,
-    bw: f32,
-    bh: f32,
+    viewport_size: (f32, f32),
 ) -> bool {
+    let (sx, sy) = source;
+    let (tx, ty) = target;
+    let (bw, bh) = viewport_size;
     let (min_x, max_x, min_y, max_y) = match edge_style {
         super::EdgeStyle::Bezier => {
             let path = flow_bezier(flow, sx, sy, tx, ty);
@@ -590,7 +590,7 @@ pub fn paint_edges(
         }
 
         let ((lsx, lsy), (ltx, lty)) = edge_endpoints(edge, src_node, tgt_node, viewport, flow);
-        if !edge_in_viewport(lsx, lsy, ltx, lty, flow, edge_style, bw, bh) {
+        if !edge_in_viewport((lsx, lsy), (ltx, lty), flow, edge_style, (bw, bh)) {
             continue;
         }
 
@@ -2225,15 +2225,21 @@ mod tests {
         ] {
             for flow in [FlowDirection::Horizontal, FlowDirection::Vertical] {
                 assert!(
-                    !edge_in_viewport(-500.0, -400.0, -200.0, -100.0, flow, style, 800.0, 600.0),
+                    !edge_in_viewport(
+                        (-500.0, -400.0),
+                        (-200.0, -100.0),
+                        flow,
+                        style,
+                        (800.0, 600.0)
+                    ),
                     "{style:?} {flow:?} completely off-screen edge must be culled"
                 );
                 assert!(
-                    !edge_in_viewport(900.0, 700.0, 1200.0, 900.0, flow, style, 800.0, 600.0),
+                    !edge_in_viewport((900.0, 700.0), (1200.0, 900.0), flow, style, (800.0, 600.0)),
                     "{style:?} {flow:?} beyond bottom-right edge must be culled"
                 );
                 assert!(
-                    edge_in_viewport(-100.0, 300.0, 900.0, 300.0, flow, style, 800.0, 600.0),
+                    edge_in_viewport((-100.0, 300.0), (900.0, 300.0), flow, style, (800.0, 600.0)),
                     "{style:?} {flow:?} spanning across viewport must stay visible"
                 );
             }
@@ -2242,14 +2248,11 @@ mod tests {
         // edge, but whose curve loop bulges inside if close enough, or far
         // outside when distant.
         assert!(!edge_in_viewport(
-            2000.0,
-            300.0,
-            1900.0,
-            300.0,
+            (2000.0, 300.0),
+            (1900.0, 300.0),
             FlowDirection::Horizontal,
             super::super::EdgeStyle::Bezier,
-            800.0,
-            600.0,
+            (800.0, 600.0),
         ));
     }
 

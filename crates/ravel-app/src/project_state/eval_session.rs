@@ -386,15 +386,17 @@ impl EvalSession {
                 .try_global::<NodeEvalTimings>()
                 .cloned()
                 .unwrap_or_default();
-            let map = Arc::make_mut(&mut timings.0);
-            let mut changed = false;
-            for &(id, dur) in &update.timings {
-                if self.live_nodes.contains(&id) {
-                    map.insert(id, dur);
-                    changed = true;
+            let has_change = update
+                .timings
+                .iter()
+                .any(|(id, dur)| self.live_nodes.contains(id) && timings.0.get(id) != Some(dur));
+            if has_change {
+                let map = Arc::make_mut(&mut timings.0);
+                for &(id, dur) in &update.timings {
+                    if self.live_nodes.contains(&id) {
+                        map.insert(id, dur);
+                    }
                 }
-            }
-            if changed {
                 cx.set_global(timings);
             }
         }

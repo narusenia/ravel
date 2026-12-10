@@ -69,6 +69,7 @@ use interaction::{
 };
 use paint::{TimelineCurveData, curve_value_bounds, selected_timeline_curves};
 #[cfg(test)]
+#[cfg(test)]
 use rows::{LayerBlock, layer_blocks, total_layer_height, visible_blocks};
 use rows::{RowHit, row_at_content_y_in};
 use toolbar::{BpmField, ppf_to_slider, slider_to_ppf};

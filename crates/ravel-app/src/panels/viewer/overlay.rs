@@ -252,7 +252,7 @@ impl SelectionOverlayCache {
         }
         let mut matched_count = 0usize;
         for (k, _) in ctx.results.values.iter() {
-            if entry.wanted_paths.iter().any(|segs| *segs == k.0) {
+            if entry.wanted_paths.contains(&k.0) {
                 matched_count += 1;
             }
         }
@@ -297,16 +297,15 @@ impl SelectionOverlayCache {
             return Arc::clone(&entry.overlays);
         }
 
-        let (overlays, time_varying_shell, wanted_paths, geometry_refs) =
-            compute_selection_overlays(ctx);
-        let overlays = Arc::new(overlays);
+        let computed = compute_selection_overlays(ctx);
+        let overlays = Arc::new(computed.overlays);
         self.entry = Some(SelectionOverlayCacheEntry {
             key,
             frame: ctx.playback.map(|p| p.frame),
-            time_varying_shell,
+            time_varying_shell: computed.time_varying_shell,
             results_map: Arc::clone(&ctx.results.values),
-            wanted_paths,
-            geometry_refs,
+            wanted_paths: computed.wanted_paths,
+            geometry_refs: computed.geometry_refs,
             overlays: Arc::clone(&overlays),
         });
         #[cfg(test)]
@@ -366,14 +365,14 @@ fn layer_shell_is_time_varying(document: &Document, comp: CompId, layer: LayerId
     false
 }
 
-fn compute_selection_overlays(
-    ctx: &OverlayContext,
-) -> (
-    CachedSelectionOverlays,
-    bool,
-    Vec<Vec<PathSegment>>,
-    Vec<(EvalResultKey, Arc<dyn NodeData>)>,
-) {
+struct ComputedSelectionOverlays {
+    overlays: CachedSelectionOverlays,
+    time_varying_shell: bool,
+    wanted_paths: Vec<Vec<PathSegment>>,
+    geometry_refs: Vec<(EvalResultKey, Arc<dyn NodeData>)>,
+}
+
+fn compute_selection_overlays(ctx: &OverlayContext) -> ComputedSelectionOverlays {
     let mut wanted_paths: Vec<Vec<PathSegment>> = Vec::new();
     let mut time_varying_shell = false;
     if let Some(selection) = ctx.selection.as_ref()
@@ -436,8 +435,8 @@ fn compute_selection_overlays(
         (Arc::from([]), Arc::from([]), None)
     };
 
-    (
-        CachedSelectionOverlays {
+    ComputedSelectionOverlays {
+        overlays: CachedSelectionOverlays {
             node_rects,
             layer_rects,
             path_overlay,
@@ -445,7 +444,7 @@ fn compute_selection_overlays(
         time_varying_shell,
         wanted_paths,
         geometry_refs,
-    )
+    }
 }
 
 impl Global for EvalResults {}

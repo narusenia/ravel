@@ -356,14 +356,17 @@ impl NodeEditorPanel {
             this.doc_dirty_while_hidden = false;
             this.layers_dirty_while_hidden = false;
             this.timings_dirty_while_hidden = false;
+            let mut refreshed_timings = false;
             if sync_pending {
                 let already_open = this.selection_names_open_network(cx);
                 this.follow_layer_selection(cx);
                 if already_open {
                     this.refresh_from_document(cx);
+                    refreshed_timings = true;
                     cx.notify();
                 }
-            } else if this.context.is_some() {
+            }
+            if timings_pending && !refreshed_timings && this.context.is_some() {
                 let timings = Self::collect_readouts(&this.graph, cx);
                 if timings != *this.render_cache.displayed_timings {
                     this.render_cache.displayed_timings = Arc::new(timings);

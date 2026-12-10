@@ -52,7 +52,7 @@ use crate::eval::{EvalContext, EvalError, Evaluator, Precision, Quality};
 use crate::graph::Graph;
 use crate::id::CompId;
 use crate::media::MediaError;
-use crate::media::encode::{Encoder, ImageSequenceOutput, to_output_space};
+use crate::media::encode::{Encoder, ImageSequenceOutput, to_output_space_into};
 use crate::runtime::eval_service::{
     EvalWorkerHooks, InvalidationHint, ProcessorSync, settle_evictions,
 };
@@ -768,6 +768,12 @@ fn is_cancelled(state: &Mutex<CancelState>, job: RenderJobId) -> bool {
     state.lock().expect("cancel state").is_requested(job)
 }
 
+/// Bounded pipeline depth between the evaluation thread and the encode/I/O
+/// thread (`HIGH-44`). Keeps 2–3 frames in flight so GPU/CPU evaluation of
+/// frame `N+1` overlaps colour conversion, encoding, and disk writes of frame
+/// `N` while bounding peak memory.
+const RENDER_PIPELINE_DEPTH: usize = 3;
+
 /// Run one job to its terminal event.
 fn run_job<H: EvalWorkerHooks>(
     evaluator: &mut Evaluator,
@@ -775,7 +781,7 @@ fn run_job<H: EvalWorkerHooks>(
     id: RenderJobId,
     job: RenderJob,
     cancelled: &Mutex<CancelState>,
-    on_event: &dyn Fn(RenderEvent),
+    on_event: &(dyn Fn(RenderEvent) + Sync),
 ) -> RenderEvent {
     let RenderJob {
         document,
@@ -952,6 +958,12 @@ pub fn occupied(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
 }
 
+enum ProducerEnd {
+    Finished,
+    Cancelled,
+    ConsumerStopped,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_frames<H: EvalWorkerHooks>(
     evaluator: &mut Evaluator,
@@ -964,68 +976,100 @@ fn render_frames<H: EvalWorkerHooks>(
     encoder: &mut dyn Encoder,
     output_color_space: ColorSpace,
     cancelled: &Mutex<CancelState>,
-    on_event: &dyn Fn(RenderEvent),
+    on_event: &(dyn Fn(RenderEvent) + Sync),
 ) -> Result<FrameLoop, RenderError> {
-    let mut rendered = 0u64;
-    for frame in range {
-        // Frame boundary: the only place inside the loop a cancellation
-        // takes effect, so a half-encoded frame is not a state the worker
-        // can be stopped in.
-        if is_cancelled(cancelled, id) {
-            return Ok(FrameLoop::Cancelled(rendered));
+    let (frame_tx, frame_rx) =
+        crossbeam_channel::bounded::<(u64, Arc<dyn crate::types::NodeData>)>(RENDER_PIPELINE_DEPTH);
+
+    std::thread::scope(|scope| {
+        let encode_handle = std::thread::Builder::new()
+            .name("ravel-render-encode".into())
+            .spawn_scoped(scope, move || -> Result<FrameLoop, RenderError> {
+                let mut rendered = 0u64;
+                let mut scratch = FrameBuffer::new_zeroed(0, 0);
+                for (frame, value) in frame_rx {
+                    // Frame boundary: stop before encoding a cancelled frame
+                    // and drop `frame_rx` so the evaluator stops immediately.
+                    if is_cancelled(cancelled, id) {
+                        return Ok(FrameLoop::Cancelled(rendered));
+                    }
+                    let picture = value
+                        .downcast_ref::<FrameBuffer>()
+                        .ok_or(RenderError::NotAFrame { frame })?;
+                    // Output colour transform applied once per frame, reusing
+                    // `scratch` across frames (`CM-4`, `LOW-CORE-10`).
+                    let picture = to_output_space_into(picture, output_color_space, &mut scratch);
+                    encoder.write_frame(picture, frame)?;
+                    rendered += 1;
+                    on_event(RenderEvent::Progress {
+                        job: id,
+                        frame,
+                        rendered,
+                        total_frames,
+                    });
+                }
+                Ok(FrameLoop::Completed(rendered))
+            })
+            .expect("failed to spawn render encode thread");
+
+        let producer_result: Result<ProducerEnd, RenderError> = (|| {
+            for frame in range {
+                if is_cancelled(cancelled, id) {
+                    return Ok(ProducerEnd::Cancelled);
+                }
+
+                // A render declares both cache axes it depends on. Both happen
+                // to be the defaults today; stating them here means a future
+                // change to those defaults cannot quietly downgrade an export
+                // (`M3-responsiveness/cache.md`, `M7-output-layer/motion-blur.md`).
+                let ctx = EvalContext::new(frame, comp.frame_rate, comp.resolution)
+                    .with_comp_resolution(comp.resolution)
+                    .with_quality(Quality::Final)
+                    .with_min_precision(Precision::F32);
+
+                let evaluated =
+                    evaluator.evaluate_at(&[], &compiled.graph, compiled.output_node, &ctx);
+                settle_evictions(evaluator, None, hooks);
+                let value = evaluated.map_err(|source| RenderError::Eval { frame, source })?;
+                // A finalize failure keeps the raw value, which then fails the
+                // `FrameBuffer` downcast below as `NotAFrame`.
+                let value = hooks.finalize(&value, &ctx).unwrap_or(value);
+                if value.downcast_ref::<FrameBuffer>().is_none() {
+                    return Err(RenderError::NotAFrame { frame });
+                }
+
+                if frame_tx.send((frame, value)).is_err() {
+                    // The encode thread stopped early (encode error or
+                    // cancellation); stop evaluating further frames.
+                    return Ok(ProducerEnd::ConsumerStopped);
+                }
+            }
+            Ok(ProducerEnd::Finished)
+        })();
+
+        // Closing the channel signals EOF to the encode thread so it drains
+        // any frames already in flight and exits.
+        drop(frame_tx);
+
+        let encode_result = match encode_handle.join() {
+            Ok(res) => res,
+            Err(payload) => std::panic::resume_unwind(payload),
+        };
+
+        // An encode failure or cancellation observed on an earlier frame takes
+        // precedence over anything later frames in the producer did.
+        match encode_result {
+            Err(err) => Err(err),
+            Ok(FrameLoop::Cancelled(rendered)) => Ok(FrameLoop::Cancelled(rendered)),
+            Ok(FrameLoop::Completed(rendered)) => match producer_result {
+                Err(err) => Err(err),
+                Ok(ProducerEnd::Cancelled) => Ok(FrameLoop::Cancelled(rendered)),
+                Ok(ProducerEnd::Finished | ProducerEnd::ConsumerStopped) => {
+                    Ok(FrameLoop::Completed(rendered))
+                }
+            },
         }
-
-        // A render declares both cache axes it depends on. Both happen to be
-        // the defaults today; stating them here means a future change to
-        // those defaults cannot quietly downgrade an export, which is the
-        // whole point of the axes existing (`M3-responsiveness/cache.md`,
-        // `M7-output-layer/motion-blur.md`).
-        let ctx = EvalContext::new(frame, comp.frame_rate, comp.resolution)
-            .with_comp_resolution(comp.resolution)
-            .with_quality(Quality::Final)
-            .with_min_precision(Precision::F32);
-
-        let evaluated = evaluator.evaluate_at(&[], &compiled.graph, compiled.output_node, &ctx);
-        // Settled here, between the evaluation and the first `?`, because a
-        // failing frame parks ids too: a partial evaluation caches upstream
-        // results, and one of those inserts can name an entry the hooks own.
-        // Returning first would strand them — the next job's
-        // `Evaluator::reset` throws the buffer away, and the budget is left
-        // counting fewer bytes than the process holds. Nothing between here
-        // and the end of the frame reserves, so one settling covers every
-        // exit below.
-        //
-        // A render worker has two caches under one budget: the node results
-        // and whatever the hooks own (the shared decode cache, `CACHE-8`).
-        // `None` is the missing third — a render walks each frame once, so
-        // there is no output-stage frame cache to hold the finished picture.
-        // The routing is shared with the evaluation worker rather than
-        // written out again here: two copies of budget-critical bookkeeping
-        // would have to be kept identical by hand.
-        settle_evictions(evaluator, None, hooks);
-        let value = evaluated.map_err(|source| RenderError::Eval { frame, source })?;
-        // A finalize failure keeps the raw value, which then fails the
-        // `FrameBuffer` downcast below as `NotAFrame` — a render must not
-        // silently write whatever the fallback happens to be.
-        let value = hooks.finalize(&value, &ctx).unwrap_or(value);
-        let picture = value
-            .downcast_ref::<FrameBuffer>()
-            .ok_or(RenderError::NotAFrame { frame })?;
-
-        // The output transform, in front of the encoder and applied once
-        // per frame (`CM-4`). Borrowed unchanged for an EXR, whose output
-        // space *is* the working space.
-        let picture = to_output_space(picture, output_color_space);
-        encoder.write_frame(&picture, frame)?;
-        rendered += 1;
-        on_event(RenderEvent::Progress {
-            job: id,
-            frame,
-            rendered,
-            total_frames,
-        });
-    }
-    Ok(FrameLoop::Completed(rendered))
+    })
 }
 
 /// Abandon the output, logging rather than propagating a cleanup failure:
@@ -1957,6 +2001,41 @@ mod tests {
             }
         ));
         assert!(log.lock().expect("log").is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An encoder failure on an early frame drops the pipeline receiver and
+    /// stops the evaluator well before the end of a long frame range (`HIGH-44`).
+    #[test]
+    fn encoder_failure_stops_evaluator_early_in_pipelined_render() {
+        let dir = temp_dir("pipeline-fail-stop");
+        let processed = Arc::new(AtomicUsize::new(0));
+        let mut hooks = StubHooks::new();
+        hooks.processed = processed.clone();
+        let mut h = spawn(hooks);
+
+        let output = sequence_output(&dir);
+        let mut enc = RecordingEncoder::new(output.clone());
+        enc.fail_at = FailAt::Write(1);
+        let id = h.queue.submit(RenderJob::new(
+            document_with(0.0),
+            comp_id(),
+            0..80,
+            Box::new(enc),
+            RenderOutput::Sequence(output),
+        ));
+        assert!(matches!(
+            h.terminal(id),
+            RenderEvent::Failed {
+                error: RenderError::Encode(_),
+                ..
+            }
+        ));
+        let evals = processed.load(Ordering::SeqCst);
+        assert!(
+            evals < 40,
+            "evaluator must stop shortly after encoder failure, ran {evals} times"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

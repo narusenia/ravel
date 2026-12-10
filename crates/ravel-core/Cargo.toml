@@ -19,6 +19,7 @@ tracing-subscriber = { workspace = true, optional = true }
 tracing-appender = { workspace = true, optional = true }
 ron = { workspace = true }
 bytemuck = { workspace = true }
+rayon = { workspace = true }
 
 [features]
 # Subscriber setup (`logging::init_logging`). Off by default so library

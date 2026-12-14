@@ -213,25 +213,54 @@ pub fn update_layers(
     next
 }
 
+/// Explicit outcome of [`remove_layers`] (`SWEEP-5-09`, `LOW-UI-05`).
+#[derive(Debug, PartialEq)]
+pub enum RemoveLayersOutcome {
+    /// At least one layer was removed. Any locked layers present in the
+    /// requested slice were skipped and are reported in `skipped_locked`.
+    Removed {
+        document: Document,
+        skipped_locked: Vec<LayerId>,
+    },
+    /// Every requested layer that exists in the composition is locked; nothing
+    /// was removed.
+    LayerLocked(Vec<LayerId>),
+    /// Neither the composition nor any of the requested layers exist.
+    NotFound,
+}
+
 /// Remove every named layer of `comp` in one document, skipping locked layers
-/// (they are protected from destructive operations, REQ-UI-013). `None` when
-/// nothing was removed.
-pub fn remove_layers(doc: &Document, comp: CompId, layers: &[LayerId]) -> Option<Document> {
+/// (they are protected from destructive operations, REQ-UI-013).
+///
+/// Returns [`RemoveLayersOutcome::LayerLocked`] when every existing target is
+/// locked, instead of collapsing that refusal into an opaque `None`
+/// (`LOW-UI-05`).
+pub fn remove_layers(doc: &Document, comp: CompId, layers: &[LayerId]) -> RemoveLayersOutcome {
     let mut next: Option<Document> = None;
+    let mut skipped_locked: Vec<LayerId> = Vec::new();
     for layer in layers {
         let base = next.as_ref().unwrap_or(doc);
-        let removable = base
-            .get_composition(comp)
-            .and_then(|c| c.get_layer(*layer))
-            .is_some_and(|l| !l.locked);
-        if !removable {
+        let Some(existing) = base.get_composition(comp).and_then(|c| c.get_layer(*layer)) else {
+            continue;
+        };
+        if existing.locked {
+            if !skipped_locked.contains(layer) {
+                skipped_locked.push(*layer);
+            }
             continue;
         }
         if let Some(updated) = remove_layer(base, comp, *layer) {
             next = Some(updated);
         }
     }
-    next
+    match next {
+        Some(document) => RemoveLayersOutcome::Removed {
+            document,
+            skipped_locked,
+        },
+        None if !skipped_locked.is_empty() => RemoveLayersOutcome::LayerLocked(skipped_locked),
+        None => RemoveLayersOutcome::NotFound,
+    }
 }
 
 /// Duplicate every named layer of `comp` in one document, each copy directly
@@ -692,18 +721,26 @@ mod tests {
         );
     }
 
-    /// Locked layers are protected from a bulk delete; the rest still go.
+    /// Locked layers are protected from a bulk delete; the rest still go, and
+    /// a locked-only selection reports `LayerLocked` explicitly
+    /// (`SWEEP-5-09`, `LOW-UI-05`).
     #[test]
     fn remove_layers_skips_locked_layers() {
         let (doc, comp) = doc_with_layers(3);
         let doc = update_layer(&doc, comp, LayerId::new(2), |l| l.locked = true).unwrap();
 
-        let removed = remove_layers(
+        let (removed, skipped_locked) = match remove_layers(
             &doc,
             comp,
             &[LayerId::new(1), LayerId::new(2), LayerId::new(3)],
-        )
-        .unwrap();
+        ) {
+            RemoveLayersOutcome::Removed {
+                document,
+                skipped_locked,
+            } => (document, skipped_locked),
+            other => panic!("expected Removed, got {other:?}"),
+        };
+        assert_eq!(skipped_locked, vec![LayerId::new(2)]);
         let layers: Vec<LayerId> = removed
             .get_composition(comp)
             .unwrap()
@@ -713,9 +750,15 @@ mod tests {
             .collect();
         assert_eq!(layers, vec![LayerId::new(2)]);
 
-        assert!(
-            remove_layers(&doc, comp, &[LayerId::new(2)]).is_none(),
-            "a locked-only selection removes nothing"
+        assert_eq!(
+            remove_layers(&doc, comp, &[LayerId::new(2)]),
+            RemoveLayersOutcome::LayerLocked(vec![LayerId::new(2)]),
+            "a locked-only selection must report LayerLocked explicitly"
+        );
+        assert_eq!(
+            remove_layers(&doc, comp, &[LayerId::new(999)]),
+            RemoveLayersOutcome::NotFound,
+            "missing layers report NotFound"
         );
     }
 

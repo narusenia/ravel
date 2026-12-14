@@ -3875,8 +3875,33 @@ mod tests {
         assert_eq!(again, doc, "the repair is idempotent");
     }
 
-    /// The `WARN`-level output of `f`, as text.
-    fn warnings_from(f: impl FnOnce()) -> String {
+    /// Diagnostics collected around a `WARN`-level capture (`LOW-CORE-04` / `SWEEP-5-10`).
+    struct WarningCapture {
+        output: String,
+        max_level_before: tracing::metadata::LevelFilter,
+        max_level_inside: tracing::metadata::LevelFilter,
+        warn_enabled_inside: bool,
+        thread_id: std::thread::ThreadId,
+    }
+
+    impl std::fmt::Display for WarningCapture {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(
+                f,
+                "output={:?}, max_level_before={:?}, max_level_inside={:?}, \
+                 warn_enabled_inside={}, thread_id={:?}",
+                self.output,
+                self.max_level_before,
+                self.max_level_inside,
+                self.warn_enabled_inside,
+                self.thread_id
+            )
+        }
+    }
+
+    /// The `WARN`-level output of `f`, plus subscriber diagnostics to pinpoint
+    /// flaky failures if capture ever comes back empty.
+    fn capture_warnings(f: impl FnOnce()) -> WarningCapture {
         #[derive(Clone, Default)]
         struct Sink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
         impl std::io::Write for Sink {
@@ -3895,14 +3920,32 @@ mod tests {
             }
         }
 
+        let max_level_before = tracing::metadata::LevelFilter::current();
+        let mut max_level_inside = tracing::metadata::LevelFilter::OFF;
+        let mut warn_enabled_inside = false;
         let sink = Sink::default();
         let subscriber = tracing_subscriber::fmt()
             .with_writer(sink.clone())
             .with_ansi(false)
             .with_max_level(tracing::Level::WARN)
             .finish();
-        tracing::subscriber::with_default(subscriber, f);
-        String::from_utf8(sink.0.lock().unwrap().clone()).unwrap()
+        tracing::subscriber::with_default(subscriber, || {
+            max_level_inside = tracing::metadata::LevelFilter::current();
+            warn_enabled_inside = tracing::enabled!(tracing::Level::WARN);
+            f();
+        });
+        WarningCapture {
+            output: String::from_utf8(sink.0.lock().unwrap().clone()).unwrap(),
+            max_level_before,
+            max_level_inside,
+            warn_enabled_inside,
+            thread_id: std::thread::current().id(),
+        }
+    }
+
+    /// The `WARN`-level output of `f`, as text.
+    fn warnings_from(f: impl FnOnce()) -> String {
+        capture_warnings(f).output
     }
 
     /// A repair that deletes a pin deletes the outer edges drawn to it, and it
@@ -3910,16 +3953,35 @@ mod tests {
     /// no user action to attribute it to. That has to leave a trace.
     #[test]
     fn a_load_time_pin_removal_is_logged() {
-        let logged = warnings_from(|| {
-            document_with_drifted_subnet_pins().sync_subnet_pins();
+        let mut repaired_doc = None;
+        let capture = capture_warnings(|| {
+            repaired_doc = Some(document_with_drifted_subnet_pins().sync_subnet_pins());
         });
+        let repaired = repaired_doc.expect("sync_subnet_pins ran");
+        let middle = repaired.get_composition(CompId::new(1)).unwrap().layers[0]
+            .network
+            .node(crate::id::NodeId::new(10))
+            .unwrap()
+            .subnet
+            .as_deref()
+            .unwrap();
+        let remaining_stale_pins = middle
+            .node(crate::id::NodeId::new(20))
+            .unwrap()
+            .inputs
+            .iter()
+            .filter(|p| p.name == "stale")
+            .count();
+        let remaining_edges = middle.edges().count();
         assert!(
-            logged.contains("subnet pin removed on load"),
-            "the removal was silent: {logged:?}"
+            capture.output.contains("subnet pin removed on load"),
+            "the removal was silent; {capture}, \
+             remaining_stale_pins={remaining_stale_pins}, remaining_edges={remaining_edges}"
         );
         assert!(
-            logged.contains("dropped_edges=1"),
-            "and it did not say what the removal cost: {logged:?}"
+            capture.output.contains("dropped_edges=1"),
+            "the removal did not report dropped_edges=1; {capture}, \
+             remaining_stale_pins={remaining_stale_pins}, remaining_edges={remaining_edges}"
         );
     }
 

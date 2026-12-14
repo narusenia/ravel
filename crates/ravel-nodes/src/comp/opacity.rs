@@ -17,6 +17,7 @@
 //! [`Document`]: ravel_core::composition::Document
 
 use ravel_core::composition::compile::NodeRole;
+use ravel_core::composition::transform::evaluate_shell_channel;
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
 use ravel_core::graph::Node;
 use ravel_core::types::{FrameBuffer, NodeData};
@@ -47,7 +48,8 @@ fn shell_opacity(
         .ok_or_else(|| anyhow::anyhow!("comp.opacity: layer {layer_id:?} missing"))?;
 
     let lf = layer_local_frame(layer, ctx);
-    let opacity = layer.opacity.evaluate(lf, ctx).clamp(0.0, 1.0);
+    let opacity =
+        evaluate_shell_channel(&comp, layer, &layer.opacity, lf, ctx, scope)?.clamp(0.0, 1.0);
     if (opacity - 1.0).abs() < 1e-6 {
         return Ok(None);
     }
@@ -448,5 +450,101 @@ mod tests {
         for p in 0..16usize {
             assert_eq!(px[p * 4 + 3], src[p * 4 + 3] * 0.5);
         }
+    }
+
+    /// Binding a layer's shell `opacity` to a `ChannelSource::NodeOutput`
+    /// resolves the bound scalar through the evaluator instead of returning
+    /// 0.0 (`SWEEP-5-08`, `LOW-CORE-02`).
+    #[test]
+    fn shell_opacity_bound_to_node_output_evaluates_bound_scalar() {
+        use ravel_core::animation::channel::{AnimationChannel, ChannelSource};
+        use ravel_core::composition::compile::{NodeRole, deterministic_node_id};
+        use ravel_core::composition::{Composition, Document, Layer};
+        use ravel_core::eval::Evaluator;
+        use ravel_core::graph::{Graph, Node, ParameterValue};
+        use ravel_core::id::{
+            CompId, DataTypeId, EdgeId, InputPortIndex, LayerId, NodeId, OutputPortIndex,
+        };
+        use ravel_core::types::{FrameBuffer, FrameRate};
+
+        let comp_id = CompId::new(1);
+        let layer_id = LayerId::new(1);
+        let op_node = NodeId::new(20);
+
+        let layer_net = Graph::new()
+            .add_node(
+                Node::new(op_node, "constant.float")
+                    .with_output("value", DataTypeId::SCALAR)
+                    .with_param("value", ParameterValue::Float(0.25)),
+            )
+            .unwrap();
+        let mut layer = Layer::new(layer_id, "Driven Opacity", layer_net);
+        layer.opacity =
+            AnimationChannel::new(ChannelSource::NodeOutput(op_node, OutputPortIndex(0)));
+
+        let comp =
+            Composition::new(comp_id, "Comp", (4, 4), FrameRate::new(30, 1), 60).add_layer(layer);
+        let doc = Document::default().with_composition(comp);
+
+        let src_fb = Arc::new(FrameBuffer::from_f32(
+            4,
+            4,
+            std::iter::repeat_n([1.0f32, 0.5, 0.25, 0.8], 16)
+                .flatten()
+                .collect(),
+        ));
+        struct FixedFb(Arc<FrameBuffer>);
+        impl NodeProcessor for FixedFb {
+            fn process(
+                &self,
+                _node: &Node,
+                _ctx: &EvalContext,
+                _inputs: &[Option<Arc<dyn NodeData>>],
+                _params: &ResolvedParams,
+                _scope: &mut dyn EvalScope,
+            ) -> anyhow::Result<Arc<dyn NodeData>> {
+                Ok(self.0.clone())
+            }
+        }
+
+        let src_id = deterministic_node_id(comp_id, layer_id, NodeRole::Transform);
+        let opacity_id = deterministic_node_id(comp_id, layer_id, NodeRole::Opacity);
+        let shell_graph = Graph::new()
+            .add_node(
+                Node::new(src_id, "comp.transform").with_output("out", DataTypeId::FRAME_BUFFER),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(opacity_id, "comp.opacity")
+                    .with_input("input", &[DataTypeId::FRAME_BUFFER])
+                    .with_output("out", DataTypeId::FRAME_BUFFER),
+            )
+            .unwrap()
+            .add_edge(
+                EdgeId::new(1),
+                src_id,
+                OutputPortIndex(0),
+                opacity_id,
+                InputPortIndex(0),
+            )
+            .unwrap();
+
+        let mut evaluator = Evaluator::new();
+        evaluator.set_document(Arc::new(doc));
+        evaluator.register(src_id, Arc::new(FixedFb(src_fb)));
+        evaluator.register(opacity_id, Arc::new(CompOpacityProcessor));
+        evaluator.register(
+            op_node,
+            Arc::new(crate::constant::ConstantProcessor::from_node(&Node::new(
+                op_node,
+                "constant.float",
+            ))),
+        );
+
+        let out = evaluator
+            .evaluate(&shell_graph, opacity_id, &ctx())
+            .expect("shell opacity with NodeOutput binding must evaluate");
+        let fb = out.downcast_ref::<FrameBuffer>().expect("FrameBuffer");
+        assert!((fb.as_f32()[3] - 0.8 * 0.25).abs() < 1e-5);
     }
 }

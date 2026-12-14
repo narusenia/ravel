@@ -427,6 +427,17 @@ impl ProjectFile {
         } else {
             document
         };
+        // v16 → v17: non-colour `Channel4` parameters now declare
+        // `ExposedType::Vec4` instead of `ExposedType::Color` (`LOW-APP-32`).
+        // Placed before `linearize_colors` (v7 → v8) so a legacy non-colour
+        // `vec4` declaration is never gamma-linearized as a colour.
+        let document = if source_version < 17 {
+            let upgraded = upgrade::upgrade_exposed_vec4_declarations(document, registry);
+            upgraded.validate()?;
+            upgraded
+        } else {
+            document
+        };
         // v7 → v8: the pipeline became linear, so every authored colour is
         // reinterpreted once. Gated on the source version and nowhere else:
         // `srgb → linear` is not idempotent, so running it twice would darken
@@ -4433,6 +4444,212 @@ mod tests {
         assert_eq!(
             net.node(NodeId::new(906)).unwrap().type_key,
             "scatter.random"
+        );
+    }
+
+    /// `v16 → v17` migration (`SWEEP-5-17`, `LOW-APP-32`): an exposed
+    /// declaration bound to a non-colour `Channel4` (such as `value.constant`
+    /// with `type = "vec4"` / legacy `constant.vec4`) written as `Color` in
+    /// v16 upgrades to `Vec4`, while a colour-declared parameter
+    /// (`color.constant`) stays `Color`.
+    #[test]
+    fn v16_archive_upgrades_non_color_channel4_exposed_declarations_to_vec4() {
+        use ravel_core::animation::channel::AnimationChannel;
+        use ravel_core::exposed::{
+            ExposedBinding, ExposedParameter, ExposedParameters, ExposedType, ExposedValue,
+        };
+        use ravel_core::graph::{Node, ParameterValue};
+        use ravel_core::types::{Color, Vec4};
+
+        let registry = ravel_nodes::builtin_registry();
+
+        let vec4_id = NodeId::new(701);
+        let color_id = NodeId::new(702);
+        let vec4_node = Node::new(vec4_id, "value.constant")
+            .with_param("type", ParameterValue::String("vec4".into()))
+            .with_param(
+                "value",
+                ParameterValue::Channel4([
+                    AnimationChannel::constant(1.0),
+                    AnimationChannel::constant(2.0),
+                    AnimationChannel::constant(3.0),
+                    AnimationChannel::constant(4.0),
+                ]),
+            );
+        let color_node = Node::new(color_id, "color.constant").with_param(
+            "color",
+            ParameterValue::Channel4([
+                AnimationChannel::constant(0.2),
+                AnimationChannel::constant(0.4),
+                AnimationChannel::constant(0.6),
+                AnimationChannel::constant(1.0),
+            ]),
+        );
+
+        let network = Graph::new()
+            .add_node(vec4_node)
+            .unwrap()
+            .add_node(color_node)
+            .unwrap();
+        let comp_id = CompId::new(1);
+        let comp = Composition::new(comp_id, "Main", (64, 64), FrameRate::new(24, 1), 10)
+            .add_layer(Layer::new(LayerId::new(1), "Layer", network));
+
+        // Legacy v16 exposed both as Color.
+        let declarations = ExposedParameters::from_declarations([
+            ExposedParameter::new(
+                "weights",
+                ExposedType::Color,
+                ExposedValue::Color(Color::new(1.0, 2.0, 3.0, 4.0)),
+                ExposedBinding::new(vec4_id, "value"),
+            )
+            .unwrap()
+            .with_description("4D weights"),
+            ExposedParameter::new(
+                "tint",
+                ExposedType::Color,
+                ExposedValue::Color(Color::new(0.2, 0.4, 0.6, 1.0)),
+                ExposedBinding::new(color_id, "color"),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+
+        let doc = Document::default()
+            .with_composition(comp)
+            .with_exposed_parameters(declarations);
+
+        // Seeding directly with the new rule already distinguishes Vec4 vs Color.
+        assert_eq!(
+            ravel_core::exposed::apply::seed_value(
+                &doc,
+                &registry,
+                &ExposedBinding::new(vec4_id, "value"),
+                0,
+            ),
+            Some(ExposedValue::Vec4(Vec4(1.0, 2.0, 3.0, 4.0)))
+        );
+        assert_eq!(
+            ravel_core::exposed::apply::seed_value(
+                &doc,
+                &registry,
+                &ExposedBinding::new(color_id, "color"),
+                0,
+            ),
+            Some(ExposedValue::Color(Color::new(0.2, 0.4, 0.6, 1.0)))
+        );
+
+        // Save as a v16 archive and reload through ProjectFile::from_archive.
+        let mut manifest = Manifest::new("Legacy Exposed Vec4", "2026-12-14T00:00:00Z");
+        manifest.format_version = 16;
+        let manifest_json = serde_json::to_string_pretty(&manifest).unwrap();
+        let doc_ron = ron::ser::to_string_pretty(&doc, ron::ser::PrettyConfig::default()).unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("v16.ravprj");
+        {
+            let file = std::fs::File::create(&path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            let opts = zip::write::SimpleFileOptions::default();
+            zip.start_file("manifest.json", opts).unwrap();
+            std::io::Write::write_all(&mut zip, manifest_json.as_bytes()).unwrap();
+            zip.start_file("document/main.ron", opts).unwrap();
+            std::io::Write::write_all(&mut zip, doc_ron.as_bytes()).unwrap();
+            zip.finish().unwrap();
+        }
+
+        let loaded = ProjectFile::load_with_registry(&path, &registry).expect("v16 loads");
+        assert_eq!(loaded.manifest.format_version, CURRENT_FORMAT_VERSION);
+
+        let weights = loaded
+            .document
+            .exposed_parameters
+            .get("weights")
+            .expect("weights declaration preserved");
+        assert_eq!(weights.value_type(), ExposedType::Vec4);
+        assert_eq!(
+            weights.default_value(),
+            &ExposedValue::Vec4(Vec4(1.0, 2.0, 3.0, 4.0))
+        );
+        assert_eq!(weights.description(), "4D weights");
+
+        let tint = loaded
+            .document
+            .exposed_parameters
+            .get("tint")
+            .expect("tint declaration preserved");
+        assert_eq!(tint.value_type(), ExposedType::Color);
+        assert_eq!(
+            tint.default_value(),
+            &ExposedValue::Color(Color::new(0.2, 0.4, 0.6, 1.0))
+        );
+    }
+
+    #[test]
+    fn v16_upgrade_leaves_missing_or_non_channel4_color_declarations_untouched() {
+        use ravel_core::composition::{Composition, Document, Layer};
+        use ravel_core::exposed::{
+            ExposedBinding, ExposedParameter, ExposedParameters, ExposedType, ExposedValue,
+        };
+        use ravel_core::graph::{Graph, Node, ParameterValue};
+        use ravel_core::id::{CompId, LayerId, NodeId};
+        use ravel_core::types::{Color, FrameRate};
+
+        let registry = ravel_nodes::builtin_registry();
+        // A `color.constant` node whose `color` parameter is missing (not yet
+        // backfilled) must NOT be misclassified as non-colour Vec4.
+        let missing_param_id = NodeId::new(10);
+        let missing_param_node = Node::new(missing_param_id, "color.constant");
+        // A node whose bound parameter is a Float rather than Channel4 must
+        // also stay untouched.
+        let float_param_id = NodeId::new(11);
+        let float_param_node = Node::new(float_param_id, "value.constant")
+            .with_param("value", ParameterValue::Float(1.0));
+
+        let net = Graph::new()
+            .add_node(missing_param_node)
+            .unwrap()
+            .add_node(float_param_node)
+            .unwrap();
+        let comp = Composition::new(CompId::new(1), "Main", (64, 64), FrameRate::new(24, 1), 100)
+            .add_layer(Layer::new(LayerId::new(1), "Layer", net));
+        let exposed = ExposedParameters::from_declarations(vec![
+            ExposedParameter::new(
+                "missing_color",
+                ExposedType::Color,
+                ExposedValue::Color(Color::new(0.5, 0.5, 0.5, 1.0)),
+                ExposedBinding::new(missing_param_id, "color"),
+            )
+            .unwrap(),
+            ExposedParameter::new(
+                "wrong_kind",
+                ExposedType::Color,
+                ExposedValue::Color(Color::new(0.1, 0.2, 0.3, 1.0)),
+                ExposedBinding::new(float_param_id, "value"),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let doc = Document::default()
+            .with_composition(comp)
+            .with_exposed_parameters(exposed);
+
+        let upgraded = upgrade::upgrade_exposed_vec4_declarations(doc, &registry);
+        assert_eq!(
+            upgraded
+                .exposed_parameters
+                .get("missing_color")
+                .unwrap()
+                .value_type(),
+            ExposedType::Color
+        );
+        assert_eq!(
+            upgraded
+                .exposed_parameters
+                .get("wrong_kind")
+                .unwrap()
+                .value_type(),
+            ExposedType::Color
         );
     }
 }

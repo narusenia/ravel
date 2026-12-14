@@ -204,6 +204,20 @@ impl ChannelSource {
     /// Value returned by placeholder and not-yet-resolvable sources.
     pub const DEFAULT_VALUE: f32 = 0.0;
 
+    /// Whether this source (or either branch of a [`ChannelSource::Blend`])
+    /// references a node output port and therefore requires evaluator-backed
+    /// resolution (`LOW-CORE-02`).
+    pub fn has_node_output(&self) -> bool {
+        match self {
+            ChannelSource::NodeOutput(_, _) => true,
+            ChannelSource::Blend(a, b, _, _) => a.has_node_output() || b.has_node_output(),
+            ChannelSource::Constant(_)
+            | ChannelSource::Keyframes(_)
+            | ChannelSource::Expression(_)
+            | ChannelSource::AudioReactive(_) => false,
+        }
+    }
+
     /// Evaluate this source at `frame` within the evaluation context `ctx`.
     ///
     /// `frame` is a continuous frame position: keyframes stay anchored to

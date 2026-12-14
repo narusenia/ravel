@@ -17,6 +17,7 @@
 //!                               ├→ AppSettings (Global) → ravel_i18n::set_locale
 //! .ravprj settings.toml ────────┘                       → gpui_component::Theme
 //!                                                       → SharedCacheBudget
+//!                                                       → ProjectState auto-save timer
 //! ```
 //!
 //! Three rules shape the code here:
@@ -56,8 +57,9 @@ use ravel_project::paths;
 use ravel_project::settings::{AppearanceMode, ResolvedSettings, SettingsLayer};
 
 pub use ravel_project::settings::{
-    MAX_CACHE_LIMIT_MB, MIN_CACHE_LIMIT_MB, cache_limit_mb, cache_root_setting,
-    cache_sim_reserve_ratio, usable_cache_budget,
+    MAX_AUTO_SAVE_INTERVAL_SECONDS, MAX_CACHE_LIMIT_MB, MIN_AUTO_SAVE_INTERVAL_SECONDS,
+    MIN_CACHE_LIMIT_MB, auto_save_interval_seconds, cache_limit_mb, cache_root_setting,
+    cache_sim_reserve_ratio, usable_auto_save_interval, usable_cache_budget,
 };
 
 /// The locale Ravel starts in and falls back to. `assets/locales/en.toml` is
@@ -140,6 +142,8 @@ impl AppSettings {
             // where a cache is *built* and has nothing running to re-apply it
             // to ([`cache_root`]).
             cache: previous.cache_budget() != self.resolved.cache_budget(),
+            auto_save: previous.auto_save_enabled != self.resolved.auto_save_enabled
+                || previous.auto_save_interval_seconds != self.resolved.auto_save_interval_seconds,
         }
     }
 
@@ -174,6 +178,7 @@ struct Changed {
     locale: bool,
     appearance: bool,
     cache: bool,
+    auto_save: bool,
 }
 
 impl Changed {
@@ -183,6 +188,7 @@ impl Changed {
         locale: true,
         appearance: true,
         cache: true,
+        auto_save: true,
     };
 }
 
@@ -538,6 +544,31 @@ fn apply(changed: Changed, cx: &mut App) {
     if changed.cache {
         apply_resolved_cache_budget(cx);
     }
+    if changed.auto_save {
+        apply_resolved_auto_save(cx);
+    }
+}
+
+/// Reconfigure the running session's periodic auto-save timer to match the
+/// resolved `[auto_save]` settings (`REQ-PROJ-002`).
+///
+/// **Deferred** for the same reason as [`apply_resolved_cache_budget`]:
+/// `replace_document` calls [`set_project_layer`] from inside a
+/// [`ProjectState`](crate::project_state::ProjectState) update, where updating
+/// that entity synchronously would be a circular lease.
+fn apply_resolved_auto_save(cx: &mut App) {
+    cx.defer(|cx| {
+        let Some(project) = cx
+            .try_global::<ProjectStateHandle>()
+            .and_then(|handle| handle.0.upgrade())
+        else {
+            return;
+        };
+        let interval = usable_auto_save_interval(&resolved(cx));
+        project.update(cx, |project, cx| {
+            project.reconfigure_auto_save(interval, cx);
+        });
+    });
 }
 
 /// Move the running cache budget's ceilings to the resolved `[cache]` limits

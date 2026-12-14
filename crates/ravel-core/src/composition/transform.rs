@@ -17,8 +17,10 @@
 //! (REQ-LAYER-006), so a parent with a different time placement than its
 //! child still animates on its own timing.
 
+use crate::animation::channel::{AnimationChannel, ChannelSource};
 use crate::composition::{Composition, Layer};
-use crate::eval::EvalContext;
+use crate::eval::{Bindings, EvalContext, EvalError, EvalScope, PathSegment};
+use crate::types::{PortRecord, Scalar};
 
 // ===========================================================================
 // 2D affine matrix
@@ -139,6 +141,154 @@ pub fn world_matrix(comp: &Composition, layer: &Layer, ctx: &EvalContext) -> Aff
         matrix = layer_matrix(ancestor, ancestor.local_frame_continuous(cf), ctx) * matrix;
     }
     matrix
+}
+
+/// Evaluate a shell [`AnimationChannel`] (transform or opacity) with full
+/// evaluator-backed resolution for [`ChannelSource::NodeOutput`] bindings
+/// (`SWEEP-5-08`, `LOW-CORE-02`).
+///
+/// Channels without `NodeOutput` bindings take the fast path through
+/// [`AnimationChannel::evaluate`] with zero evaluator calls.
+pub fn evaluate_shell_channel(
+    comp: &Composition,
+    layer: &Layer,
+    channel: &AnimationChannel,
+    lf: f64,
+    ctx: &EvalContext,
+    scope: &mut dyn EvalScope,
+) -> Result<f32, EvalError> {
+    if !channel.source.has_node_output() {
+        return Ok(channel.evaluate(lf, ctx));
+    }
+    evaluate_shell_source(comp, layer, &channel.source, lf, ctx, scope)
+}
+
+fn evaluate_shell_source(
+    comp: &Composition,
+    layer: &Layer,
+    source: &ChannelSource,
+    lf: f64,
+    ctx: &EvalContext,
+    scope: &mut dyn EvalScope,
+) -> Result<f32, EvalError> {
+    match source {
+        ChannelSource::NodeOutput(target, port) => {
+            // Prefer the owning layer's network; fall back to another layer in
+            // the same composition if the node lives there.
+            let owner = if layer.network.node(*target).is_some() {
+                layer
+            } else {
+                comp.layers
+                    .iter()
+                    .find(|candidate| candidate.network.node(*target).is_some())
+                    .ok_or(EvalError::NodeNotFound(*target))?
+            };
+            let owner_lf = owner.local_frame_continuous(ctx.sample_frame()).max(0.0);
+            let mut owner_ctx = ctx.with_frame(owner_lf.floor() as u64);
+            owner_ctx.time = owner_lf / owner_ctx.fps.as_f64();
+
+            let value = scope.evaluate_sub(
+                PathSegment::Layer(comp.id, owner.id),
+                &owner.network,
+                *target,
+                &owner_ctx,
+                Bindings::default(),
+            )?;
+            let port_count = owner.network.node(*target).map_or(1, |n| n.outputs.len());
+            let extracted = PortRecord::extract(&value, port_count, *port).ok_or_else(|| {
+                EvalError::ProcessFailed {
+                    node: *target,
+                    source: anyhow::anyhow!("shell NodeOutput binding: port {port:?} unavailable"),
+                }
+            })?;
+            let scalar =
+                extracted
+                    .downcast_ref::<Scalar>()
+                    .ok_or_else(|| EvalError::ProcessFailed {
+                        node: *target,
+                        source: anyhow::anyhow!(
+                            "shell NodeOutput binding expects a Scalar output, got {:?}",
+                            extracted.data_type_id()
+                        ),
+                    })?;
+            Ok(scalar.0)
+        }
+        ChannelSource::Blend(a, b, mode, factor) => {
+            let av = evaluate_shell_source(comp, layer, a, lf, ctx, scope)?;
+            let bv = evaluate_shell_source(comp, layer, b, lf, ctx, scope)?;
+            Ok(mode.blend(av, bv, *factor))
+        }
+        other => Ok(other.evaluate(lf, ctx)),
+    }
+}
+
+/// Like [`layer_matrix`], but resolves any [`ChannelSource::NodeOutput`]
+/// bindings on the layer's transform channels through `scope`
+/// (`SWEEP-5-08`, `LOW-CORE-02`).
+pub fn layer_matrix_in_scope(
+    comp: &Composition,
+    layer: &Layer,
+    lf: f64,
+    ctx: &EvalContext,
+    scope: &mut dyn EvalScope,
+) -> Result<Affine, EvalError> {
+    let t = &layer.transform;
+    let has_binding = t.anchor_point[0].source.has_node_output()
+        || t.anchor_point[1].source.has_node_output()
+        || t.position[0].source.has_node_output()
+        || t.position[1].source.has_node_output()
+        || t.scale[0].source.has_node_output()
+        || t.scale[1].source.has_node_output()
+        || t.rotation.source.has_node_output();
+    if !has_binding {
+        return Ok(layer_matrix(layer, lf, ctx));
+    }
+
+    let ax = evaluate_shell_channel(comp, layer, &t.anchor_point[0], lf, ctx, scope)?;
+    let ay = evaluate_shell_channel(comp, layer, &t.anchor_point[1], lf, ctx, scope)?;
+    let px = evaluate_shell_channel(comp, layer, &t.position[0], lf, ctx, scope)?;
+    let py = evaluate_shell_channel(comp, layer, &t.position[1], lf, ctx, scope)?;
+    let sx = evaluate_shell_channel(comp, layer, &t.scale[0], lf, ctx, scope)?;
+    let sy = evaluate_shell_channel(comp, layer, &t.scale[1], lf, ctx, scope)?;
+    let rot = evaluate_shell_channel(comp, layer, &t.rotation, lf, ctx, scope)?.to_radians();
+    let (sin, cos) = rot.sin_cos();
+
+    let mut matrix = Affine([
+        cos * sx,
+        -sin * sy,
+        px - (cos * sx * ax - sin * sy * ay),
+        sin * sx,
+        cos * sy,
+        py - (sin * sx * ax + cos * sy * ay),
+    ]);
+    let (scale_x, scale_y) = ctx.comp_to_canvas_scale();
+    matrix.0[2] *= scale_x as f32;
+    matrix.0[5] *= scale_y as f32;
+    Ok(matrix)
+}
+
+/// Like [`world_matrix`], resolving any [`ChannelSource::NodeOutput`] bindings
+/// on `layer` or its ancestors through `scope` (`SWEEP-5-08`, `LOW-CORE-02`).
+pub fn world_matrix_in_scope(
+    comp: &Composition,
+    layer: &Layer,
+    ctx: &EvalContext,
+    scope: &mut dyn EvalScope,
+) -> Result<Affine, EvalError> {
+    let cf = ctx.sample_frame();
+    let mut matrix =
+        layer_matrix_in_scope(comp, layer, layer.local_frame_continuous(cf), ctx, scope)?;
+    for ancestor in comp.ancestors(layer) {
+        let ancestor_matrix = layer_matrix_in_scope(
+            comp,
+            ancestor,
+            ancestor.local_frame_continuous(cf),
+            ctx,
+            scope,
+        )?;
+        matrix = ancestor_matrix * matrix;
+    }
+    Ok(matrix)
 }
 
 #[cfg(test)]

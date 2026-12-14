@@ -560,11 +560,12 @@ impl OutlinerGpuiPanel {
         let targets = self.operation_targets(layer, cx);
         let deleted = project.update(cx, |project, cx| {
             match remove_layers(project.document(cx), comp, &targets) {
-                Some(doc) => {
-                    project.commit_document(doc, InvalidationHint::Structural, cx);
+                ravel_ui::document::RemoveLayersOutcome::Removed { document, .. } => {
+                    project.commit_document(document, InvalidationHint::Structural, cx);
                     true
                 }
-                None => false,
+                ravel_ui::document::RemoveLayersOutcome::LayerLocked(_)
+                | ravel_ui::document::RemoveLayersOutcome::NotFound => false,
             }
         });
         if !deleted {

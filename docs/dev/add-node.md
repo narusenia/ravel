@@ -376,16 +376,16 @@ Properties のパラメータ行には**公開トグル（□ / ■）**があ�
 | `Float` / `Int` / `Bool` / `String` | 同じ定数型 |
 | `Channel` | `float` |
 | `Channel2` / `Channel3` | `vec2` / `vec3` |
-| `Channel4` | `color`（Properties が色として描くもの） |
+| `Channel4`（色として宣言済み） | `color`（`is_color_parameter` が真） |
+| `Channel4`（非色の 4 成分ベクタ） | `vec4`（`is_color_parameter` が偽） |
 | `media` ノードの `asset_id` | `media`（素材差し替え） |
 | `PathPoints` / `Curve` / `Ramp` | **対象外**（トグルを出さない） |
 
-対応は `ravel-core::exposed::apply::seed_value` の 1 箇所だけが持つ。
+対応は `ravel-core::exposed::apply::seed_value` の 1 箇所だけが持ち、
+`Channel4` の `color` / `vec4` 判定も上の [色を宣言する](#色を宣言する) と同じ
+`ravel_core::registry::is_color_parameter` の単一の入口から読む。
 **UI 側で種別判定を書き足さないこと** — 2 つ目の対応表ができた瞬間、
-`apply` が書き戻せない宣言を作れるようになる。上の
-[色を宣言する](#色を宣言する)は**この表を触らない**ので、色として宣言して
-いない `Channel4` も公開宣言では `color` 型になる（既知の食い違い、
-`LOW-APP-32`）。`PathPoints` / `Curve` /
+`apply` が書き戻せない宣言を作れるようになる。`PathPoints` / `Curve` /
 `Ramp` が外れているのは内部表現を外部契約に露出させないため
 （[`../specifications/data-model.md`](../specifications/data-model.md) の
 公開パラメータ宣言モデル）。

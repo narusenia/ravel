@@ -1427,7 +1427,9 @@ impl PropertiesGpuiPanel {
             return std::collections::HashMap::new();
         };
         let frame = self.node_frame(cx);
-        let document = project.read(cx).document(cx);
+        let project_ref = project.read(cx);
+        let document = project_ref.document(cx);
+        let registry = project_ref.registry(cx);
         sections
             .iter()
             .flat_map(|section| &section.fields)
@@ -1444,7 +1446,8 @@ impl PropertiesGpuiPanel {
                 let binding = ExposedBinding::new(node_id, key);
                 let declared = document.exposed_parameters.bound_to(node_id, key).is_some();
                 (declared
-                    || ravel_core::exposed::apply::seed_value(document, &binding, frame).is_some())
+                    || ravel_core::exposed::apply::seed_value(document, registry, &binding, frame)
+                        .is_some())
                 .then(|| (key.to_string(), declared))
             })
             .collect()
@@ -1598,12 +1601,16 @@ impl PropertiesGpuiPanel {
         };
         let binding = ExposedBinding::new(node_id, key);
         let frame = self.node_frame(cx);
-        let document = project.read(cx).document(cx);
+        let project_ref = project.read(cx);
+        let document = project_ref.document(cx);
+        let registry = project_ref.registry(cx);
         if document.exposed_parameters.bound_to(node_id, key).is_some() {
             self.refuse_declaration_edit("properties.exposed.error.already_exposed", cx);
             return;
         }
-        let Some(seed) = ravel_core::exposed::apply::seed_value(document, &binding, frame) else {
+        let Some(seed) =
+            ravel_core::exposed::apply::seed_value(document, registry, &binding, frame)
+        else {
             self.refuse_declaration_edit("properties.exposed.error.not_exposable", cx);
             return;
         };

@@ -1751,7 +1751,12 @@ impl RavelWorkspace {
         }
 
         let workspace = cx.entity().downgrade();
+        // Hold a suspension guard for the dialog's lifetime so a periodic
+        // auto-save tick cannot write dirty changes to disk while the user is
+        // deciding whether to Discard them.
+        let auto_save_guard = std::sync::Arc::new(self.project.read(cx).suspend_auto_save(cx));
         window.open_dialog(cx, move |dialog, window, _cx| {
+            let _keep_suspended = &auto_save_guard;
             let save_workspace = workspace.clone();
             let discard_workspace = workspace.clone();
             let button_workspace = workspace.clone();

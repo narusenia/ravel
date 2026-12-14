@@ -22,6 +22,7 @@ use super::snap::SnapLines;
 use super::viewport;
 use super::{ToolState, ViewerFrame};
 use crate::panels::CanvasSelection;
+use crate::project_state::AutoSaveSuspensionGuard;
 
 #[derive(Clone, Copy)]
 pub(super) struct PanDrag {
@@ -210,6 +211,10 @@ pub(super) struct MoveDrag {
     /// previewed document would measure the layer this gesture is moving.
     pub(super) snap: SnapTarget,
     pub(super) changed: bool,
+    /// Suspends periodic auto-save for the entire lifetime of this interactive
+    /// drag so an abandonable preview is never written to disk even if an
+    /// external live-edit commits mid-drag.
+    pub(super) _auto_save_guard: Option<Arc<AutoSaveSuspensionGuard>>,
 }
 
 /// What a gesture needs to snap: the candidate lines, and the composition-space

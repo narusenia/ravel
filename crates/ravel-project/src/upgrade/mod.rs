@@ -73,3 +73,63 @@ pub fn linearize_colors(
 
     (document, report.into_inner())
 }
+
+/// Retype legacy `.ravprj` (< v17) `ExposedType::Color` declarations bound to
+/// non-colour `Channel4` parameters (e.g. `constant` or `attribute.set` with
+/// `type = "vec4"`) into `ExposedType::Vec4` (`SWEEP-5-17`, `LOW-APP-32`).
+///
+/// Only nodes whose template is present in `registry` are retyped so unknown
+/// or plugin nodes whose colour declaration is unavailable keep their existing
+/// contract untouched.
+pub fn upgrade_exposed_vec4_declarations(
+    mut document: Document,
+    registry: &NodeRegistry,
+) -> Document {
+    fn find_node(
+        graph: &ravel_core::graph::Graph,
+        id: ravel_core::id::NodeId,
+    ) -> Option<&ravel_core::graph::Node> {
+        if let Some(node) = graph.node(id) {
+            return Some(node);
+        }
+        for node in graph.nodes() {
+            if let Some(sub) = node.subnet.as_deref()
+                && let Some(found) = find_node(sub, id)
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    let mut retype_bindings: std::collections::HashSet<ravel_core::exposed::ExposedBinding> =
+        std::collections::HashSet::new();
+    for declaration in document.exposed_parameters.iter() {
+        if declaration.value_type() != ravel_core::exposed::ExposedType::Color {
+            continue;
+        }
+        let binding = declaration.binding();
+        let node = document
+            .compositions
+            .values()
+            .flat_map(|comp| comp.layers.iter())
+            .find_map(|layer| find_node(&layer.network, binding.node));
+        if let Some(node) = node
+            && node.parameters.iter().any(|param| {
+                param.key == binding.key
+                    && matches!(param.value, ravel_core::graph::ParameterValue::Channel4(_))
+            })
+            && registry.get(&node.type_key).is_some()
+            && !ravel_core::registry::is_color_parameter(registry, node, &binding.key)
+        {
+            retype_bindings.insert(binding.clone());
+        }
+    }
+
+    if !retype_bindings.is_empty() {
+        document.exposed_parameters = document
+            .exposed_parameters
+            .retype_color_to_vec4_where(|binding| retype_bindings.contains(binding));
+    }
+    document
+}

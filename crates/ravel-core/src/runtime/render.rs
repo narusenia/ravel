@@ -268,9 +268,12 @@ pub enum RenderError {
     },
 
     /// Evaluating a frame failed. The job stops; the queue continues.
-    #[error("evaluating frame {frame} failed: {source}")]
+    #[error("evaluating frame {frame} failed: {detail}")]
     Eval {
         frame: u64,
+        /// Full cause chain with layer names and node type keys resolved from
+        /// the document (`SWEEP-5-06`, `MED-CORE-14`).
+        detail: String,
         #[source]
         source: EvalError,
     },
@@ -877,6 +880,7 @@ fn run_job<H: EvalWorkerHooks>(
         evaluator,
         hooks,
         id,
+        &document,
         &comp,
         &compiled,
         range,
@@ -973,6 +977,7 @@ fn render_frames<H: EvalWorkerHooks>(
     evaluator: &mut Evaluator,
     hooks: &mut H,
     id: RenderJobId,
+    document: &Document,
     comp: &crate::composition::Composition,
     compiled: &crate::composition::compile::CompilationResult,
     range: Range<u64>,
@@ -1034,7 +1039,15 @@ fn render_frames<H: EvalWorkerHooks>(
                 let evaluated =
                     evaluator.evaluate_at(&[], &compiled.graph, compiled.output_node, &ctx);
                 settle_evictions(evaluator, None, hooks);
-                let value = evaluated.map_err(|source| RenderError::Eval { frame, source })?;
+                let value = evaluated.map_err(|source| RenderError::Eval {
+                    frame,
+                    detail: source.describe_in_document(
+                        document,
+                        Some(comp),
+                        Some(&compiled.graph),
+                    ),
+                    source,
+                })?;
                 // A finalize failure keeps the raw value, which then fails the
                 // `FrameBuffer` downcast below as `NotAFrame`.
                 let value = hooks.finalize(&value, &ctx).unwrap_or(value);

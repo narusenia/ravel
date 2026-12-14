@@ -1526,7 +1526,8 @@ impl Graph {
     /// acceptance set is unchanged keeps its port and its edges, which is why
     /// `vec4` ↔ `color` (both `[COLOR, VEC4]`) costs nothing.
     ///
-    /// Updates naming a parameter the node does not have are ignored; a value
+    /// Updates naming a parameter the node does not have return
+    /// [`GraphError::ParamNotFound`] (`SWEEP-5-09`, `LOW-CORE-07`); a value
     /// that cannot be exposed at all (`String`) simply loses its port. One
     /// call = one consistent graph, so the caller's Document commit stays a
     /// single undo step.
@@ -1567,7 +1568,10 @@ impl Graph {
         let mut updated = (**node).clone();
         for update in updates {
             let Some(param) = updated.parameters.iter_mut().find(|p| p.key == update.key) else {
-                continue;
+                return Err(GraphError::ParamNotFound {
+                    node: node_id,
+                    key: update.key.clone(),
+                });
             };
             param.value = update.value.clone();
         }
@@ -3916,6 +3920,31 @@ mod tests {
                 .unwrap()
                 .param_port_index("radius")
                 .is_none()
+        );
+    }
+
+    /// A typo or unknown parameter key in `set_params` must fail explicitly
+    /// with `GraphError::ParamNotFound` instead of silently becoming a no-op
+    /// (`SWEEP-5-09`, `LOW-CORE-07`).
+    #[test]
+    fn set_params_rejects_unknown_parameter_key() {
+        let g = Graph::new().add_node(param_node(1)).unwrap();
+        let err = g
+            .set_params(
+                NodeId::new(1),
+                &[Parameter {
+                    key: "raiduus".into(),
+                    value: ParameterValue::Float(5.0),
+                }],
+            )
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                GraphError::ParamNotFound { node, ref key }
+                    if node == NodeId::new(1) && key == "raiduus"
+            ),
+            "expected ParamNotFound for typo key, got {err:?}"
         );
     }
 

@@ -656,7 +656,13 @@ pub(crate) fn merge_pair(
                         .zip(sources_b)
                         .any(|(source_a, source_b)| !source_a.ptr_eq(source_b))) =>
         {
-            anyhow::bail!("geometry.merge: merging two distinct instance sources is unsupported")
+            return Err(anyhow::Error::new(
+                ravel_core::eval::ProcessorError::InvalidParameter {
+                    param: "geometry".into(),
+                    detail: "geometry.merge: merging two distinct instance sources is unsupported"
+                        .into(),
+                },
+            ));
         }
         (sources_a, sources_b) => {
             out.set_sources(if sources_a.is_empty() {

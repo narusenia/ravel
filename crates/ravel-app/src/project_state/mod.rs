@@ -27,14 +27,14 @@ pub mod viewer_display;
 pub use document::DocumentState;
 pub use eval_session::EvalSession;
 pub use gpu_device::{GpuDeviceSession, GpuLossScope};
-pub use persistence::{PersistenceState, SaveOutcome};
+pub use persistence::{AutoSaveSuspensionGuard, PersistenceState, SaveOutcome};
 pub use viewer_display::{VIEWER_INPUT_SETTLE, ViewerDisplayState};
 
 use crate::app_settings;
 use crate::panels::viewer::overlay::EvalResults;
 use eval_session::{ViewerUpdate, spawn_viewer_eval_service, viewer_blank};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, WeakEntity};
-use persistence::SaveRequest;
+use persistence::{SaveOrigin, SaveRequest};
 use ravel_core::cache_budget::SharedCacheBudget;
 use ravel_core::color::DisplayChannel;
 use ravel_core::composition::{AssetPath, Composition, Document, MediaAssetEntry};
@@ -191,11 +191,18 @@ impl ProjectState {
             persistence,
         };
 
-        cx.on_release(|_this, cx| {
+        cx.on_release(|this, cx| {
+            this.persistence.update(cx, |p, _| {
+                p.auto_save_task = None;
+            });
             cx.set_global(crate::panels::ViewerFrame::default());
             cx.set_global(EvalResults::default());
         })
         .detach();
+
+        let auto_save_interval =
+            app_settings::usable_auto_save_interval(&app_settings::resolved(cx));
+        this.reconfigure_auto_save(auto_save_interval, cx);
 
         if !EVAL_DISABLED_FOR_TESTS.load(Ordering::SeqCst) {
             match host_gpu.map_or_else(GpuContext::new_blocking, Ok) {
@@ -515,6 +522,14 @@ impl ProjectState {
         changed
     }
 
+    /// Clear a stale uncommitted-gesture flag without recording an undo step or
+    /// bumping persistence revision when a completed preview returned to its
+    /// starting snapshot (e.g. a zero-delta drag release).
+    pub fn clear_uncommitted_preview_if_unchanged(&mut self, cx: &mut Context<Self>) -> bool {
+        self.document
+            .update(cx, |d, _| d.clear_uncommitted_if_unchanged())
+    }
+
     /// Cancel a gesture against the snapshot it captured at begin time.
     pub fn restore_document_snapshot(
         &mut self,
@@ -570,13 +585,89 @@ impl ProjectState {
         });
     }
 
+    /// Configure the periodic auto-save timer from resolved settings.
+    ///
+    /// `None` disables automatic saving and cancels any running timer. Calling
+    /// this with the already-active interval is a no-op so unrelated settings
+    /// re-resolutions do not reset the countdown.
+    pub fn reconfigure_auto_save(&mut self, interval: Option<Duration>, cx: &mut Context<Self>) {
+        let changed = self.persistence.update(cx, |p, _| {
+            if p.auto_save_interval == interval {
+                return false;
+            }
+            p.auto_save_interval = interval;
+            p.auto_save_task = None;
+            true
+        });
+        if !changed {
+            return;
+        }
+        let Some(interval) = interval else {
+            return;
+        };
+        let task = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(interval).await;
+                let still_alive = this
+                    .update(cx, |this, cx| {
+                        this.maybe_auto_save(cx);
+                    })
+                    .is_ok();
+                if !still_alive {
+                    break;
+                }
+            }
+        });
+        self.persistence.update(cx, |p, _| {
+            p.auto_save_task = Some(task);
+        });
+    }
+
+    /// Suspend periodic auto-save ticks until the returned guard is dropped.
+    pub fn suspend_auto_save(&self, cx: &App) -> AutoSaveSuspensionGuard {
+        self.persistence.read(cx).suspend_auto_save()
+    }
+
+    /// Trigger one automatic save when every precondition holds:
+    ///
+    /// - the project already has a `.ravprj` destination on disk (untitled
+    ///   documents are never written to a guessed path);
+    /// - the document or project settings have unsaved changes;
+    /// - no save is already in flight or queued;
+    /// - no RAII suspension guard is held (unsaved-changes dialog or active
+    ///   interactive drag); and
+    /// - no live mid-gesture edit (`apply_document`) is currently uncommitted.
+    fn maybe_auto_save(&mut self, cx: &mut Context<Self>) {
+        if self.document.read(cx).has_uncommitted_gesture() {
+            return;
+        }
+        let path = {
+            let p = self.persistence.read(cx);
+            if p.is_auto_save_suspended()
+                || !p.is_dirty()
+                || p.save_in_flight
+                || !p.pending_saves.is_empty()
+            {
+                return;
+            }
+            let Some(path) = p.project_path.clone() else {
+                return;
+            };
+            path
+        };
+        let workspace_layout = crate::workspace::session(cx).and_then(|session| {
+            crate::layout_persist::document_for_embedding(session.read(cx).shell.layout(), cx)
+        });
+        self.enqueue_save(path, workspace_layout, SaveOrigin::Auto, None, cx);
+    }
+
     pub fn save_project_to(
         &mut self,
         path: PathBuf,
         workspace_layout: Option<LayoutDocument>,
         cx: &mut Context<Self>,
     ) {
-        self.enqueue_save(path, workspace_layout, None, cx);
+        self.enqueue_save(path, workspace_layout, SaveOrigin::Manual, None, cx);
     }
 
     pub fn save_project_to_then(
@@ -586,13 +677,20 @@ impl ProjectState {
         completion: impl FnOnce(SaveOutcome, &mut App) + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.enqueue_save(path, workspace_layout, Some(Box::new(completion)), cx);
+        self.enqueue_save(
+            path,
+            workspace_layout,
+            SaveOrigin::Manual,
+            Some(Box::new(completion)),
+            cx,
+        );
     }
 
     fn enqueue_save(
         &mut self,
         path: PathBuf,
         workspace_layout: Option<LayoutDocument>,
+        origin: SaveOrigin,
         completion: Option<persistence::SaveCompletion>,
         cx: &mut Context<Self>,
     ) {
@@ -622,6 +720,7 @@ impl ProjectState {
             settings: app_settings::layer(app_settings::SettingsScope::Project, cx),
             generation,
             revision,
+            origin,
             completion,
         };
         let start_now = self.persistence.update(cx, |p, _| {
@@ -647,6 +746,7 @@ impl ProjectState {
             settings,
             generation,
             revision,
+            origin,
             completion,
         } = request;
         let write_path = path.clone();
@@ -720,7 +820,13 @@ impl ProjectState {
                         outcome
                     }
                     SaveEffect::ChangedDuringWrite(outcome, root_moved) => {
-                        cx.emit(ProjectEvent::SaveChangedDuringWrite { path: path.clone() });
+                        // Editing during a background auto-save is expected:
+                        // keep the project dirty so the next interval saves
+                        // the newer edits instead of showing a manual-save
+                        // "Save again before continuing" warning.
+                        if origin == SaveOrigin::Manual {
+                            cx.emit(ProjectEvent::SaveChangedDuringWrite { path: path.clone() });
+                        }
                         if root_moved {
                             this.rebase_asset_references(cx);
                         }

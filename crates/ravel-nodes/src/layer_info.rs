@@ -23,7 +23,7 @@
 //! keyed by the same names, and an unknown one is an error rather than a
 //! typed zero so the two lists cannot quietly drift apart.
 
-use ravel_core::composition::transform::world_matrix;
+use ravel_core::composition::transform::{evaluate_shell_channel, world_matrix_in_scope};
 use ravel_core::composition::{Composition, Layer};
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, PathSegment, ResolvedParams};
 use ravel_core::graph::Node;
@@ -61,12 +61,15 @@ impl NodeProcessor for LayerInfoProcessor {
             anyhow::bail!("layer.info: not evaluated inside a layer network");
         };
 
-        let document = scope
-            .document()
-            .ok_or_else(|| anyhow::anyhow!("layer.info: no document set on the evaluator"))?;
-        let comp = document
-            .get_composition(comp_id)
-            .ok_or_else(|| anyhow::anyhow!("layer.info: composition {comp_id:?} missing"))?;
+        let comp = {
+            let document = scope
+                .document()
+                .ok_or_else(|| anyhow::anyhow!("layer.info: no document set on the evaluator"))?;
+            document
+                .get_composition(comp_id)
+                .ok_or_else(|| anyhow::anyhow!("layer.info: composition {comp_id:?} missing"))?
+                .clone()
+        };
         let source = comp
             .get_layer(source_id)
             .ok_or_else(|| anyhow::anyhow!("layer.info: layer {source_id:?} missing"))?;
@@ -94,7 +97,7 @@ impl NodeProcessor for LayerInfoProcessor {
         let sub_frame = ctx.sample_frame() - ctx.frame as f64;
         let comp_sample = source.comp_frame(ctx.frame as i64) as f64 + sub_frame;
         let reader = ShellReader {
-            comp,
+            comp: &comp,
             target,
             local_frame,
             ctx: EvalContext {
@@ -118,7 +121,7 @@ impl NodeProcessor for LayerInfoProcessor {
         let mut record: Vec<Arc<dyn NodeData>> = Vec::with_capacity(node.outputs.len());
         for port in &node.outputs {
             record.push(match local_frame {
-                Some(_) => reader.value(&port.name)?,
+                Some(_) => reader.value(&port.name, scope)?,
                 None => zero_value(Some(&port.data_type), ctx),
             });
         }
@@ -173,16 +176,17 @@ struct ShellReader<'a> {
 }
 
 impl ShellReader<'_> {
-    fn value(&self, port: &str) -> anyhow::Result<Arc<dyn NodeData>> {
+    fn value(&self, port: &str, scope: &mut dyn EvalScope) -> anyhow::Result<Arc<dyn NodeData>> {
         let layer = self.target;
         let lf = self.local_frame.unwrap_or(0) as f64;
         let t = &layer.transform;
         let scalar = |v: f32| -> Arc<dyn NodeData> { Arc::new(Scalar(v)) };
-        let channels = |c: &[ravel_core::animation::channel::AnimationChannel; 2]| {
-            Arc::new(Vec2(
-                c[0].evaluate(lf, &self.ctx),
-                c[1].evaluate(lf, &self.ctx),
-            )) as Arc<dyn NodeData>
+        let eval_ch = |ch: &ravel_core::animation::channel::AnimationChannel,
+                       scope: &mut dyn EvalScope|
+         -> anyhow::Result<f32> {
+            Ok(evaluate_shell_channel(
+                self.comp, layer, ch, lf, &self.ctx, scope,
+            )?)
         };
 
         Ok(match port {
@@ -202,14 +206,23 @@ impl ShellReader<'_> {
             )),
             "local_t" => scalar((lf / self.comp.frame_rate.as_f64()) as f32),
             "local_f" => scalar(lf as f32),
-            "position" => channels(&t.position),
-            "scale" => channels(&t.scale),
-            "anchor" => channels(&t.anchor_point),
+            "position" => Arc::new(Vec2(
+                eval_ch(&t.position[0], scope)?,
+                eval_ch(&t.position[1], scope)?,
+            )),
+            "scale" => Arc::new(Vec2(
+                eval_ch(&t.scale[0], scope)?,
+                eval_ch(&t.scale[1], scope)?,
+            )),
+            "anchor" => Arc::new(Vec2(
+                eval_ch(&t.anchor_point[0], scope)?,
+                eval_ch(&t.anchor_point[1], scope)?,
+            )),
             // Radians, as the plan specifies, while the shell stores and
             // edits degrees: a network feeds these to trigonometry.
-            "rotation" => scalar(t.rotation.evaluate(lf, &self.ctx).to_radians()),
-            "opacity" => scalar(layer.opacity.evaluate(lf, &self.ctx)),
-            "world_position" | "world_scale" | "world_rotation" => self.world(port),
+            "rotation" => scalar(eval_ch(&t.rotation, scope)?.to_radians()),
+            "opacity" => scalar(eval_ch(&layer.opacity, scope)?),
+            "world_position" | "world_scale" | "world_rotation" => self.world(port, scope)?,
             other => anyhow::bail!("layer.info: no such output port {other:?}"),
         })
     }
@@ -231,9 +244,9 @@ impl ShellReader<'_> {
     /// than "the layer's rotation". Pin it with `world_position`, which is a
     /// point and stays exact under shear, or precompose the non-uniform
     /// parent.
-    fn world(&self, port: &str) -> Arc<dyn NodeData> {
-        let m = world_matrix(self.comp, self.target, &self.ctx).0;
-        match port {
+    fn world(&self, port: &str, scope: &mut dyn EvalScope) -> anyhow::Result<Arc<dyn NodeData>> {
+        let m = world_matrix_in_scope(self.comp, self.target, &self.ctx, scope)?.0;
+        Ok(match port {
             // Where the layer's anchor lands. `world_matrix` maps the
             // layer's own space, and the anchor is the point its `position`
             // names, so this is `position` itself when nothing is parented.
@@ -241,8 +254,22 @@ impl ShellReader<'_> {
                 let lf = self.local_frame.unwrap_or(0) as f64;
                 let t = &self.target.transform;
                 let (ax, ay) = (
-                    t.anchor_point[0].evaluate(lf, &self.ctx),
-                    t.anchor_point[1].evaluate(lf, &self.ctx),
+                    evaluate_shell_channel(
+                        self.comp,
+                        self.target,
+                        &t.anchor_point[0],
+                        lf,
+                        &self.ctx,
+                        scope,
+                    )?,
+                    evaluate_shell_channel(
+                        self.comp,
+                        self.target,
+                        &t.anchor_point[1],
+                        lf,
+                        &self.ctx,
+                        scope,
+                    )?,
                 );
                 let (x, y) = ravel_core::composition::transform::Affine(m).apply(ax, ay);
                 Arc::new(Vec2(x, y))
@@ -252,7 +279,7 @@ impl ShellReader<'_> {
             // and column 1 is `(-sinθ·sy, cosθ·sy)`.
             "world_scale" => Arc::new(Vec2(m[0].hypot(m[3]), m[1].hypot(m[4]))),
             _ => Arc::new(Scalar(m[3].atan2(m[0]))),
-        }
+        })
     }
 }
 
@@ -261,6 +288,7 @@ mod tests {
     use super::*;
     use crate::builtin;
     use ravel_core::animation::channel::AnimationChannel;
+    use ravel_core::composition::transform::world_matrix;
     use ravel_core::composition::{Document, Layer};
     use ravel_core::eval::{Evaluator, PathSegment};
     use ravel_core::graph::{Graph, Node, ParameterValue};
@@ -953,5 +981,80 @@ mod tests {
         let (top, middle, bottom) = (colour_of(3), colour_of(2), colour_of(1));
         assert_ne!(top, middle, "row 1 and row 2 must differ");
         assert_ne!(middle, bottom, "row 2 and row 3 must differ");
+    }
+
+    #[test]
+    fn layer_info_resolves_bound_opacity_and_transform_channels() {
+        use ravel_core::animation::channel::{AnimationChannel, ChannelSource};
+
+        let driver_opacity = NodeId::new(100);
+        let driver_pos_x = NodeId::new(101);
+        let driver_rot = NodeId::new(102);
+        let net_a = Graph::new()
+            .add_node(
+                Node::new(driver_opacity, "value.constant")
+                    .with_output("value", DataTypeId::SCALAR)
+                    .with_param("value", ParameterValue::Float(0.25)),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(driver_pos_x, "value.constant")
+                    .with_output("value", DataTypeId::SCALAR)
+                    .with_param("value", ParameterValue::Float(42.0)),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(driver_rot, "value.constant")
+                    .with_output("value", DataTypeId::SCALAR)
+                    .with_param("value", ParameterValue::Float(90.0)),
+            )
+            .unwrap();
+        let mut layer_a = Layer::new(LayerId::new(1), "A", net_a).with_time(0, 0, 100);
+        layer_a.opacity = AnimationChannel::new(ChannelSource::NodeOutput(
+            driver_opacity,
+            OutputPortIndex(0),
+        ));
+        layer_a.transform.position[0] =
+            AnimationChannel::new(ChannelSource::NodeOutput(driver_pos_x, OutputPortIndex(0)));
+        layer_a.transform.rotation =
+            AnimationChannel::new(ChannelSource::NodeOutput(driver_rot, OutputPortIndex(0)));
+
+        let info = info_node(200, "1", &["opacity", "world_position", "rotation"]);
+        let net_b = Graph::new().add_node(info).unwrap();
+        let layer_b = Layer::new(LayerId::new(2), "B", net_b.clone()).with_time(0, 0, 100);
+
+        let comp = comp_of(vec![layer_a, layer_b]);
+        let mut ev = Evaluator::new();
+        ev.register(NodeId::new(200), Arc::new(LayerInfoProcessor));
+        let constant = Arc::new(crate::constant::ConstantProcessor);
+        ev.register(driver_opacity, constant.clone());
+        ev.register(driver_pos_x, constant.clone());
+        ev.register(driver_rot, constant);
+        ev.set_document(Arc::new(Document::default().with_composition(comp)));
+
+        let out = ev
+            .evaluate_at(
+                &[PathSegment::Layer(comp_id(), LayerId::new(2))],
+                &net_b,
+                NodeId::new(200),
+                &EvalContext::new(0, FPS, RES),
+            )
+            .unwrap();
+        let record = out.downcast_ref::<PortRecord>().unwrap();
+        let opacity = record.0[0].downcast_ref::<Scalar>().unwrap().0;
+        let world_pos = record.0[1].downcast_ref::<Vec2>().unwrap();
+        let rotation = record.0[2].downcast_ref::<Scalar>().unwrap().0;
+
+        assert!((opacity - 0.25).abs() < 1e-5, "got opacity={opacity}");
+        assert!(
+            (world_pos.0 - 42.0).abs() < 1e-4,
+            "got world_pos=({}, {})",
+            world_pos.0,
+            world_pos.1
+        );
+        assert!(
+            (rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-5,
+            "got rotation={rotation}"
+        );
     }
 }

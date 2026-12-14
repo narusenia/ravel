@@ -392,7 +392,8 @@ pub fn resolve(document: &Document) -> Vec<BindingIssue> {
 /// | `Float` / `Int` / `Bool` / `String` | the same constant |
 /// | `Channel` | [`ExposedType::Float`] |
 /// | `Channel2` / `Channel3` | [`ExposedType::Vec2`] / [`ExposedType::Vec3`] |
-/// | `Channel4` | [`ExposedType::Color`] — what a four-channel parameter is presented as |
+/// | `Channel4` (declared colour via [`crate::registry::is_color_parameter`]) | [`ExposedType::Color`] |
+/// | `Channel4` (non-colour vector) | [`ExposedType::Vec4`] |
 /// | a media node's `asset_id` | [`ExposedType::Media`], carrying the asset's current path |
 ///
 /// `None` means the parameter has no place in an external contract at all:
@@ -422,6 +423,7 @@ pub fn resolve(document: &Document) -> Vec<BindingIssue> {
 /// [`ChannelSource::DEFAULT_VALUE`], the same value a render reads from it.
 pub fn seed_value(
     document: &Document,
+    registry: &crate::registry::NodeRegistry,
     binding: &ExposedBinding,
     frame: u64,
 ) -> Option<ExposedValue> {
@@ -457,12 +459,18 @@ pub fn seed_value(
         }
         ParameterValue::Channel2(c) => ExposedValue::Vec2(Vec2(at(&c[0]), at(&c[1]))),
         ParameterValue::Channel3(c) => ExposedValue::Vec3(Vec3(at(&c[0]), at(&c[1]), at(&c[2]))),
-        ParameterValue::Channel4(c) => ExposedValue::Color(Color {
-            r: at(&c[0]),
-            g: at(&c[1]),
-            b: at(&c[2]),
-            a: at(&c[3]),
-        }),
+        ParameterValue::Channel4(c) => {
+            if crate::registry::is_color_parameter(registry, node, &binding.key) {
+                ExposedValue::Color(Color {
+                    r: at(&c[0]),
+                    g: at(&c[1]),
+                    b: at(&c[2]),
+                    a: at(&c[3]),
+                })
+            } else {
+                ExposedValue::Vec4(Vec4(at(&c[0]), at(&c[1]), at(&c[2]), at(&c[3])))
+            }
+        }
         ParameterValue::PathPoints(_) | ParameterValue::Curve(_) | ParameterValue::Ramp(_) => {
             return None;
         }
@@ -2389,7 +2397,8 @@ mod tests {
     // ---- seeding a declaration from a parameter (EXPO-5) ------------------
 
     fn seed(document: &Document, node: NodeId, key: &str) -> Option<ExposedValue> {
-        seed_value(document, &ExposedBinding::new(node, key), 0)
+        let registry = crate::registry::NodeRegistry::new();
+        seed_value(document, &registry, &ExposedBinding::new(node, key), 0)
     }
 
     #[test]
@@ -2447,16 +2456,35 @@ mod tests {
                     AnimationChannel::constant(0.3),
                     AnimationChannel::constant(1.0),
                 ]),
+            )
+            .with_param(
+                "quad",
+                ParameterValue::Channel4([
+                    AnimationChannel::constant(1.0),
+                    AnimationChannel::constant(2.0),
+                    AnimationChannel::constant(3.0),
+                    AnimationChannel::constant(4.0),
+                ]),
             );
+        let mut registry = crate::registry::NodeRegistry::new();
+        registry.register(
+            crate::registry::NodeTemplate::new(
+                "test",
+                "Test",
+                crate::registry::NodeCategory::Utility,
+            )
+            .with_color_param("tint"),
+        );
         let base = with_network(
             &document(ExposedParameters::new()),
             Graph::new().add_node(node).unwrap(),
         );
 
         let mut set = ExposedParameters::new();
-        for key in ["count", "on", "depth", "triple", "tint"] {
+        for key in ["count", "on", "depth", "triple", "tint", "quad"] {
             let binding = ExposedBinding::new(title(), key);
-            let value = seed_value(&base, &binding, 0).expect("every kind here is exposable");
+            let value =
+                seed_value(&base, &registry, &binding, 0).expect("every kind here is exposable");
             set.insert(
                 ExposedParameter::inferred(key, value, binding).expect("the seed is finite"),
             )
@@ -2465,7 +2493,12 @@ mod tests {
         assert_eq!(
             set.get("tint").map(ExposedParameter::value_type),
             Some(ExposedType::Color),
-            "a four-channel parameter is presented as a colour, so it is declared as one"
+            "a colour-declared Channel4 seeds ExposedType::Color"
+        );
+        assert_eq!(
+            set.get("quad").map(ExposedParameter::value_type),
+            Some(ExposedType::Vec4),
+            "a non-colour Channel4 seeds ExposedType::Vec4 (SWEEP-5-17, LOW-APP-32)"
         );
 
         let document = base.with_exposed_parameters(set);
@@ -2492,18 +2525,19 @@ mod tests {
             ParameterValue::Channel(keyframed()),
         );
         let binding = ExposedBinding::new(title(), "scale");
+        let registry = crate::registry::NodeRegistry::new();
         // `keyframed` runs 1.0 at frame 0 to 5.0 at frame 30, linearly.
         assert_eq!(
-            seed_value(&document, &binding, 0),
+            seed_value(&document, &registry, &binding, 0),
             Some(ExposedValue::Float(1.0))
         );
         assert_eq!(
-            seed_value(&document, &binding, 15),
+            seed_value(&document, &registry, &binding, 15),
             Some(ExposedValue::Float(3.0)),
             "the seed follows the playhead, not the start of the curve"
         );
 
-        let value = seed_value(&document, &binding, 0).unwrap();
+        let value = seed_value(&document, &registry, &binding, 0).unwrap();
         let document =
             document.with_exposed_parameters(declarations([ExposedParameter::inferred(
                 "scale", value, binding,
@@ -2547,8 +2581,9 @@ mod tests {
                 .unwrap(),
         );
         let binding = ExposedBinding::new(title(), "count");
+        let registry = crate::registry::NodeRegistry::new();
         assert_eq!(
-            seed_value(&animated_int, &binding, 0),
+            seed_value(&animated_int, &registry, &binding, 0),
             Some(ExposedValue::Int(7))
         );
         let document =
@@ -2571,12 +2606,13 @@ mod tests {
         steps.insert(30, "Later".to_string());
         let animated_string = with_parameter(&base, "text", ParameterValue::StringSteps(steps));
         let binding = ExposedBinding::new(title(), "text");
+        let registry = crate::registry::NodeRegistry::new();
         assert_eq!(
-            seed_value(&animated_string, &binding, 0),
+            seed_value(&animated_string, &registry, &binding, 0),
             Some(ExposedValue::String("Ravel".into()))
         );
         assert_eq!(
-            seed_value(&animated_string, &binding, 30),
+            seed_value(&animated_string, &registry, &binding, 30),
             Some(ExposedValue::String("Later".into())),
             "the seed follows the playhead"
         );

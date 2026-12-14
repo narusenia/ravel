@@ -662,7 +662,10 @@ struct ExposedParameters { entries: Vec<ExposedParameter> }  // 順序＝提示�
 - **値の範囲は定数と素材参照に限る。** キーフレーム・式・`PathPoints` ・
   `Curve` は非対象で、宣言は値ソースを置き換えず `ChannelSource::Constant` の
   値だけを書き換える。定数でない成分は据え置き、`BindingIssueReason` として
-  報告する（`ravel-core::exposed::apply`）。
+  報告する（`ravel-core::exposed::apply`）。`Channel4` パラメータは
+  `ravel_core::registry::is_color_parameter` が色と宣言したものを `color`、
+  非色の 4 成分ベクタを `vec4` として公開宣言する（`.ravprj` v17 で旧版の
+  非色 `color` 宣言も読み込み時に `vec4` へ移行する）。
 - **束縛先が消えても宣言は残る。** 解決不能として `apply::resolve` が報告し、
   機械可読な列挙（`ExposedListing`）は `resolved: false` を付ける。隠すと
   「そんな名前は無い」と「その名前の裏側が壊れている」が区別できない。

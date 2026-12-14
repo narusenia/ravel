@@ -124,6 +124,21 @@ impl NodeEditorPanel {
             .collect();
     }
 
+    /// Rebuild only the localized node display labels from the current
+    /// `ravel-i18n` snapshot (`MED-APP-51`). Callers that also need vertical
+    /// label-column widths and node box sizes updated follow this with
+    /// [`Self::measure_label_columns`] and [`Self::refresh_node_sizes`].
+    pub(super) fn refresh_node_labels_only(&mut self) {
+        // A user rename wins over the locale entry; the paint path only
+        // looks the map up.
+        self.render_cache.node_labels = Arc::new(
+            self.graph
+                .nodes()
+                .map(|n| (n.id, crate::node_locale::display_label(n, &self.registry)))
+                .collect(),
+        );
+    }
+
     /// Rebuild everything derived from the displayed graph. Called from the
     /// two places `self.graph` is replaced with a non-empty graph
     /// ([`Self::refresh_from_document`] and [`Self::commit_to_document`]);
@@ -141,10 +156,9 @@ impl NodeEditorPanel {
     /// Only [`Self::node_sizes`] also depends on the zoom, which is why
     /// [`Self::refresh_node_sizes`] stays separate for viewport changes.
     ///
-    /// The labels are localized at build time. `ravel_i18n::set_locale` is
-    /// called once at startup (`main.rs`) and there is no runtime language
-    /// switch, so nothing invalidates them today; a future switch has to
-    /// call this (see the note in `node_locale`).
+    /// Runtime language switches rebuild `node_labels` (and re-measure
+    /// top-down label columns / node sizes) through `settings_sub` whenever
+    /// `ravel_i18n::generation()` advances (`MED-APP-51`).
     pub(super) fn refresh_graph_caches(&mut self, cx: &App) {
         // Nodes without a registered template (and synthetic ones) get no
         // header tint, so they are simply absent from the map.
@@ -158,14 +172,7 @@ impl NodeEditorPanel {
                 })
                 .collect(),
         );
-        // A user rename wins over the locale entry; the paint path only
-        // looks the map up.
-        self.render_cache.node_labels = Arc::new(
-            self.graph
-                .nodes()
-                .map(|n| (n.id, crate::node_locale::display_label(n, &self.registry)))
-                .collect(),
-        );
+        self.refresh_node_labels_only();
         self.render_cache.param_texts = Arc::new(painting::build_param_text_cache(&self.graph));
         self.refresh_z_order();
         // Labels first: the top-down label column is measured from them, and

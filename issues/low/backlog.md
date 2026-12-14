@@ -217,13 +217,6 @@ ActiveComposition` を保つため）。問題は**そう見えないこと** �
 どちらも 1 行の判断が要るので、まず**無反応であることのテスト**を足して
 現状を固定するだけでも良い。
 
-**LOW-APP-23 | bug | ノードの評価時間の表示がノード直下に出て、下のノードに被る**
-`crates/ravel-app/src/node_editor/painting.rs:495-508`
-評価時間の読み出しを**ノードごとに、ノードの直下**（`wy + sh + 2`）へ描く。
-ノードを縦に詰めると下のノードに重なる。再生していないときも出続ける。
-→ 位置を固定（キャンバス左上）にするか、少なくとも下のノードと重なるときは
-出さない。再生中だけ出す案も実機報告に含まれている。
-
 **LOW-APP-30 | bug | ノードを動かして元の位置へ戻したドラッグが、z だけを変える undo ステップを残す**
 `crates/ravel-app/src/panels/node_editor.rs`（`canvas_mouse_moved` の
 `DragMode::MoveNodes` 腕と、マウスアップの `moved: true` ゲート）
@@ -332,13 +325,6 @@ UI 側で種別判定を書き足すな」と書いており、`is_color_paramet
   パネル内に到達可能な production の `unwrap` / `expect` / インデックス panic は見つからなかった
 
 ---
-
-**LOW-APP-19 | debt | detach した窓がドロップ位置ではなく画面中央に開く**
-`crates/ravel-app/src/window_host.rs`（`open` / `window_bounds_for`）
-`DockEvent::TabDetachRequested` はリリース位置を画面座標で運んでいるが、
-`open` は**復元された** placement しか尊重しないので、タブをどこで離しても
-新しい窓は 640×480 で中央に出る。掴んだものが手元から飛ぶ挙動になる。
-→ 新規 detach ではドロップ位置を初期 placement に使う。
 
 **LOW-APP-22 | debt | rustdoc の警告が誰にも見られていない（ワークスペース 30 件）**
 `mise run check` は fmt / パターン lint / clippy / テストを回すが **`cargo doc` を

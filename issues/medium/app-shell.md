@@ -192,12 +192,3 @@ Escape を受け取れない**。`.agents/rules/ux.md` の不変条件 10
 
 **severity の根拠**: bug。クラッシュはせず、機能が無いだけ。だが
 不変条件 10 と 4 の両方を macOS で満たせなくするので low ではない。
-
-## MED-APP-51 | bug | 実行時の言語切替で `NodeEditorPanel` のキャッシュが旧言語のまま残り、`ravel-i18n` も全 2,426 箇所でグローバル `RwLock` を取る
-
-**該当**: `crates/ravel-app/src/app_settings.rs:322`, `crates/ravel-app/src/panels/node_editor.rs:814-832, 847, 2634-2656`, `crates/ravel-i18n/src/lib.rs:16-25, 56-58`
-
-- 実行時に設定画面からロケールを切り替えても、`NodeEditorPanel` の `settings_sub`（`:814-832`）は `edge_style` と `flow_direction` しか監視しておらず、キャッシュ済みの `node_labels` と `add_node_menu` が切り替え前の言語のまま残る。
-- `ravel-i18n` はプロセスグローバルな `OnceLock<RwLock<LocaleStore>>` を使っており、コードベース全体 **2,426 箇所**の `t!()` 呼び出し（多くが `Render::render` 内）が毎回 `RwLock` を取得して `String` をヒープ確保する。またプロセスグローバルなためテスト間のロケール分離ができない（`panels/media_bin.rs:1323`）。
-
-**修正方針**: `NodeEditorPanel` の設定購読でロケール変更を検知して `node_labels` / `add_node_menu` を再構築する。`ravel-i18n` はスナップショット `Arc<LocaleStore>`（`arc-swap` や世代番号付き読み込み）にしてロック競合とテスト分離の問題を解消する。

@@ -522,3 +522,23 @@ Timeline と異なり、`OutlinerGpuiPanel::render` は毎回 `self.rows` を丸
 → `Arc` 共有と可視範囲のみの仮想化（または `uniform_list`）にする。
 
 ---
+
+**LOW-APP-19 | debt | detach した窓がドロップ位置ではなく画面中央に開く**
+（**解決済み**: `OVERHAUL-4-04` / `SWEEP-4-10`（#685）。`window_host.rs` に純粋関数 `detach_placement_for_drop` を追加し、新規 detach ではタイトルバーがドロップ位置の下に来るよう初期 `WindowPlacement` を設定し、接続ディスプレイ内（画面外ドロップ時は最寄りディスプレイ内）へクランプするようにした（`detach_placement_*` の 4 テスト））
+`crates/ravel-app/src/window_host.rs`（`open` / `window_bounds_for`）
+`DockEvent::TabDetachRequested` はリリース位置を画面座標で運んでいるが、
+`open` は**復元された** placement しか尊重しないので、タブをどこで離しても
+新しい窓は 640×480 で中央に出る。掴んだものが手元から飛ぶ挙動になる。
+→ 新規 detach ではドロップ位置を初期 placement に使う。
+
+---
+
+**LOW-APP-23 | bug | ノードの評価時間の表示がノード直下に出て、下のノードに被る**
+（**解決済み**: `OVERHAUL-4-04` / `SWEEP-4-09`, `SWEEP-5-23`（#685）。評価時間の描画を 2 パス目に分離し、`should_paint_eval_readout` で可視ノード矩形（フロー軸方向のポート突出を含む）との重なりと極端な縮小（`MIN_READOUT_ZOOM = 0.5` 未満）を判定して非表示にする（`eval_readout_suppresses_when_overlapping_neighbor_node` / `eval_readout_respects_vertical_port_clearance_and_min_zoom`）。仕様書 `docs/specifications/ui/node-editor.md` も更新。なお重複 ID のもう 1 件であるスプラッシュ後の `window not found` は引き続き未解決）
+`crates/ravel-app/src/node_editor/painting.rs:495-508`
+評価時間の読み出しを**ノードごとに、ノードの直下**（`wy + sh + 2`）へ描く。
+ノードを縦に詰めると下のノードに重なる。再生していないときも出続ける。
+→ 位置を固定（キャンバス左上）にするか、少なくとも下のノードと重なるときは
+出さない。再生中だけ出す案も実機報告に含まれている。
+
+---

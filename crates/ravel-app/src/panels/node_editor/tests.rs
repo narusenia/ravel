@@ -3231,6 +3231,7 @@ fn a_marquee_over_the_vertical_label_selects_the_node(cx: &mut TestAppContext) {
             panel.drag = DragMode::SelectBox {
                 start: from,
                 current: from,
+                initial: HashSet::new(),
             };
             panel.canvas_mouse_moved(
                 &pointer_move((to.0 + origin.0, to.1 + origin.1), Some(MouseButton::Left)),
@@ -4147,6 +4148,7 @@ fn a_port_edit_leaves_gestures_without_port_indices_alone(cx: &mut TestAppContex
             panel.drag = DragMode::SelectBox {
                 start: (0.0, 0.0),
                 current: (10.0, 10.0),
+                initial: HashSet::new(),
             };
             panel.delete_port_from_menu(&in_port_model(in_id, "amount"), cx);
             assert!(matches!(panel.drag, DragMode::SelectBox { .. }));
@@ -5263,4 +5265,119 @@ fn runtime_locale_switch_rebuilds_add_node_menu_and_node_labels(cx: &mut TestApp
         ja_node_label, expected_ja,
         "cached node_labels must rebuild in the new locale"
     );
+}
+
+#[gpui::test]
+fn shift_box_select_extends_existing_selection(cx: &mut TestAppContext) {
+    let (window, project, path, blur) = setup(cx);
+    // Add a second node positioned away from `blur`.
+    let other = NodeId::next();
+    project.update(cx, |project, cx| {
+        let mut graph = ravel_ui::document::resolve_network(project.document(cx), &path)
+            .unwrap()
+            .clone();
+        let mut node = Node::new(other, "value.constant");
+        node.metadata.position = (600.0, 300.0);
+        graph = graph.add_node(node).unwrap();
+        let doc = replace_network(project.document(cx), &path, graph).unwrap();
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+    });
+    window
+        .update(cx, |panel, _window, cx| {
+            panel.open_network(path.clone(), cx);
+            // Pre-select `other`.
+            panel.publish_band_selection(HashSet::from([other]), cx);
+            assert_eq!(NodeEditorPanel::selected_nodes(cx), HashSet::from([other]));
+
+            // Start a Shift-drag box that covers only `blur`.
+            let node = panel.graph.node(blur).unwrap().clone();
+            let (sx, sy) = panel
+                .viewport
+                .flow_to_screen(node.metadata.position.0, node.metadata.position.1);
+            let origin = panel.canvas_origin.get();
+            let from = (sx - 20.0, sy - 20.0);
+            let to = (sx + 200.0, sy + 120.0);
+            panel.drag = DragMode::SelectBox {
+                start: from,
+                current: from,
+                initial: NodeEditorPanel::selected_nodes(cx),
+            };
+            panel.canvas_mouse_moved(
+                &pointer_move((to.0 + origin.0, to.1 + origin.1), Some(MouseButton::Left)),
+                cx,
+            );
+
+            let selected = NodeEditorPanel::selected_nodes(cx);
+            assert!(
+                selected.contains(&other),
+                "Shift box selection must preserve pre-existing selection"
+            );
+            assert!(
+                selected.contains(&blur),
+                "Shift box selection must add newly boxed nodes"
+            );
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn roundtrip_node_drag_restores_z_and_leaves_no_undo_step(cx: &mut TestAppContext) {
+    let (window, project, path, blur) = setup(cx);
+    // Add another node with higher z so raising `blur` changes its z slot.
+    let top = NodeId::next();
+    project.update(cx, |project, cx| {
+        let mut graph = ravel_ui::document::resolve_network(project.document(cx), &path)
+            .unwrap()
+            .clone();
+        let mut node = Node::new(top, "value.constant");
+        node.metadata.position = (400.0, 0.0);
+        node.metadata.z = graph.node(blur).unwrap().metadata.z + 10;
+        graph = graph.add_node(node).unwrap();
+        let doc = replace_network(project.document(cx), &path, graph).unwrap();
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+    });
+    window
+        .update(cx, |panel, _window, cx| {
+            panel.open_network(path.clone(), cx);
+        })
+        .unwrap();
+
+    let before_doc = project.read_with(cx, |project, cx| project.document(cx).clone());
+
+    window
+        .update(cx, |panel, window, cx| {
+            let before_z = panel.graph.node(blur).unwrap().metadata.z;
+            let before_pos = panel.graph.node(blur).unwrap().metadata.position;
+            let press = press_on_node(panel, blur);
+            panel.canvas_left_mouse_down(&press, window, cx);
+            let at: (f32, f32) = (press.position.x.into(), press.position.y.into());
+
+            // Drag away: node moves and raises to front.
+            panel.canvas_mouse_moved(
+                &pointer_move((at.0 + 100.0, at.1 + 100.0), Some(MouseButton::Left)),
+                cx,
+            );
+            assert!(panel.graph.node(blur).unwrap().metadata.z > before_z);
+            assert!(matches!(
+                panel.drag,
+                DragMode::MoveNodes { moved: true, .. }
+            ));
+
+            // Drag back to the starting point: position, z, and `moved` all revert.
+            panel.canvas_mouse_moved(&pointer_move(at, Some(MouseButton::Left)), cx);
+            assert_eq!(
+                panel.graph.node(blur).unwrap().metadata.position,
+                before_pos
+            );
+            assert_eq!(panel.graph.node(blur).unwrap().metadata.z, before_z);
+            assert!(
+                matches!(panel.drag, DragMode::MoveNodes { moved: false, .. }),
+                "returning to the starting point must clear `moved` so release does not commit"
+            );
+        })
+        .unwrap();
+
+    // Document must remain unchanged (no z-only undo step committed).
+    let after_doc = project.read_with(cx, |project, cx| project.document(cx).clone());
+    assert_eq!(after_doc, before_doc);
 }

@@ -79,6 +79,15 @@ impl DocumentState {
         cx.notify();
     }
 
+    pub(super) fn commit_if_changed(&mut self, document: Document, cx: &mut Context<Self>) -> bool {
+        let committed = self.store.commit_if_changed(document);
+        if committed {
+            self.revision = self.revision.wrapping_add(1);
+            cx.notify();
+        }
+        committed
+    }
+
     pub(super) fn revert(&mut self, cx: &mut Context<Self>) -> bool {
         let changed = self.store.revert();
         if changed {

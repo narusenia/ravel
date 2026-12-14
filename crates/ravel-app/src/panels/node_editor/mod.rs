@@ -2157,7 +2157,7 @@ impl Render for NodeEditorPanel {
             _ => None,
         };
         let selection_box = match &self.drag {
-            DragMode::SelectBox { start, current } => Some((*start, *current)),
+            DragMode::SelectBox { start, current, .. } => Some((*start, *current)),
             _ => None,
         };
         let canvas_cursor = self.pointer_hint.cursor();

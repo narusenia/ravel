@@ -87,6 +87,20 @@ impl DocumentStore {
         self.dirty = false;
     }
 
+    /// Commit `document` as one undo step only when it differs from the last
+    /// committed snapshot. When equal, clears any pending uncommitted-gesture
+    /// flag and returns `false` without pushing a redundant undo step
+    /// (`LOW-APP-29` / `SWEEP-5-12`).
+    pub fn commit_if_changed(&mut self, document: Document) -> bool {
+        if *self.undo.current() == document {
+            self.live = document;
+            self.dirty = false;
+            return false;
+        }
+        self.commit(document);
+        true
+    }
+
     /// Discard uncommitted [`apply`](Self::apply) updates, restoring the
     /// last committed snapshot (cancelled gestures). Returns whether
     /// anything changed.

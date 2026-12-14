@@ -4775,3 +4775,184 @@ fn render_calls_layer_blocks_once_per_frame(cx: &mut TestAppContext) {
         "Graph mode render must compute layer_blocks exactly once"
     );
 }
+
+#[test]
+fn tick_intervals_major_is_always_a_multiple_of_minor_for_23976_and_24_fps() {
+    let rates = [
+        FrameRate::new(24_000, 1001),
+        FrameRate::new(24, 1),
+        FrameRate::new(30_000, 1001),
+        FrameRate::new(30, 1),
+        FrameRate::new(60, 1),
+    ];
+    let zooms = [0.25, 0.5, 1.0, 2.0, 4.0, 5.0, 10.0, 20.0];
+    for rate in rates {
+        for ppf in zooms {
+            let (minor, major) = paint::tick_intervals(ppf, rate);
+            assert!(minor > 0 && major > 0, "rate={rate:?} ppf={ppf}");
+            assert_eq!(
+                major % minor,
+                0,
+                "major ({major}) must be divisible by minor ({minor}) at rate={rate:?} ppf={ppf}"
+            );
+        }
+    }
+}
+
+#[gpui::test]
+fn clamped_trim_at_zero_records_no_undo_step_and_zero_out_frame_does_not_panic(
+    cx: &mut TestAppContext,
+) {
+    let (window, project, comp_id, _a, _b) = setup(cx);
+    let layer_id = project.update(cx, |project, cx| {
+        let mut layer = Layer::new(LayerId::next(), "L", Graph::new()).with_time(0, 0, 50);
+        layer.in_frame = 0;
+        let id = layer.id;
+        let doc = ravel_ui::document::add_layer(project.document(cx), comp_id, layer).unwrap();
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+        id
+    });
+    cx.run_until_parked();
+
+    // Drag TrimIn left past 0: delta != 0, but clamped `new_in == 0`, so document
+    // does not change and `drag_ended` must push NO undo step (`LOW-APP-29`).
+    window
+        .update(cx, |panel, _window, cx| {
+            panel.sync_from_project(cx);
+            let layer = panel.state.layer(layer_id).unwrap();
+            panel.drag = TimelineDrag::TrimIn {
+                baselines: vec![BarBaseline {
+                    layer: layer_id,
+                    start: layer.start_frame,
+                    in_frame: layer.in_frame,
+                    out_frame: layer.out_frame,
+                }],
+                pressed: layer_id,
+                collapse_on_click: false,
+                grab_x: 100.0,
+                changed: false,
+            };
+            panel.drag_moved(40.0, 0.0, false, false, cx);
+            panel.drag_ended(cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    // Undoing once must undo the add_layer commit, NOT a no-op trim commit.
+    project.update(cx, |project, cx| {
+        assert!(project.undo(cx));
+        assert!(
+            project
+                .document(cx)
+                .get_composition(comp_id)
+                .unwrap()
+                .get_layer(layer_id)
+                .is_none(),
+            "clamped trim at 0 must not have pushed a no-op undo step"
+        );
+    });
+
+    // `out_frame == 0` in TrimIn must not panic (`LOW-APP-16`).
+    let zero_out = project.update(cx, |project, cx| {
+        let layer = Layer::new(LayerId::next(), "ZeroOut", Graph::new()).with_time(0, 0, 0);
+        let id = layer.id;
+        let doc = ravel_ui::document::add_layer(project.document(cx), comp_id, layer).unwrap();
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+        id
+    });
+    cx.run_until_parked();
+    window
+        .update(cx, |panel, _window, cx| {
+            panel.sync_from_project(cx);
+            panel.drag = TimelineDrag::TrimIn {
+                baselines: vec![BarBaseline {
+                    layer: zero_out,
+                    start: 0,
+                    in_frame: 0,
+                    out_frame: 0,
+                }],
+                pressed: zero_out,
+                collapse_on_click: false,
+                grab_x: 100.0,
+                changed: false,
+            };
+            panel.drag_moved(120.0, 0.0, false, false, cx);
+            panel.drag_ended(cx);
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn rubber_band_ignores_negative_comp_frame_keyframes_and_sync_clamps_playhead(
+    cx: &mut TestAppContext,
+) {
+    let (window, project, comp_id, _a, _b) = setup(cx);
+    let layer_id = project.update(cx, |project, cx| {
+        // Layer starts at comp frame -20 so a keyframe at local frame 5 lives
+        // at comp frame -15 (culled by painter) and a keyframe at local frame 30
+        // lives at comp frame +10 (visible).
+        let mut layer = Layer::new(LayerId::next(), "Offset", Graph::new()).with_time(-20, 0, 100);
+        let mut curve = ravel_core::animation::curve::KeyframeCurve::new();
+        curve.insert(
+            5,
+            0.2,
+            ravel_core::animation::interpolation::Interpolation::Linear,
+        );
+        curve.insert(
+            30,
+            0.8,
+            ravel_core::animation::interpolation::Interpolation::Linear,
+        );
+        layer.opacity = ravel_core::animation::channel::AnimationChannel::keyframes(curve);
+        let id = layer.id;
+        let doc = ravel_ui::document::add_layer(project.document(cx), comp_id, layer).unwrap();
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+        id
+    });
+    cx.run_until_parked();
+
+    window
+        .update(cx, |panel, _window, cx| {
+            panel.sync_from_project(cx);
+            panel.state.toggle_layer_expanded(layer_id);
+            panel
+                .state
+                .toggle_property_expanded(layer_id, PropertyRowId::Shell(PropertyGroup::Opacity));
+            // Wide rubber band extending into negative x must catch only the
+            // visible keyframe (local frame 30 -> comp frame +10), never the
+            // invisible keyframe at comp frame -15 (`LOW-APP-04`).
+            let hits = panel.keyframes_in_rect((-500.0, 0.0), (500.0, 500.0));
+            assert!(
+                hits.iter().all(|k| k.frame != 5),
+                "negative comp-frame keyframe must not be rubber-band selected: {hits:?}"
+            );
+            assert!(
+                hits.iter().any(|k| k.frame == 30),
+                "visible keyframe must still be selected: {hits:?}"
+            );
+
+            // Set playhead near the end, then shorten the composition and sync:
+            // mirrored playhead must clamp to `duration_frames - 1` (`LOW-APP-06`).
+            panel.state.set_playhead(250);
+        })
+        .unwrap();
+
+    project.update(cx, |project, cx| {
+        let doc = ravel_ui::document::update_composition(project.document(cx), comp_id, |mut c| {
+            c.duration_frames = 40;
+            c
+        })
+        .unwrap();
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+    });
+    cx.run_until_parked();
+    window
+        .update(cx, |panel, _window, cx| {
+            panel.sync_from_project(cx);
+            assert_eq!(
+                panel.playhead(),
+                39,
+                "sync_from_project must clamp mirrored playhead when composition shortens"
+            );
+        })
+        .unwrap();
+}

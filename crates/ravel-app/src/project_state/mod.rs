@@ -512,6 +512,26 @@ impl ProjectState {
         self.document_changed(hint, cx);
     }
 
+    /// Commit `doc` as one undo step only when it differs from the last
+    /// committed snapshot. Returns `false` and clears any pending preview flag
+    /// when a gesture ended back on the committed baseline (e.g. a clamped
+    /// trim or zero-delta roundtrip drag) without recording a no-op undo step.
+    pub fn commit_document_if_changed(
+        &mut self,
+        doc: Document,
+        hint: InvalidationHint,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let committed = self
+            .document
+            .update(cx, |d, cx| d.commit_if_changed(doc, cx));
+        if committed {
+            self.persistence.update(cx, |p, cx| p.bump_revision(cx));
+            self.document_changed(hint, cx);
+        }
+        committed
+    }
+
     /// Discard uncommitted live edits (cancelled gestures).
     pub fn revert_document(&mut self, cx: &mut Context<Self>) -> bool {
         let changed = self.document.update(cx, |d, cx| d.revert(cx));

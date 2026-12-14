@@ -1845,13 +1845,15 @@ impl TimelineGpuiPanel {
                                                 CommandId::LayerAddAdjustment,
                                             ]
                                             .into_iter()
+                                            .filter_map(|command| {
+                                                command
+                                                    .layer_template_key()
+                                                    .map(|template_key| (command, template_key))
+                                            })
                                             .fold(
                                                 sub,
-                                                |sub, command| {
+                                                |sub, (command, template_key)| {
                                                     let entity = add_layer_entity.clone();
-                                                    let template_key = command
-                                                        .layer_template_key()
-                                                        .expect("builtin layer command");
                                                     sub.item(
                                                         PopupMenuItem::new(t!(command.label_key()))
                                                             .on_click(move |_, _window, cx| {
@@ -2384,15 +2386,20 @@ pub(super) fn layer_color(layer: &Layer, colors: &Colors) -> Hsla {
 
 pub(super) fn tick_intervals(ppf: f64, fr: FrameRate) -> (u64, u64) {
     let fps = fr.as_f64();
-    if ppf >= 10.0 {
-        (1, 5.max(fps as u64))
+    let (minor, raw_major) = if ppf >= 10.0 {
+        (1, 5.max(fps.round() as u64))
     } else if ppf >= 4.0 {
         (5.max(fps as u64 / 6), fps.ceil() as u64)
     } else if ppf >= 1.0 {
         (fps.ceil() as u64, (fps * 10.0).ceil() as u64)
     } else {
         ((fps * 10.0).ceil() as u64, (fps * 60.0).ceil() as u64)
-    }
+    };
+    // Round `major` up to a positive multiple of `minor` so the `step_by(minor)`
+    // loop visits every major tick even at 24fps / 23.976fps (`LOW-APP-05`).
+    let minor = minor.max(1);
+    let major = raw_major.max(minor).div_ceil(minor) * minor;
+    (minor, major)
 }
 
 /// Fixed-layout `HH:MM:SS:FF` timecode for the header readout.

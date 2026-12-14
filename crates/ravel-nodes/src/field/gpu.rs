@@ -19,14 +19,16 @@
 //!   column but the target, and nothing is read back.
 //! * A **CPU** geometry takes it only from [`GPU_MIN_ELEMENTS`] elements up.
 //!   Below that the upload, the dispatch and the readback cost more than the
-//!   CPU loop. Measured (Apple GPU, release build, a machine under load, so
-//!   indicative): for `noise(3 octaves) * falloff + constant` the CPU loop took
-//!   0.5 ms at 10 000 elements, 1.8 ms at 50 000 (GPU 1.6), 3.4 ms at 100 000
-//!   (GPU 1.8) and 36.7 ms at 1 000 000 (GPU 5.7 with the upload and readback
-//!   of a CPU geometry, 1.7 ms resident). A cheaper tree crosses later and a
-//!   dearer one earlier; the constant sits just above the 50 000 crossing.
-//!   Only the columns the kernel reads are uploaded, and only the target is
-//!   read back.
+//!   CPU loop. Re-measured (`field_apply_cpu_gpu_crossover`, Apple GPU, release
+//!   build, no concurrent builds, loadavg 6.81 / 5.56 / 4.18 decaying from
+//!   compile): for `noise(3 octaves) * falloff + constant`, the CPU loop took
+//!   0.47 ms at 10 000 elements (GPU 1.39 ms), 2.57 ms at 50 000 (GPU 1.47 ms),
+//!   3.46 ms at 65 536 (GPU 1.45 ms), 5.17 ms at 100 000 (GPU 1.53 ms), and
+//!   52.81 ms at 1 000 000 (GPU 4.47 ms with upload/readback, 2.60 ms
+//!   resident). A cheaper tree crosses later and a dearer one earlier; `1 << 16`
+//!   (`65 536`) sits cleanly above the crossover without penalising cheap
+//!   single-node fields. Only the columns the kernel reads are uploaded, and
+//!   only the target is read back.
 //!
 //! # What it declines (`Ok(None)`)
 //!

@@ -4,7 +4,7 @@
 //! Render-output encoding: the [`Encoder`] contract and the runtime
 //! availability enumeration behind it.
 //!
-//! # Why this is separate from [`MediaWriter`]
+//! # Why this is separate from [`MediaWriter`](super::MediaWriter)
 //!
 //! [`MediaWriter`](super::MediaWriter) describes a *container*: one file with
 //! a video stream and an audio stream, written interleaved. Render output is
@@ -312,7 +312,7 @@ impl ImageSequenceOutput {
     /// Describe a sequence to write.
     ///
     /// Fails when `prefix` or `suffix` could escape `directory` — see
-    /// [`check_name_component`]. `directory` itself is the caller's choice and
+    /// `check_name_component`. `directory` itself is the caller's choice and
     /// is not constrained.
     pub fn new(
         directory: impl Into<PathBuf>,

@@ -28,7 +28,7 @@
 //!   prevent.
 //! - **Input colour space**, because a cached frame is *already converted*.
 //!   `CM-2` made the decoder remove the file's transfer function on the way
-//!   in ([`crate::decoder::FfmpegDecoder::with_input_color_space`]), so the
+//!   in (`crate::decoder::FfmpegDecoder::with_input_color_space`), so the
 //!   same bytes on disk read as sRGB and read as linear are two different
 //!   pictures, not one picture and a stale copy of it.
 //! - **Stream index**, because that is the argument the memoized call takes

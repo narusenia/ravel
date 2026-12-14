@@ -400,7 +400,7 @@ pub fn unregister(id: WindowId, cx: &mut App) -> Option<AnyWindowHandle> {
 ///
 /// Cross-window tab drags resolve their drop target by hit-testing the cursor
 /// against these. Reading them updates the window, so this must not be called
-/// from inside another window's update — see [`drop_dragged_tab`].
+/// from inside another window's update — see `drop_dragged_tab`.
 pub fn window_bounds(id: WindowId, cx: &mut App) -> Option<Bounds<Pixels>> {
     let handle = cx.try_global::<WindowRegistry>()?.handle(id)?;
     handle.update(cx, |_root, window, _cx| window.bounds()).ok()

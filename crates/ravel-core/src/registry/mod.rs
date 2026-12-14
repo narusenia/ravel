@@ -333,7 +333,7 @@ pub const SIZING_FIXED: &str = "fixed";
 /// - `whole` — one wire is one piece, the way it always was. A text stamps
 ///   the whole string at every point
 /// - `instances` — every wire is split into its own instances
-///   ([`crate::geometry::ops::instance_pieces`]) and the results are dealt
+///   (`ravel_geometry::ops::instance_pieces`) and the results are dealt
 ///   out as one list, so a text stamps one character per point
 ///
 /// **`whole` is the default a processor falls back to**, not just the
@@ -568,7 +568,7 @@ pub(crate) fn layer_ref_out_node<'a>(
 /// [`ContextualKind::LayerOutputPort`] reads `node`'s own `layer` parameter:
 /// the candidates are the ports of the layer *that* names, so neither the
 /// composition nor the owner decides them. A reference that resolves to
-/// nothing offers nothing ([`layer_ref_out_node`]), which is also what keeps
+/// nothing offers nothing (`layer_ref_out_node`), which is also what keeps
 /// the row from silently pointing somewhere else.
 pub fn contextual_options(
     kind: ContextualKind,

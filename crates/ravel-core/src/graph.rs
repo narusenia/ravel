@@ -923,7 +923,7 @@ impl Node {
     }
 
     /// Output ports this node's parameters pull from
-    /// ([`ChannelSource::NodeOutput`], REQ-LAYER-004).
+    /// ([`ChannelSource::NodeOutput`](crate::animation::ChannelSource::NodeOutput), REQ-LAYER-004).
     ///
     /// These are real evaluation dependencies that the edge list does not
     /// carry, so anything walking the graph to answer "what does a change
@@ -2387,7 +2387,7 @@ impl Graph {
     ///
     /// Returns nodes in evaluation order (sources first, sinks last).
     /// Returns `Err` if the graph contains a cycle (should be impossible if
-    /// edges are only added through [`add_edge`], which rejects cycles).
+    /// edges are only added through [`Self::add_edge`], which rejects cycles).
     pub fn topological_sort(&self) -> Result<Vec<NodeId>, GraphError> {
         let mut in_degree: std::collections::HashMap<NodeId, usize> = self
             .nodes

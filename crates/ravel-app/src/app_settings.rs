@@ -599,7 +599,7 @@ fn apply_resolved_cache_budget(cx: &mut App) {
 
 /// Put the resolved limits on `budget`.
 ///
-/// Split out of [`apply_resolved_cache_budget`] so a test can drive it against
+/// Split out of `apply_resolved_cache_budget` so a test can drive it against
 /// a budget of its own without a session.
 /// [`SharedCacheBudget::reconfigure`] moves the ceiling without disturbing live
 /// reservations, so an entry that no longer fits is collected by the next
@@ -677,7 +677,7 @@ fn apply_resolved_locale(cx: &mut App) {
 /// Called at startup and whenever an appearance value moves, and again when the
 /// theme registry has reloaded — the themes directory is read asynchronously, so
 /// a theme this names may simply not exist yet when the settings are first
-/// applied ([`crate::main`]'s themes loader passes this as its `on_load`).
+/// applied (`main`'s themes loader passes this as its `on_load`).
 ///
 /// The themes are handed over **as registry entries**, never as colours copied
 /// out of one: `gpui_component`'s registry observer re-resolves

@@ -250,7 +250,7 @@ impl ScrubInputState {
     }
 
     /// End a drag and report whether it has a net value change that should
-    /// become a document commit. Unlike [`end_drag`], this distinguishes a
+    /// become a document commit. Unlike [`Self::end_drag`], this distinguishes a
     /// scrub that moved and returned to its start from one that still differs
     /// when a parent editor has to end the field without receiving release.
     ///
@@ -315,7 +315,7 @@ impl ScrubInputState {
     /// Unparsable text reverts to the previous value.
     ///
     /// Text left exactly as the editor opened it commits nothing: the editor
-    /// opens on [`Self::label`], which is rounded to `precision`, so parsing
+    /// opens on `Self::label`, which is rounded to `precision`, so parsing
     /// it back would write the rounding over the value it was rounded from
     /// (0.123456 → 0.12) for merely clicking the field.
     ///

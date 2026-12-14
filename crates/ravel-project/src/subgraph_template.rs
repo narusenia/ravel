@@ -28,7 +28,7 @@
 //!
 //! # What a damaged file loses
 //!
-//! Declarations are read through [`ExposedParameters`]'s own checked
+//! Declarations are read through [`ExposedParameters`](ravel_core::exposed::ExposedParameters)'s own checked
 //! `Deserialize`, exactly as a project's are: an entry that parses but violates
 //! an invariant (a blank name, a default contradicting its type, a repeated
 //! name) is dropped with a warning and the rest of the template still loads.

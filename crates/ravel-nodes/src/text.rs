@@ -10,7 +10,7 @@
 //! what puts the letter shapes themselves within reach of a Point-domain
 //! field.
 //!
-//! The selection itself lives in [`ravel_core::text`], which owns the face
+//! The selection itself lives in [`ravel_text`], which owns the face
 //! index and the caches; this is the node wrapper around it. The only thing
 //! the processor decides is that a font is **never** an evaluation failure: a
 //! family the machine does not have resolves to the built-in face with

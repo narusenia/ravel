@@ -9,7 +9,7 @@
 //! [`Server::handle_line`] turns one request line into at most one response
 //! and does no I/O of its own; [`serve`] is the loop around it. Nothing but
 //! protocol messages ever reaches stdout — logs go to stderr — which is why a
-//! render here uses [`Collector`] instead of the CLI's reporters.
+//! render here uses `Collector` instead of the CLI's reporters.
 //!
 //! The tools call what the CLI calls: `listing::*_json` for the three
 //! enumerations, `plan_from_args` for warnings, a render function for

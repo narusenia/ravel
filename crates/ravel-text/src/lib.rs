@@ -6,10 +6,10 @@
 //! Split by the question each half answers, because only the first one has
 //! anything to do with the host machine:
 //!
-//! - [`font`] — *which face, and where are its bytes*. Face indexing,
+//! - `font` — *which face, and where are its bytes*. Face indexing,
 //!   selection, and the caches that make a resolved [`FontRef`] shared
 //!   (typography-plan unit 1).
-//! - [`layout`] — *where does each character go*. Shaping, line breaking,
+//! - `layout` — *where does each character go*. Shaping, line breaking,
 //!   glyph outlines, and the per-character instance geometry the rasterizer
 //!   stamps (typography-plan unit 2).
 //!

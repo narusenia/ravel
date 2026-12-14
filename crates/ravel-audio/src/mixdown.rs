@@ -149,7 +149,7 @@ pub fn prepare_audio_at_rate(
 
 /// Desired mixer state for one audio-carrying layer, in output-rate units.
 ///
-/// Equality drives the diff in [`crate::audio::AudioService`]: a spec that
+/// Equality drives the diff in `ravel_app::audio::AudioService`: a spec that
 /// compares equal to the last sent one produces no `AudioCommand`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrackSpec {

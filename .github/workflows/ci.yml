@@ -288,6 +288,10 @@ jobs:
         if: needs.scope.outputs.run_code == 'true'
         run: mise run clippy
 
+      - name: Rustdoc
+        if: needs.scope.outputs.run_code == 'true'
+        run: mise run doc
+
       - name: Test
         if: needs.scope.outputs.run_code == 'true'
         run: mise run test

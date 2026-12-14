@@ -17,7 +17,7 @@
 //! `+1`. It is a **rotation, not a reflection**, so triangle winding keeps
 //! its meaning and a normal converts with the same map as a position. Both
 //! files are right-handed, as is scene space; a conversion that flipped only
-//! one axis would have turned the model inside out. [`to_scene_space`] is the
+//! one axis would have turned the model inside out. `to_scene_space` is the
 //! single place the sign flip lives, and everything that reads a file —
 //! positions, normals, node translations and rotations — goes through it.
 //! Scale is unchanged by a conjugation with a diagonal matrix.

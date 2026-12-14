@@ -11,7 +11,7 @@
 //! document itself.
 //!
 //! The parameter listing is
-//! [`ExposedListing`](ravel_core::exposed::listing::ExposedListing)'s own
+//! [`ExposedListing`]'s own
 //! serialized form, unchanged. That type exists precisely to be the external
 //! contract (it hides the binding and writes values natively), so wrapping
 //! it in a second schema here would be a second contract to keep in step.

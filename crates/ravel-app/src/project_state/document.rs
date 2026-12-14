@@ -37,7 +37,7 @@ impl DocumentState {
     }
 
     /// Whether the live document currently holds uncommitted mid-gesture
-    /// updates from [`ProjectState::apply_document`].
+    /// updates from [`ProjectState::apply_document`](super::ProjectState::apply_document).
     pub fn has_uncommitted_gesture(&self) -> bool {
         self.store.has_uncommitted_gesture()
     }

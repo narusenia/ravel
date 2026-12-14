@@ -9,7 +9,7 @@
 //! - [`Document`] serialized as RON (`document/main.ron`, format v10)
 //! - [`settings::SettingsLayer`] — the project's settings override layer
 //! - [`ui_state::UiState`] — what the UI was looking at (REQ-UI-013)
-//! - an optional [`LayoutDocument`] — the workspace layout the project opted
+//! - an optional `LayoutDocument` — the workspace layout the project opted
 //!   into shipping (`workspace_layout.toml`)
 //!
 //! [`ProjectFile`] ties these together with [`ProjectFile::save`] /
@@ -40,7 +40,7 @@
 //!
 //! Format v6 replaced the `"0:0,1:1"` string that carried `field.curve_remap`'s
 //! control points with a structured curve parameter. Same shape of change, same
-//! treatment: [`Document::upgrade_curve_params`] runs over the loaded document
+//! treatment: [`upgrade::upgrade_curve_params`] runs over the loaded document
 //! for any archive older than v6.
 //!
 //! `workspace_layout.toml` is the newest entry and, like `ui_state.json`, it is

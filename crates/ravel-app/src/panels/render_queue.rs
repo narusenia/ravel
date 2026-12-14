@@ -5,7 +5,7 @@
 //! submitted, how far it has got, and a way to stop it.
 //!
 //! The panel owns no queue state. Rows come from
-//! [`RenderService`](crate::export::RenderService), which outlives every
+//! [`RenderService`], which outlives every
 //! panel — closing this one does not stop a render, and reopening it shows
 //! the jobs that were already running. The arithmetic behind "47 of 120
 //! frames" is `ravel-core`'s [`JobProgress`](ravel_core::runtime::JobProgress),

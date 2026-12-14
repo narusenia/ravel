@@ -28,7 +28,7 @@
 //! * **[`plan::plan_render`] is a function of arguments and a document**, so
 //!   everything that can refuse a render is decided before a job exists. The
 //!   interactive mode (`EXPORT-7`) builds the same
-//!   [`RenderArgs`](args::RenderArgs) from answers and calls it after each
+//!   [`RenderArgs`] from answers and calls it after each
 //!   one, instead of re-deriving the same checks;
 //! * **[`execute::execute`] is generic over the evaluation hooks**, so the
 //!   binary passes the GPU ones and the tests pass a stub. That is what lets

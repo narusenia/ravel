@@ -15,7 +15,7 @@
 //! everything but the newest request, which is right for a parameter scrub
 //! and wrong for a render where every frame is a deliverable. So the queue
 //! runs its own [`Evaluator`](ravel_core::eval::Evaluator) behind its own
-//! [`GpuEvalHooks`] — a **separate hooks instance**, because sharing the
+//! [`GpuEvalHooks`](ravel_nodes::GpuEvalHooks) — a **separate hooks instance**, because sharing the
 //! interactive one would put export frames and preview frames in one cache,
 //! which is the coupling this worker exists to avoid. What the two do share
 //! is the `GpuContext` (REQ-GPU-001 puts the pipeline on one device) and the
@@ -351,7 +351,7 @@ impl RenderService {
     /// replacement worker is built.
     ///
     /// Nothing is resubmitted — a render resumes when the user asks for it
-    /// again — and no new queue is built here: [`Self::ensure_queue`] builds
+    /// again — and no new queue is built here: `Self::ensure_queue` builds
     /// one on the current device at the next submission, which is the same
     /// laziness a session that never exports already relies on.
     pub fn take_queue_for_new_gpu(&mut self) -> Option<RenderQueue> {

@@ -91,7 +91,7 @@ pub trait StatefulProcessor: Send + Sync + 'static {
     /// The simulation state of one frame, shared behind an `Arc`.
     type State: Send + Sync + 'static;
 
-    /// The state at [`SIM_START_FRAME`].
+    /// The state at `SIM_START_FRAME`.
     fn initial(&self, ctx: &EvalContext, inputs: &SimInputs<'_>) -> Self::State;
 
     /// The state at `ctx.frame`, given the state of the frame before it.
@@ -118,7 +118,7 @@ pub type SimState = Arc<dyn Any + Send + Sync>;
 /// [`StatefulProcessor`] with its state type erased, which is what the
 /// evaluator drives.
 pub trait SimStepper: Send + Sync {
-    /// The state at [`SIM_START_FRAME`].
+    /// The state at `SIM_START_FRAME`.
     fn initial(&self, ctx: &EvalContext, inputs: &SimInputs<'_>) -> SimState;
     /// The state after `prev`.
     fn step(&self, prev: &SimState, ctx: &EvalContext, inputs: &SimInputs<'_>) -> SimState;

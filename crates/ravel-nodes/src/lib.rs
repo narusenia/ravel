@@ -80,7 +80,7 @@ pub(crate) fn scaled_resolution(ctx: &EvalContext, comp_resolution: (u32, u32)) 
     )
 }
 
-/// Register a [`NodeProcessor`] for every node in `graph` whose `type_key`
+/// Register a [`NodeProcessor`](ravel_core::eval::NodeProcessor) for every node in `graph` whose `type_key`
 /// matches a built-in processor, recursing into subnet inner graphs
 /// (REQ-LAYER-003).
 ///
@@ -193,7 +193,7 @@ pub fn shared_texture_pool_with_budget(
 }
 
 /// The eval-worker texture pool **and** buffer pool, both subordinate to the
-/// process cache budget through one [`VramAllowance`], so the idle textures and
+/// process cache budget through one [`VramAllowance`](ravel_gpu::VramAllowance), so the idle textures and
 /// idle buffers together stay inside the VRAM headroom (built independently,
 /// each would hold up to the whole headroom and the pair twice that).
 ///

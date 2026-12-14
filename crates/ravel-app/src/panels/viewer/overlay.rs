@@ -146,7 +146,7 @@ pub struct OverlayColors {
 /// nothing rather than guessing.
 ///
 /// Overlays are not the only consumers: a target declared from the selection
-/// ([`crate::panels::selected_node_eval_target`]) lands here under the same
+/// (`crate::panels::selected_node_eval_target`) lands here under the same
 /// key, which is why neither this type nor [`EvalTarget`] is named for them.
 /// Which node, in which network instance, a result belongs to.
 ///
@@ -719,8 +719,8 @@ pub(crate) fn eval_result(
 /// A node output that has to be evaluated before a consumer can use it.
 ///
 /// Declared by an overlay through [`ViewerOverlay::eval_targets`] and by the
-/// selection through [`crate::panels::selected_node_eval_target`];
-/// [`crate::project_state::scoped_eval_targets`] folds both lists into the
+/// selection through `crate::panels::selected_node_eval_target`;
+/// `crate::project_state::scoped_eval_targets` folds both lists into the
 /// viewer's request, where each becomes a
 /// [`ravel_core::runtime::ScopedTarget`] carrying its network's graph and
 /// path.
@@ -1988,7 +1988,7 @@ impl ViewerOverlay for PathEditOverlay {
 
     /// `Alt` splits the handle: the grabbed arm moves alone, and the point is
     /// left asymmetric — which is how every later drag of it stays independent
-    /// without a flag being written anywhere ([`edited_path_points`]).
+    /// without a flag being written anywhere (`edited_path_points`).
     fn drag(
         &self,
         handle: &OverlayHandle,
@@ -2045,7 +2045,7 @@ impl ShellHandle {
 
     /// The axes a drag of this grip actually writes.
     ///
-    /// An edge grip drives one axis and [`ShellState::scale_edits`] collapses
+    /// An edge grip drives one axis and `ShellState::scale_edits` collapses
     /// the other one's ratio to `1.0`, so the discarded axis must not be
     /// snapped either: a guide there would report an alignment the edit cannot
     /// make, and the corrected delta would mark the gesture changed for a

@@ -26,7 +26,7 @@
 //!   get wrong — an unknown command, an unparseable chord — costs that entry
 //!   only ([`ravel_ui::keybindings::parser::overlay_user_toml`]).
 //! - **There is one route from a chord to a GPUI binding.** The merged set goes
-//!   into [`AppShell`], and
+//!   into [`AppShell`](ravel_ui::AppShell), and
 //!   [`build_keybindings`](crate::workspace::build_keybindings) turns it into
 //!   `KeyBinding`s that all carry `workspace_binding_context()`, so a user's `Right` is
 //!   as harmless to a focused text field as the default one is (`MED-APP-16`).

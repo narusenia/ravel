@@ -128,7 +128,7 @@ pub fn compile_error(source: &str) -> Option<String> {
     compile_diagnostic(source).map(|(message, _)| message)
 }
 
-/// [`compile_error`] with where it went wrong.
+/// [`compile_error()`] with where it went wrong.
 ///
 /// The span is the compile error's own byte range, unchanged, so an editor can
 /// underline it. Resolve it to a line and column with `Span::line_column`

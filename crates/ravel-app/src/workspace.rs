@@ -815,7 +815,7 @@ pub struct HostDeviceObservation {
     /// Whether Ravel is evaluating on a device this window's renderer lent it.
     pub adopted: bool,
     /// The renderer's own device-lost flag (`None`, "the backend cannot know",
-    /// read as `false` — the same asymmetry [`host_device_loss_detected`]
+    /// read as `false` — the same asymmetry `host_device_loss_detected`
     /// uses).
     pub lost: bool,
     /// Which device the renderer reports right now.

@@ -16,7 +16,7 @@
 //! A pool built with [`TexturePool::with_shared_budget`] holds no VRAM limit
 //! of its own: its idle allowance is the headroom the shared
 //! [`CacheBudget`](ravel_core::cache_budget::CacheBudget) reports for
-//! [`Tier::Vram`], re-read on every release. That is what makes "resident
+//! [`Tier::Vram`](ravel_core::cache_budget::Tier::Vram), re-read on every release. That is what makes "resident
 //! textures plus pooled textures" add up to one number — before `CACHE-3` the
 //! pool's budget saw only the idle half and the resident half was unbounded.
 //!

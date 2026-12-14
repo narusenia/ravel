@@ -11,7 +11,7 @@
 //!
 //! # The format list
 //!
-//! Built from [`available_encoders`], the runtime enumeration `ravel-cli`'s
+//! Built from [`available_encoders`](ravel_media::encode::available_encoders), the runtime enumeration `ravel-cli`'s
 //! `list codecs` and `--format` also read — one authority for what this build
 //! and this machine can write. Formats that cannot be written are **shown
 //! with the reason** rather than hidden: "AV1 is not available" is a fact
@@ -84,7 +84,7 @@ impl FormatChoice {
 
 /// The dialog's format list, in the enumeration's own order.
 ///
-/// Takes the table rather than calling [`available_encoders`] itself, so the
+/// Takes the table rather than calling [`available_encoders`](ravel_media::encode::available_encoders) itself, so the
 /// mapping can be tested against a machine that is not this one.
 pub fn format_choices(encoders: &[EncoderAvailability]) -> Vec<FormatChoice> {
     let mut choices = Vec::new();

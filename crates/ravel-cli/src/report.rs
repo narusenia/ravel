@@ -6,7 +6,7 @@
 //!
 //! The arithmetic behind a progress line — frames written of frames asked
 //! for — is **not** here. It is
-//! [`JobProgress`](ravel_core::runtime::JobProgress) in `ravel-core`, which
+//! [`JobProgress`] in `ravel-core`, which
 //! the render queue panel (`EXPORT-5`) reads too. What lives here is only
 //! the choice of words and where they go, which is genuinely per-front-end.
 

@@ -10,7 +10,7 @@
 //! output names. That ordering is what the plan's "fails before a frame is
 //! evaluated" conditions come down to, and it is what lets the interactive
 //! mode (`EXPORT-7`) reuse the whole of it — that mode builds the same
-//! [`RenderArgs`](crate::args::RenderArgs) from answers instead of from
+//! [`RenderArgs`] from answers instead of from
 //! `argv` and calls [`plan_render`] after each one to say whether the answer
 //! so far is renderable.
 //!

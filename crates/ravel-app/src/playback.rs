@@ -10,7 +10,7 @@
 //! Timeline playhead and posting one background evaluation request whenever
 //! the clock's current frame changed. Timer jitter therefore drops frames but
 //! never drifts the clock, and evaluation stays off the UI thread
-//! (latest-wins coalescing in [`EvalService`]).
+//! (latest-wins coalescing in [`EvalService`](ravel_core::runtime::EvalService)).
 //!
 //! The time source behind a tick is a [`ClockSource`] (audio-plan unit 3):
 //! the audio device's [`SyncClock`] while the active composition has audio
@@ -21,7 +21,7 @@
 //! The pure transport state lives in [`Transport`] so the frame/drop
 //! bookkeeping is testable without GPUI; the controller only adds the
 //! timeline/eval glue. Playback's one evaluation entry point is
-//! [`PlaybackController::publish_position`], which asks the
+//! `PlaybackController::publish_position`, which asks the
 //! [`crate::project_state::ProjectState`] to re-evaluate the current viewer
 //! target (active composition output by default, REQ-LAYER-007) at the new
 //! frame.

@@ -4,7 +4,7 @@
 //! Basic 3D primitives: `mesh.box`, `mesh.sphere`, `mesh.cylinder`,
 //! `mesh.plane` (REQ-3D-005).
 //!
-//! Each processor emits one [`Primitive::Mesh`] with per-point `P` (`Vec3`),
+//! Each processor emits one [`Primitive::Mesh`](ravel_core::geometry::Primitive::Mesh) with per-point `P` (`Vec3`),
 //! `N` (unit, pointing out of the solid) and `uv` (`(0, 0)` top-left, `v`
 //! growing downwards — what `scene.render` samples through).
 //!
@@ -15,7 +15,7 @@
 //!   `v = 0` belongs to.
 //! * Cylinder and sphere axes are Y.
 //! * A triangle is wound so that `(b - a) × (c - a)` points the way its
-//!   vertex normals do, i.e. out of the solid. [`MeshBuilder::tri`] enforces it
+//!   vertex normals do, i.e. out of the solid. `MeshBuilder::tri` enforces it
 //!   against a normal hint, so no builder has to get the winding right by hand.
 //!   Nothing is culled by the renderer; the winding is for importers and
 //!   extrusion that will need to agree with it.

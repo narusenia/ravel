@@ -17,7 +17,7 @@
 //! [`MediaProcessor::with_factories`].
 //!
 //! Decoded frames are not kept here. They go into the
-//! [`MediaFrameCache`](ravel_media::frame_cache::MediaFrameCache) the
+//! [`MediaFrameCache`] the
 //! processor was built with (`CACHE-8`), which is shared by every `media`
 //! node of an evaluation worker and keyed by the footage rather than by the
 //! node — so two layers on one clip decode it once, and scrubbing backwards

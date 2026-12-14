@@ -594,7 +594,7 @@ fn restore_layer_root_frame_index(
 /// Edges into (or out of) the removed port are deleted and the remaining ports
 /// are re-indexed by the underlying graph operation. Removing a legacy custom
 /// `f` from a layer-root In puts the **built-in** `f` back in the same call
-/// ([`restore_layer_root_frame_index`]).
+/// (`restore_layer_root_frame_index`).
 ///
 /// Errors when the node is not an interface node, when the port does not
 /// exist, or when it is fixed ([`is_fixed_port`]). One call = one consistent
@@ -660,13 +660,13 @@ pub fn remove_custom_port(
 
 /// Rename the custom port `old_name` on the network-interface node `node_id`,
 /// carrying an In node's same-named parameter with it
-/// ([`Graph::rename_port`]).
+/// (`Graph::rename_port`).
 ///
 /// The fixed-port guard lives here rather than inside `Graph::rename_port`:
 /// that call is the general name-keyed operation and knows nothing about which
 /// ports a shell owns. Renaming a legacy custom `f` away from a layer-root In
 /// puts the **built-in** `f` back in the same call
-/// ([`restore_layer_root_frame_index`]).
+/// (`restore_layer_root_frame_index`).
 ///
 /// Errors when the node is not an interface node, when `old_name` is fixed,
 /// when `new_name` is a built-in port name, or when `new_name` collides with an
@@ -1434,9 +1434,9 @@ fn promote_parameters(inner: &Graph, existing: &[Parameter]) -> Vec<Parameter> {
 /// left to remove.
 ///
 /// The promoted parameter moves in the same call. A subnet pin is not a
-/// *paired* port as [`Graph::rename_port`] means it (`is_param` is false on a
+/// *paired* port as `Graph::rename_port` means it (`is_param` is false on a
 /// pin), so the promotion parameter would otherwise be left under the old key
-/// for [`promote_parameters`] to discard and re-seed from the inner In's own
+/// for `promote_parameters` to discard and re-seed from the inner In's own
 /// default — silently dropping the value and every keyframe the user put on it.
 ///
 /// Anything that does not line up — a missing old pin, a taken new name, a node
@@ -1503,7 +1503,7 @@ pub fn rename_subnet_pin(graph: Graph, subnet_id: NodeId, rename: &PinRename) ->
 /// parameter bindings) with it. A pin whose type changed keeps its slot and
 /// drops only the outer edges the new wire type cannot carry — the trade
 /// [`set_custom_port_type`] makes one level down. Promotion parameters follow
-/// the pins ([`promote_parameters`]).
+/// the pins (`promote_parameters`).
 ///
 /// Call it **after every commit of an inner graph** and **on load**; a graph
 /// whose pins already agree with its inner declaration is returned untouched,

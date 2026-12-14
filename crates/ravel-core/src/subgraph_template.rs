@@ -257,7 +257,7 @@ impl SubgraphTemplate {
     /// The `.ravprj` container has held this line since the layer-network
     /// model; a `.ravtpl` is a graph on its way *into* a document, so it holds
     /// the same one, measured by the same walk
-    /// ([`subnet_depth_exceeds`](crate::composition::subnet_depth_exceeds)).
+    /// ([`subnet_depth_exceeds`]).
     /// Without it a template stamped into a project produces a document the
     /// next load rejects, and every recursive walk in between —
     /// [`Graph::duplicate_with_fresh_ids`], evaluation, RON serialization —

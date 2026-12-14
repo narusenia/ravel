@@ -30,9 +30,9 @@
 //!   error a user sees is `Undeclared` and comes from the one authority on
 //!   what the project declares.
 //!
-//! [`ExposedApplyError::Undeclared`]: ravel_core::exposed::ExposedApplyError::Undeclared
-//! [`ExposedApplyError::TypeMismatch`]: ravel_core::exposed::ExposedApplyError::TypeMismatch
-//! [`ExposedApplyError::NonFiniteValue`]: ravel_core::exposed::ExposedApplyError::NonFiniteValue
+//! [`ExposedApplyError::Undeclared`]: ravel_core::exposed::apply::ExposedApplyError::Undeclared
+//! [`ExposedApplyError::TypeMismatch`]: ravel_core::exposed::apply::ExposedApplyError::TypeMismatch
+//! [`ExposedApplyError::NonFiniteValue`]: ravel_core::exposed::apply::ExposedApplyError::NonFiniteValue
 
 use std::collections::HashMap;
 

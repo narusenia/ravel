@@ -84,7 +84,7 @@ pub enum GeometryError {
     RequiresPathPrimitives { operation: &'static str },
 
     /// Hole ring starts handed to
-    /// [`Triangulator`](super::triangulate::Triangulator) must be
+    /// `ravel_geometry::triangulate::Triangulator` must be
     /// monotonically non-decreasing, because each ring spans from its own
     /// start to the next one. `earcut` panics on a descending pair, so the
     /// triangulator rejects it at the entry instead.

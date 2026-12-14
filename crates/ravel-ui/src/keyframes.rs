@@ -267,7 +267,7 @@ fn shell_default_channels(group: PropertyGroup) -> Vec<AnimationChannel> {
 /// The property-tree rows of a layer: the shell groups, then every network
 /// parameter with at least one keyframed component (REQ-LAYER-004), ordered
 /// deterministically by node id then parameter position — subnets included,
-/// each subnet's rows following the node that owns them ([`network_rows`]).
+/// each subnet's rows following the node that owns them (`network_rows`).
 pub fn property_rows(layer: &Layer, registry: &NodeRegistry) -> Vec<PropertyRow> {
     let mut rows: Vec<PropertyRow> = SHELL_GROUPS
         .iter()

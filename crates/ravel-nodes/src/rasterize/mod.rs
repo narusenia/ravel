@@ -10,7 +10,7 @@
 //! outer contour plus a counter wound the other way, and a rule evaluated per
 //! path can only ever add the counter's area back, which fills the hole in.
 //! The style is the resolved one — the fill flag, the stroke width and the two
-//! colors after [`element_style`] and [`element_colors`] have applied the
+//! colors after `element_style` and `element_colors` have applied the
 //! primitive's own attributes — so a path that differs in any of them starts a
 //! new run and paints over its neighbours as before. Runs are *consecutive*,
 //! which is what keeps painter's order intact.
@@ -32,15 +32,15 @@
 //! - **Different styles**: separate runs, drawn in order, exactly as before.
 //!
 //! Both paths implement it: the CPU one concatenates zeno commands into one
-//! [`FillRun`] mask, and the GPU one packs the contours of a [`PathRun`] back
-//! to back in the shared vertex buffer, separated by [`CONTOUR_BREAK`], for a
+//! `FillRun` mask, and the GPU one packs the contours of a `PathRun` back
+//! to back in the shared vertex buffer, separated by `CONTOUR_BREAK`, for a
 //! fragment shader that accumulates one winding number across all of them.
 //!
 //! # Vertex colours
 //!
 //! A path whose points carry a `Cd` (or `stroke_color`) column **strokes** in
 //! those colours: each pixel takes the two ends of the nearest segment, mixed
-//! by where on it the pixel's nearest point lies ([`sample::path_sample`] on the
+//! by where on it the pixel's nearest point lies (`sample::path_sample` on the
 //! CPU, `path_sample` in `rasterize.wgsl` on the GPU). The fill is always one
 //! primitive colour, so a Point `Cd` on a fill is ignored. How dark a pixel is
 //! stays `zeno`'s call on the CPU — only the colour comes from the per-pixel

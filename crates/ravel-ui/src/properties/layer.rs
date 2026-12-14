@@ -30,7 +30,7 @@ pub const CUSTOM_FIELD_PREFIX: &str = "custom.";
 /// picker lists the sibling layers it may inherit a transform from — so the
 /// builder needs the neighbours as well as the layer.
 ///
-/// `audio_asset` is the metadata of the asset the layer's [`AudioSource`]
+/// `audio_asset` is the metadata of the asset the layer's [`AudioSource`](ravel_core::composition::AudioSource)
 /// points at, resolved by the caller from the document. It only feeds the
 /// stream picker's option list: this crate never opens a file, and nothing on
 /// the render path may probe one (audio-plan unit 4). `None` means the asset

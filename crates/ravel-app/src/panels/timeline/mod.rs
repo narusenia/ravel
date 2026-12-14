@@ -13,7 +13,7 @@
 //! the Properties panel and makes its network active in the node editor
 //! (REQ-LAYER-011).
 //!
-//! The composition mirror follows the [`super::ActiveComposition`] global and
+//! The composition mirror follows the `ActiveComposition` global and
 //! the layer selection lives in [`super::LayerSelection`] — the panel keeps
 //! no selection state of its own, so the Timeline and the Outliner cannot
 //! drift apart (REQ-UI-013).

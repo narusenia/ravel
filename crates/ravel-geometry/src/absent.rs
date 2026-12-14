@@ -158,7 +158,7 @@ pub fn absent_column(
 /// The columns [`absent_column`] reads to fill an absent `name` on `domain`:
 /// empty for a constant default. A caller holding the geometry elsewhere (the
 /// GPU path) fetches exactly these instead of restating the inheritance rule
-/// of [`derived_colors`]; the match arms of the two must stay in step.
+/// of `derived_colors`; the match arms of the two must stay in step.
 pub fn derived_color_sources(domain: Domain, name: &str) -> &'static [(Domain, &'static str)] {
     match (domain, name) {
         (Domain::Point, names::CD | names::STROKE_COLOR) => &[

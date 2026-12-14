@@ -572,7 +572,7 @@ impl NodeEditorPanel {
 
     /// The graph this panel currently displays (tests and the debug
     /// inspector). Resolved from the document by
-    /// [`Self::refresh_from_document`], so it is what the canvas draws — not
+    /// `Self::refresh_from_document`, so it is what the canvas draws — not
     /// the live document.
     pub fn displayed_graph(&self) -> &Graph {
         &self.graph

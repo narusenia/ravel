@@ -20,7 +20,7 @@
 //! Resolving and applying a binding is a separate concern (EXPO-2); this
 //! module only declares.
 //!
-//! # Why the value space is smaller than [`ParameterValue`]
+//! # Why the value space is smaller than [`ParameterValue`](crate::graph::ParameterValue)
 //!
 //! [`ExposedValue`] is deliberately *not*
 //! [`ParameterValue`](crate::graph::ParameterValue). Only values that can be

@@ -25,7 +25,7 @@
 //! `Commit` records one Document undo step).
 //!
 //! Curve parameters (`PropertyField::Curve`) render as one row with a
-//! thumbnail that expands an inline [`ParamCurveEditor`] directly underneath
+//! thumbnail that expands an inline [`ParamCurveEditor`](ravel_widgets::ParamCurveEditor) directly underneath
 //! itself. Which rows are expanded and how tall each editor is, is **panel
 //! view state**: it never reaches the [`ProjectState`] document, so expanding
 //! or collapsing a row records no undo step and undo never changes it. Any

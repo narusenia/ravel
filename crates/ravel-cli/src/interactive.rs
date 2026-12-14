@@ -6,7 +6,7 @@
 //! # A layer, not a second front end
 //!
 //! This module owns no knowledge of what a project contains and no opinion
-//! about what is renderable. It asks [`listing`](crate::listing) what the
+//! about what is renderable. It asks [`listing`] what the
 //! choices are — the very functions `ravel-cli list comps | codecs` prints —
 //! and it decides nothing about an answer: after every one it builds a
 //! [`RenderArgs`] and hands it to [`plan_render`], the function `argv` goes

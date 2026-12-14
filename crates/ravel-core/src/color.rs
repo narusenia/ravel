@@ -508,7 +508,7 @@ pub fn quantize_u8(value: f32) -> u8 {
 /// place by a different road: [`to_output_space`] encodes the frame while it
 /// is still `f32` and the sequence writers then call [`quantize_u8`], because
 /// a 16-bit or EXR exit needs the encoded float. **The two roads still agree
-/// bit for bit** — [`DISPLAY_CODE_THRESHOLDS`] is bisected against exactly
+/// bit for bit** — `DISPLAY_CODE_THRESHOLDS` is bisected against exactly
 /// `quantize_u8(transfer.encode(v))`, which is what that second road
 /// computes, and `the_display_table_reproduces_the_transfer_function` is what
 /// keeps it true. The agreement used to come from sharing the code; it now
@@ -520,7 +520,7 @@ pub fn quantize_u8(value: f32) -> u8 {
 ///
 /// # No `powf` per pixel
 ///
-/// The colour channels come from [`DISPLAY_CODE_THRESHOLDS`], not from
+/// The colour channels come from `DISPLAY_CODE_THRESHOLDS`, not from
 /// evaluating the transfer function. The result is the same value the
 /// `encode`-then-`quantize` pair produces — bit for bit, by construction of
 /// the table — for a fraction of the cost. Numbers and conditions are in

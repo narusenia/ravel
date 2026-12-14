@@ -126,7 +126,7 @@ pub enum Builtin {
     /// `smoothstep(e0, e1, x)` — Hermite ramp from 0 at `e0` to 1 at `e1`.
     Smoothstep,
     /// `noise(x)` / `noise(x, y)` / `noise(x, y, z)` — deterministic improved
-    /// Perlin noise in `[-1, 1]` (see [`super::noise`]).
+    /// Perlin noise in `[-1, 1]` (see `super::noise`).
     Noise,
 }
 

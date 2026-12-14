@@ -179,7 +179,7 @@ pub struct AudioSource {
     /// `default` because the field arrived after format v4, and because
     /// [`AssetId`]'s deserializer also accepts the **pre-v9 display string** a
     /// v8 document stored here — that is what lets such a document load at all
-    /// (see [`asset_legacy`]).
+    /// (see `asset_legacy`).
     #[serde(default)]
     pub asset_id: AssetId,
     /// Audio stream number inside the media container.
@@ -1471,7 +1471,7 @@ pub enum DocumentValidationError {
     /// which is UX invariant 6 (a control that does nothing must look
     /// disabled). `LayerId::next` starts at 1, so only a hand-edited file can
     /// hold one; 0 stays free for "unset", as it is for
-    /// [`AssetId`](crate::id::AssetId).
+    /// [`AssetId`].
     #[error("composition {comp} contains a layer with the reserved id {layer}")]
     ReservedLayerId { comp: CompId, layer: LayerId },
     #[error("layer {layer} references a missing {kind} layer {target}")]
@@ -2253,7 +2253,7 @@ impl Document {
 
     /// Backfill the template-declared parameters a stored node is missing in
     /// every graph of the document — the flat graph, each layer network, and
-    /// nested subnets ([`backfill_template_params`]).
+    /// nested subnets (`backfill_template_params`).
     ///
     /// Run on load, after [`Self::normalize_param_ports`]: that pass decides
     /// which *existing* ports shadow a parameter, and it must judge the
@@ -2289,7 +2289,7 @@ impl Document {
     /// a stored one.
     ///
     /// A repair that **loses a pin** is warned about
-    /// ([`warn_pins_lost_on_load`]). The same removal after a deliberate
+    /// (`warn_pins_lost_on_load`). The same removal after a deliberate
     /// `remove_custom_port` is what the user asked for and stays quiet, so the
     /// warning lives here — the one caller that knows the removal is nobody's
     /// doing — rather than in the shared branch inside
@@ -2351,7 +2351,7 @@ impl Document {
     /// `ChannelSource::NodeOutput` is sampled through the plain
     /// [`ChannelSource::evaluate`], which answers it with
     /// `ChannelSource::DEFAULT_VALUE`, and that is exactly the constant
-    /// [`Layer::clear_shell_bindings`] leaves behind.
+    /// `Layer::clear_shell_bindings` leaves behind.
     ///
     /// Every layer of a cycle loses its bindings, not one picked as the
     /// culprit: which of them "caused" it is not a question the document

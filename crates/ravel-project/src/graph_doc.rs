@@ -31,9 +31,9 @@ pub enum GraphDocError {
 /// Diff-friendly, serializable projection of a [`Graph`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GraphDoc {
-    /// Nodes, sorted by [`NodeId`] for deterministic output.
+    /// Nodes, sorted by [`NodeId`](ravel_core::id::NodeId) for deterministic output.
     pub nodes: Vec<Node>,
-    /// Edges, sorted by [`EdgeId`] for deterministic output.
+    /// Edges, sorted by [`EdgeId`](ravel_core::id::EdgeId) for deterministic output.
     pub edges: Vec<Edge>,
 }
 
@@ -69,7 +69,7 @@ impl GraphDoc {
     /// Parse a graph document from RON text.
     ///
     /// Parsed with the container's shared recursion budget
-    /// ([`crate::ron_options`]), not RON's default: a legacy flat graph can
+    /// (`crate::ron_options`), not RON's default: a legacy flat graph can
     /// carry the same subnet nesting a document does.
     pub fn from_ron(text: &str) -> Result<Self, GraphDocError> {
         Ok(crate::ron_options().from_str(text)?)

@@ -6,8 +6,8 @@
 //! # Feature flags
 //!
 //! - `ffmpeg` (**off by default**; `ravel-app` and `ravel-nodes` re-export it)
-//!   — enables the FFmpeg-based [`decoder::FfmpegDecoder`] and
-//!   [`encoder::FfmpegEncoder`].  Requires FFmpeg shared libraries at link
+//!   — enables the FFmpeg-based `decoder::FfmpegDecoder` and
+//!   `encoder::FfmpegEncoder`.  Requires FFmpeg shared libraries at link
 //!   time (LGPL dynamic linking).
 //!
 //! [`audio_sample`] is deliberately outside that flag: it holds the sample

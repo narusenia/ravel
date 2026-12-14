@@ -48,7 +48,7 @@ const FALLBACK_SIZE: (f32, f32) = (160.0, 60.0);
 ///
 /// Fewer than two usable `targets` means the whole network — a single node
 /// has nothing to be aligned against, so there is no one-node alignment to
-/// lose (see [`layout_members`]). Ids that name no node in `graph` are
+/// lose (see `layout_members`). Ids that name no node in `graph` are
 /// ignored before that count is taken: node ids are unique across networks,
 /// but a selection published for another network must not decide what moves
 /// here.

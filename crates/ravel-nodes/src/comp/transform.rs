@@ -20,7 +20,7 @@
 //! interpolate in premultiplied alpha, and this module's tests compare them.
 
 use ravel_core::composition::compile::NodeRole;
-use ravel_core::composition::transform::{Affine, world_matrix};
+use ravel_core::composition::transform::{Affine, world_matrix_in_scope};
 use ravel_core::eval::{EvalContext, EvalScope, NodeProcessor, ResolvedParams};
 use ravel_core::graph::Node;
 use ravel_core::types::{FrameBuffer, NodeData};
@@ -57,7 +57,7 @@ fn shell_mapping(
         .get_layer(layer_id)
         .ok_or_else(|| anyhow::anyhow!("comp.transform: layer {layer_id:?} missing"))?;
 
-    let matrix = world_matrix(&comp, layer, ctx);
+    let matrix = world_matrix_in_scope(&comp, layer, ctx, scope)?;
     if matrix.is_identity() {
         return Ok(Mapping::PassThrough);
     }
@@ -637,5 +637,132 @@ mod tests {
             .downcast_ref::<GpuFrameBuffer>()
             .expect("gpu path stays resident");
         assert_eq!((frame.width(), frame.height()), CANVAS);
+    }
+
+    /// Binding a layer's shell `transform.position` to a `ChannelSource::NodeOutput`
+    /// must evaluate the bound node through the evaluator rather than falling
+    /// back to `DEFAULT_VALUE` (0.0) at the origin (`SWEEP-5-08`, `LOW-CORE-02`).
+    #[test]
+    fn shell_position_bound_to_node_output_translates_away_from_origin() {
+        use ravel_core::animation::channel::{AnimationChannel, ChannelSource};
+        use ravel_core::composition::compile::{NodeRole, deterministic_node_id};
+        use ravel_core::composition::{Composition, Document, Layer};
+        use ravel_core::eval::Evaluator;
+        use ravel_core::graph::{Graph, Node, ParameterValue};
+        use ravel_core::id::{
+            CompId, DataTypeId, EdgeId, InputPortIndex, LayerId, NodeId, OutputPortIndex,
+        };
+        use ravel_core::types::{FrameBuffer, FrameRate};
+
+        let comp_id = CompId::new(1);
+        let layer_id = LayerId::new(1);
+        let pos_x_node = NodeId::new(10);
+        let pos_y_node = NodeId::new(11);
+
+        // Layer network contains two scalar constant nodes driving position X=4, Y=2.
+        let layer_net = Graph::new()
+            .add_node(
+                Node::new(pos_x_node, "constant.float")
+                    .with_output("value", DataTypeId::SCALAR)
+                    .with_param("value", ParameterValue::Float(4.0)),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(pos_y_node, "constant.float")
+                    .with_output("value", DataTypeId::SCALAR)
+                    .with_param("value", ParameterValue::Float(2.0)),
+            )
+            .unwrap();
+
+        let mut layer = Layer::new(layer_id, "Driven", layer_net);
+        layer.transform.position = [
+            AnimationChannel::new(ChannelSource::NodeOutput(pos_x_node, OutputPortIndex(0))),
+            AnimationChannel::new(ChannelSource::NodeOutput(pos_y_node, OutputPortIndex(0))),
+        ];
+
+        let comp =
+            Composition::new(comp_id, "Comp", CANVAS, FrameRate::new(30, 1), 60).add_layer(layer);
+        let doc = Document::default().with_composition(comp);
+
+        // Single bright pixel at (0, 0) in an 8x8 frame; shifting by (4, 2)
+        // must move it to (4, 2) and leave (0, 0) empty.
+        let mut pixels = vec![0.0f32; (CANVAS.0 * CANVAS.1 * 4) as usize];
+        pixels[0..4].copy_from_slice(&[1.0, 1.0, 1.0, 1.0]);
+        let src_fb = Arc::new(FrameBuffer::from_f32(CANVAS.0, CANVAS.1, pixels));
+
+        struct FixedFb(Arc<FrameBuffer>);
+        impl NodeProcessor for FixedFb {
+            fn process(
+                &self,
+                _node: &Node,
+                _ctx: &EvalContext,
+                _inputs: &[Option<Arc<dyn NodeData>>],
+                _params: &ResolvedParams,
+                _scope: &mut dyn EvalScope,
+            ) -> anyhow::Result<Arc<dyn NodeData>> {
+                Ok(self.0.clone())
+            }
+        }
+
+        let src_id = deterministic_node_id(comp_id, layer_id, NodeRole::Network);
+        let xform_id = deterministic_node_id(comp_id, layer_id, NodeRole::Transform);
+        let shell_graph = Graph::new()
+            .add_node(
+                Node::new(src_id, "comp.network").with_output("out", DataTypeId::FRAME_BUFFER),
+            )
+            .unwrap()
+            .add_node(
+                Node::new(xform_id, "comp.transform")
+                    .with_input("input", &[DataTypeId::FRAME_BUFFER])
+                    .with_output("out", DataTypeId::FRAME_BUFFER),
+            )
+            .unwrap()
+            .add_edge(
+                EdgeId::new(1),
+                src_id,
+                OutputPortIndex(0),
+                xform_id,
+                InputPortIndex(0),
+            )
+            .unwrap();
+
+        let mut evaluator = Evaluator::new();
+        evaluator.set_document(Arc::new(doc));
+        evaluator.register(src_id, Arc::new(FixedFb(src_fb)));
+        evaluator.register(xform_id, Arc::new(CompTransformProcessor));
+        evaluator.register(
+            pos_x_node,
+            Arc::new(crate::constant::ConstantProcessor::from_node(&Node::new(
+                pos_x_node,
+                "constant.float",
+            ))),
+        );
+        evaluator.register(
+            pos_y_node,
+            Arc::new(crate::constant::ConstantProcessor::from_node(&Node::new(
+                pos_y_node,
+                "constant.float",
+            ))),
+        );
+
+        let result = evaluator
+            .evaluate(&shell_graph, xform_id, &ctx())
+            .expect("shell transform with NodeOutput bindings must evaluate");
+        let fb = result
+            .downcast_ref::<FrameBuffer>()
+            .expect("FrameBuffer output");
+        let data = fb.as_f32();
+        let pixel_at = |x: u32, y: u32| -> f32 { data[((y * CANVAS.0 + x) * 4 + 3) as usize] };
+
+        assert!(
+            pixel_at(0, 0) < 0.01,
+            "pixel must have moved off the origin (0, 0), got alpha={}",
+            pixel_at(0, 0)
+        );
+        assert!(
+            pixel_at(4, 2) > 0.99,
+            "pixel must land at (4, 2) driven by NodeOutput, got alpha={}",
+            pixel_at(4, 2)
+        );
     }
 }

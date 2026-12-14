@@ -237,7 +237,7 @@ fn merge_adjustment(
 ) -> anyhow::Result<Arc<dyn NodeData>> {
     let background = background.unwrap_or_else(|| transparent(ctx));
 
-    let (foreground, strength) = match shell_adjustment(node, ctx, foreground, scope) {
+    let (foreground, strength) = match shell_adjustment(node, ctx, foreground, scope)? {
         Adjust::Background => return Ok(background),
         Adjust::Foreground(foreground) => return Ok(foreground),
         Adjust::Mix(foreground, strength) => (foreground, strength),
@@ -282,39 +282,59 @@ fn shell_adjustment(
     ctx: &EvalContext,
     foreground: Option<Arc<dyn NodeData>>,
     scope: &mut dyn EvalScope,
-) -> Adjust {
-    let Some(strength) = adjustment_strength(node, ctx, scope) else {
+) -> anyhow::Result<Adjust> {
+    let Some(strength) = adjustment_strength(node, ctx, scope)? else {
         // Outside the display interval (or the layer vanished): bypass.
-        return Adjust::Background;
+        return Ok(Adjust::Background);
     };
     let Some(foreground) = foreground else {
-        return Adjust::Background;
+        return Ok(Adjust::Background);
     };
     if strength <= 0.0 {
-        return Adjust::Background;
+        return Ok(Adjust::Background);
     }
     if (strength - 1.0).abs() < 1e-6 && frame_dims(foreground.as_ref()) == Some(ctx.resolution) {
-        return Adjust::Foreground(foreground);
+        return Ok(Adjust::Foreground(foreground));
     }
-    Adjust::Mix(foreground, strength)
+    Ok(Adjust::Mix(foreground, strength))
 }
 
 /// The adjustment layer's opacity at the current frame, or `None` when the
 /// layer is outside its display interval (bypass) or cannot be resolved.
-fn adjustment_strength(node: &Node, ctx: &EvalContext, scope: &mut dyn EvalScope) -> Option<f32> {
-    let (comp_id, layer_id, role) = decode_deterministic_node_id(node.id)?;
+fn adjustment_strength(
+    node: &Node,
+    ctx: &EvalContext,
+    scope: &mut dyn EvalScope,
+) -> anyhow::Result<Option<f32>> {
+    let Some((comp_id, layer_id, role)) = decode_deterministic_node_id(node.id) else {
+        return Ok(None);
+    };
     if role != NodeRole::Merge {
-        return None;
+        return Ok(None);
     }
-    let document = scope.document()?;
-    let comp = document.get_composition(comp_id)?;
-    let layer = comp.get_layer(layer_id)?;
+    let Some(comp) = scope
+        .document()
+        .and_then(|document| document.get_composition(comp_id).cloned())
+    else {
+        return Ok(None);
+    };
+    let Some(layer) = comp.get_layer(layer_id) else {
+        return Ok(None);
+    };
     let local = ctx.frame as i64 - layer.start_frame + layer.in_frame as i64;
     if local < layer.in_frame as i64 || local >= layer.out_frame as i64 {
-        return None;
+        return Ok(None);
     }
     let lf = layer_local_frame(layer, ctx);
-    Some(layer.opacity.evaluate(lf, ctx).clamp(0.0, 1.0))
+    let opacity = ravel_core::composition::transform::evaluate_shell_channel(
+        &comp,
+        layer,
+        &layer.opacity,
+        lf,
+        ctx,
+        scope,
+    )?;
+    Ok(Some(opacity.clamp(0.0, 1.0)))
 }
 
 /// Dimensions of a CPU- or GPU-resident frame, without any readback.
@@ -588,7 +608,7 @@ impl CompMergeGpuProcessor {
         foreground: Option<Arc<dyn NodeData>>,
         scope: &mut dyn EvalScope,
     ) -> anyhow::Result<Arc<dyn NodeData>> {
-        let (foreground, strength) = match shell_adjustment(node, ctx, foreground, scope) {
+        let (foreground, strength) = match shell_adjustment(node, ctx, foreground, scope)? {
             // A missing background is a transparent canvas, the same default
             // the CPU reference applies.
             Adjust::Background => return Ok(background.unwrap_or_else(|| transparent(ctx))),

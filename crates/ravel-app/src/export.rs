@@ -290,9 +290,10 @@ impl RenderService {
             silent_render(&job.document, job.request.comp, job.request.audio)
         {
             cx.emit(RenderServiceEvent::Warning {
-                message: SharedString::from(
-                    t!(reason.message_key()).replace("{count}", &layers.to_string()),
-                ),
+                message: SharedString::from(ravel_i18n::translate_count(
+                    reason.message_key(),
+                    layers as u64,
+                )),
             });
         }
         if let Err(message) = self.ensure_queue(cx) {

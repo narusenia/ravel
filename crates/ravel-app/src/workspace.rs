@@ -2529,8 +2529,7 @@ fn show_render_event(event: &crate::export::RenderServiceEvent, window: &mut Win
                     // them. `ravel-cli` says the same thing through the same
                     // shape of key (`cli.result.completed`).
                     .message(SharedString::from(
-                        t!("export.notice.completed")
-                            .replace("{count}", &frames.to_string())
+                        ravel_i18n::translate_count("export.notice.completed", *frames)
                             .replace("{path}", &directory.display().to_string()),
                     )),
                 cx,

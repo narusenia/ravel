@@ -175,6 +175,41 @@ impl LocaleStore {
         self.get_str(key).to_string()
     }
 
+    /// Count-aware lookup using the `*_one` singular convention (`LOW-APP-28` / `SWEEP-5-15`).
+    ///
+    /// When `count == 1`, looks up `{key}_one` in the active locale first, then
+    /// `{key}` in the active locale (so languages without singular/plural
+    /// inflection such as Japanese keep one entry and never fall back to English
+    /// for `count == 1`), then English `{key}_one`, then English `{key}`, then
+    /// the raw `key`. Replaces `{count}` with the decimal count.
+    fn get_count(&self, key: &str, count: u64) -> String {
+        let singular_key = (count == 1).then(|| format!("{key}_one"));
+        let template = if let Some(catalog) = self.catalogs.get(&self.current) {
+            singular_key
+                .as_deref()
+                .and_then(|k| catalog.get(k))
+                .or_else(|| catalog.get(key))
+                .map(String::as_str)
+        } else {
+            None
+        }
+        .or_else(|| {
+            if self.current != "en" {
+                self.catalogs.get("en").and_then(|en| {
+                    singular_key
+                        .as_deref()
+                        .and_then(|k| en.get(k))
+                        .or_else(|| en.get(key))
+                        .map(String::as_str)
+                })
+            } else {
+                None
+            }
+        })
+        .unwrap_or(key);
+        template.replace("{count}", &count.to_string())
+    }
+
     fn display_name(&self, locale: &str) -> Option<&str> {
         self.catalogs
             .get(locale)?
@@ -285,6 +320,12 @@ impl LocaleSnapshot {
     /// English and then the raw key.
     pub fn translate(&self, key: &str) -> String {
         self.0.get(key)
+    }
+
+    /// Count-aware translation using the `*_one` singular convention,
+    /// substituting `{count}` with `count`.
+    pub fn translate_count(&self, key: &str, count: u64) -> String {
+        self.0.get_count(key, count)
     }
 
     /// Returns the loaded locale codes in arbitrary order.
@@ -495,6 +536,24 @@ fn flatten_toml(table: &toml::Table, prefix: &mut String, out: &mut Catalog) {
 macro_rules! t {
     ($key:expr) => {
         $crate::translate($key)
+    };
+}
+
+/// Count-aware translation using the `*_one` singular convention (`LOW-APP-28`).
+///
+/// When `count == 1`, resolves `{key}_one` in the active locale before falling
+/// back to `{key}` in the active locale (so locales without singular/plural
+/// inflection keep one key), then English `{key}_one`, then English `{key}`.
+/// Replaces `{count}` with the decimal count.
+pub fn translate_count(key: &str, count: u64) -> String {
+    with_active_store(|store| store.get_count(key, count))
+}
+
+/// Macro shorthand for [`translate_count`].
+#[macro_export]
+macro_rules! t_count {
+    ($key:expr, $count:expr) => {
+        $crate::translate_count($key, $count)
     };
 }
 

@@ -134,6 +134,7 @@ close = "Close Area"
 # Title of a window holding more than one panel. `{count}` is replaced with
 # the number of panels.
 panels = "{count} panels"
+panels_one = "{count} panel"
 always_on_top = "Always on Top"
 
 [panel]
@@ -492,10 +493,13 @@ no_layer_output_ports = "That layer has no output port"
 no_comp_layers = "No layer in this composition"
 mode_not_static = "Keyframed — an animated mode decides nothing"
 source_network = "Network ({count} nodes)"
+source_network_one = "Network ({count} node)"
 source_audio = "Audio"
 source_null = "Null"
 duration_frames = "{count} frames"
+duration_frames_one = "{count} frame"
 audio_streams = "{count} audio streams"
+audio_streams_one = "{count} audio stream"
 
 [properties.toggle]
 keyframe = "Toggle keyframe at the current frame"
@@ -561,6 +565,7 @@ failed = "The declaration could not be changed"
 kind_container = "Video / Audio"
 kind_still = "Still Image"
 kind_sequence = "Image Sequence ({count} frames)"
+kind_sequence_one = "Image Sequence ({count} frame)"
 path_absolute = "Absolute"
 path_relative = "Project-relative"
 path_variable = "Variable"
@@ -797,7 +802,8 @@ empty_range = "the frame range {start}-{end} covers no frames"
 output_name = "the output file name cannot be used: {detail}"
 codec_unavailable = "{format} cannot be written here: {reason}"
 codec_no_writer = "{format} can be encoded on this machine, but Ravel cannot write it yet; render an image sequence instead"
-output_exists = "{count} output file(s) are already there, starting with {first}; pass --overwrite to replace them"
+output_exists = "{count} output files are already there, starting with {first}; pass --overwrite to replace them"
+output_exists_one = "{count} output file is already there, starting with {first}; pass --overwrite to replace it"
 eval = "the render failed: {detail}"
 encode = "writing the output failed: {detail}"
 cancelled = "the render was interrupted; nothing was left behind"
@@ -825,8 +831,10 @@ no_platform_route = "this operating system offers no route to it"
 not_offered = "Ravel does not offer it"
 
 [cli.warn]
-audio_not_rendered = "this composition has {count} layer(s) with audio, and --no-audio was given, so the render is picture only"
-audio_no_decoder = "this composition has {count} layer(s) with audio, but this build has no FFmpeg, so the render is picture only"
+audio_not_rendered = "this composition has {count} layers with audio, and --no-audio was given, so the render is picture only"
+audio_not_rendered_one = "this composition has {count} layer with audio, and --no-audio was given, so the render is picture only"
+audio_no_decoder = "this composition has {count} layers with audio, but this build has no FFmpeg, so the render is picture only"
+audio_no_decoder_one = "this composition has {count} layer with audio, but this build has no FFmpeg, so the render is picture only"
 audio_source_skipped = "the layer \"{layer}\" is silent in the mix: its media asset \"{asset}\" could not be loaded: {detail}"
 binding_issue = "a supplied parameter did not fully reach the project: {detail}"
 media_offline = "the media asset \"{asset}\" is offline, so it renders transparent in: {layers}"
@@ -836,14 +844,16 @@ media_unreadable = "the media asset \"{asset}\" cannot be opened, so it renders 
 identifier_not_static = "the layer \"{layer}\": node {node}'s \"{param}\" is driven by {shape}, so it is ignored"
 
 [cli.result]
-completed = "wrote {count} frame(s) to {path}"
+completed = "wrote {count} frames to {path}"
+completed_one = "wrote {count} frame to {path}"
 audio = "wrote the soundtrack to {path}"
 
 # `ravel-cli interactive` — the questions, asked on stderr. The answers
 # amount to a `ravel-cli render` command line, which `confirm` shows.
 [cli.prompt]
 comp = "Composition to render"
-comp_option = "{name} — {width}×{height}, {frames} frame(s)"
+comp_option = "{name} — {width}×{height}, {frames} frames"
+comp_option_one = "{name} — {width}×{height}, {frames} frame"
 comp_root = "(the project's root)"
 format = "Output format"
 format_option = "{format} ({route})"
@@ -852,7 +862,8 @@ output = "Directory to write the frames into"
 output_required = "a directory is needed; type a path to write the frames into"
 param = "{name} ({type})"
 param_unresolved = "[declared, but it currently reaches no parameter]"
-overwrite = "{count} file(s) are already there, starting with {first}. Replace them?"
+overwrite = "{count} files are already there, starting with {first}. Replace them?"
+overwrite_one = "{count} file is already there, starting with {first}. Replace it?"
 confirm = "Render this?\n  {command}\nStart"
 
 
@@ -2170,7 +2181,8 @@ not_offered = "not offered"
 completed_title = "Export finished"
 # Both blanks are filled by the host; the words around them, and the line
 # break, are the translator's — the same shape as `cli.result.completed`.
-completed = "Wrote {count} frame(s) to\n{path}"
+completed = "Wrote {count} frames to\n{path}"
+completed_one = "Wrote {count} frame to\n{path}"
 failed_title = "Export failed"
 warning_title = "Export warning"
 failed_message = "The render did not finish."
@@ -2180,8 +2192,10 @@ audio_exists_message = "A soundtrack is already there; turn on \"Replace existin
 # The same notices `ravel-cli` prints as `audio-not-rendered` and
 # `audio-source-skipped`. A render that drops sound never does so quietly.
 [export.warning]
-audio_not_rendered = "This composition has {count} layer(s) with audio, and the soundtrack was turned off, so the render is picture only."
-audio_no_decoder = "This composition has {count} layer(s) with audio, but this build has no FFmpeg, so the render is picture only."
+audio_not_rendered = "This composition has {count} layers with audio, and the soundtrack was turned off, so the render is picture only."
+audio_not_rendered_one = "This composition has {count} layer with audio, and the soundtrack was turned off, so the render is picture only."
+audio_no_decoder = "This composition has {count} layers with audio, but this build has no FFmpeg, so the render is picture only."
+audio_no_decoder_one = "This composition has {count} layer with audio, but this build has no FFmpeg, so the render is picture only."
 audio_source_skipped = "The layer \"{layer}\" is silent in the mix: its media asset \"{asset}\" could not be loaded: {detail}"
 
 [render_queue]
@@ -2219,4 +2233,5 @@ attribute = "attribute"
 # `{max}` are replaced with numbers.
 one = "1 argument"
 exact = "{count} arguments"
+exact_one = "{count} argument"
 range = "{min} to {max} arguments"

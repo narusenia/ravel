@@ -100,11 +100,13 @@ pub fn warning_text(warning: &Warning) -> (&'static str, String) {
     match warning {
         Warning::AudioNotRendered { layers, reason } => (
             "audio-not-rendered",
-            match reason {
-                NoAudio::NotAsked => t!("cli.warn.audio_not_rendered"),
-                NoAudio::NoDecoder => t!("cli.warn.audio_no_decoder"),
-            }
-            .replace("{count}", &layers.to_string()),
+            ravel_i18n::translate_count(
+                match reason {
+                    NoAudio::NotAsked => "cli.warn.audio_not_rendered",
+                    NoAudio::NoDecoder => "cli.warn.audio_no_decoder",
+                },
+                *layers as u64,
+            ),
         ),
         Warning::AudioSourceSkipped {
             layer,
@@ -198,8 +200,7 @@ impl Reporter for HumanReporter {
             bar.finish_and_clear();
         }
         print_line(
-            &t!("cli.result.completed")
-                .replace("{count}", &summary.frames.to_string())
+            &ravel_i18n::translate_count("cli.result.completed", summary.frames)
                 .replace("{path}", &summary.directory.display().to_string()),
         );
         if let Some(audio) = &summary.audio {

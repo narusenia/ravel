@@ -218,11 +218,12 @@ fn ask_composition(prompt: &mut dyn Prompt, document: &Document) -> Result<Strin
     let options: Vec<String> = entries
         .iter()
         .map(|entry| {
-            let label = t!("cli.prompt.comp_option")
-                .replace("{name}", &entry.name)
-                .replace("{width}", &entry.width.to_string())
-                .replace("{height}", &entry.height.to_string())
-                .replace("{frames}", &entry.duration_frames.to_string());
+            let label =
+                ravel_i18n::translate_count("cli.prompt.comp_option", entry.duration_frames)
+                    .replace("{name}", &entry.name)
+                    .replace("{width}", &entry.width.to_string())
+                    .replace("{height}", &entry.height.to_string())
+                    .replace("{frames}", &entry.duration_frames.to_string());
             match entry.root {
                 true => format!("{label} {}", t!("cli.prompt.comp_root")),
                 false => label,
@@ -330,8 +331,7 @@ fn resolve_conflicts(prompt: &mut dyn Prompt, plan: &RenderPlan) -> Result<Confl
     let Some(first) = conflicts.first() else {
         return Ok(Conflicts::None);
     };
-    let question = t!("cli.prompt.overwrite")
-        .replace("{count}", &conflicts.len().to_string())
+    let question = ravel_i18n::translate_count("cli.prompt.overwrite", conflicts.len() as u64)
         .replace("{first}", &first.display().to_string());
     match prompt.confirm(&question, false)? {
         true => Ok(Conflicts::Replace),

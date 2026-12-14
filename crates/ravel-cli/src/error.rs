@@ -318,9 +318,10 @@ impl CliError {
             Self::CodecNoWriter { format } => {
                 t!("cli.error.codec_no_writer").replace("{format}", format)
             }
-            Self::OutputExists { first, total, .. } => t!("cli.error.output_exists")
-                .replace("{count}", &total.to_string())
-                .replace("{first}", &first.display().to_string()),
+            Self::OutputExists { first, total, .. } => {
+                ravel_i18n::translate_count("cli.error.output_exists", *total as u64)
+                    .replace("{first}", &first.display().to_string())
+            }
             Self::Eval(detail) => t!("cli.error.eval").replace("{detail}", detail),
             Self::Encode(detail) => t!("cli.error.encode").replace("{detail}", detail),
             Self::Cancelled => t!("cli.error.cancelled"),

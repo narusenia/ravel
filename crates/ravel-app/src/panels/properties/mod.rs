@@ -107,6 +107,9 @@ pub(crate) use super::shared::field_label;
 /// real locale catalogs (the lib unit tests run with an empty i18n store).
 pub fn read_only_value(value: &str) -> String {
     if let Some((key, count)) = ravel_ui::properties::split_counted_value(value) {
+        if let Ok(n) = count.parse::<u64>() {
+            return ravel_i18n::translate_count(key, n);
+        }
         let translated = ravel_i18n::translate(key);
         return translated.replace("{count}", count);
     }

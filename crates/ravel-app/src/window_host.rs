@@ -50,6 +50,124 @@ const DETACHED_WINDOW_SIZE: Size<Pixels> = Size {
     height: px(480.0),
 };
 
+/// Vertical offset from the top edge of a newly detached window to the release
+/// pointer, placing its title/tab bar under the cursor rather than snapping
+/// the top-left corner to the pointer (`LOW-APP-19`).
+const DETACH_TITLE_BAR_OFFSET: f32 = 16.0;
+
+/// Computes the initial [`WindowPlacement`] for a tab detached at
+/// `drop_position` (screen coordinates), clamped inside `displays` so the new
+/// window never opens off-screen (`LOW-APP-19`, `SWEEP-4-10`).
+///
+/// - Centers the window horizontally on `drop_position.x` and aligns its title
+///   bar under `drop_position.y`.
+/// - Clamps to the display containing `drop_position`, or the nearest display
+///   when the drop falls outside every reported display rect.
+/// - If a display is smaller than `window_size` along an axis, pins to that
+///   display's origin on that axis so the title bar and top-left edge stay
+///   reachable.
+/// - When `displays` has no usable entries (headless / unknown screen layout),
+///   returns the unclamped placement.
+/// - Returns `None` if any coordinate or dimension is non-finite or below
+///   [`WindowPlacement::MIN_SIZE`].
+fn detach_placement_for_drop(
+    drop_position: Point<Pixels>,
+    window_size: Size<Pixels>,
+    displays: &[Bounds<Pixels>],
+) -> Option<WindowPlacement> {
+    let drop_x: f32 = drop_position.x.into();
+    let drop_y: f32 = drop_position.y.into();
+    let width: f32 = window_size.width.into();
+    let height: f32 = window_size.height.into();
+    if !drop_x.is_finite()
+        || !drop_y.is_finite()
+        || !width.is_finite()
+        || !height.is_finite()
+        || width < WindowPlacement::MIN_SIZE
+        || height < WindowPlacement::MIN_SIZE
+    {
+        return None;
+    }
+
+    let mut x = drop_x - width * 0.5;
+    let mut y = drop_y - DETACH_TITLE_BAR_OFFSET;
+
+    if let Some(display) = target_display_for_point(drop_x, drop_y, displays) {
+        let dx: f32 = display.origin.x.into();
+        let dy: f32 = display.origin.y.into();
+        let dw: f32 = display.size.width.into();
+        let dh: f32 = display.size.height.into();
+
+        x = if width <= dw {
+            let max_x = (dx + (dw - width)).max(dx);
+            x.clamp(dx, max_x)
+        } else {
+            dx
+        };
+        y = if height <= dh {
+            let max_y = (dy + (dh - height)).max(dy);
+            y.clamp(dy, max_y)
+        } else {
+            dy
+        };
+    }
+
+    let placement = WindowPlacement {
+        x,
+        y,
+        width,
+        height,
+    };
+    placement.is_usable().then_some(placement)
+}
+
+/// Picks the usable display containing `(px_x, px_y)`, or the nearest usable
+/// display by squared Euclidean distance when the point lies outside all
+/// displays.
+fn target_display_for_point(
+    px_x: f32,
+    px_y: f32,
+    displays: &[Bounds<Pixels>],
+) -> Option<Bounds<Pixels>> {
+    let usable = |d: &&Bounds<Pixels>| -> bool {
+        let dx: f32 = d.origin.x.into();
+        let dy: f32 = d.origin.y.into();
+        let dw: f32 = d.size.width.into();
+        let dh: f32 = d.size.height.into();
+        dx.is_finite()
+            && dy.is_finite()
+            && dw.is_finite()
+            && dh.is_finite()
+            && dw > 0.0
+            && dh > 0.0
+            && (dx + dw).is_finite()
+            && (dy + dh).is_finite()
+    };
+
+    if let Some(&containing) = displays.iter().filter(usable).find(|d| {
+        let dx: f32 = d.origin.x.into();
+        let dy: f32 = d.origin.y.into();
+        let dw: f32 = d.size.width.into();
+        let dh: f32 = d.size.height.into();
+        px_x >= dx && px_x <= (dx + dw).max(dx) && px_y >= dy && px_y <= (dy + dh).max(dy)
+    }) {
+        return Some(containing);
+    }
+
+    displays.iter().filter(usable).copied().min_by(|a, b| {
+        let dist = |d: &Bounds<Pixels>| -> f32 {
+            let dx: f32 = d.origin.x.into();
+            let dy: f32 = d.origin.y.into();
+            let dw: f32 = d.size.width.into();
+            let dh: f32 = d.size.height.into();
+            let cx = px_x.clamp(dx, (dx + dw).max(dx));
+            let cy = px_y.clamp(dy, (dy + dh).max(dy));
+            (px_x - cx).powi(2) + (px_y - cy).powi(2)
+        };
+        dist(a).total_cmp(&dist(b))
+    })
+}
+
 /// Where a window opens: at its restored placement when one was recorded and
 /// still describes an openable window, otherwise centered at `fallback`.
 ///
@@ -701,9 +819,18 @@ fn drop_dragged_tab(
     if alone && !is_main {
         return;
     }
+    let display_bounds: Vec<Bounds<Pixels>> =
+        cx.displays().into_iter().map(|d| d.bounds()).collect();
+    let initial_placement =
+        detach_placement_for_drop(position, DETACHED_WINDOW_SIZE, &display_bounds);
     let detached = update_shell(cx, |shell| {
         match shell.layout_mut().detach_to_window(instance) {
-            Ok(new_id) => shell.layout().window(new_id).cloned(),
+            Ok(new_id) => {
+                if let Some(window) = shell.layout_mut().window_mut(new_id) {
+                    window.placement = initial_placement;
+                }
+                shell.layout().window(new_id).cloned()
+            }
             Err(error) => {
                 tracing::warn!(%error, "dragged-out tab could not become a window");
                 None
@@ -1543,5 +1670,139 @@ mod tests {
                 "Root and ravel-widgets must share one TooltipOverlay per window"
             );
         });
+    }
+
+    #[test]
+    fn detach_placement_centers_title_bar_on_drop_inside_display() {
+        let display = gpui::Bounds::new(
+            gpui::point(gpui::px(0.0), gpui::px(0.0)),
+            gpui::size(gpui::px(1920.0), gpui::px(1080.0)),
+        );
+        let placement = super::detach_placement_for_drop(
+            gpui::point(gpui::px(900.0), gpui::px(300.0)),
+            super::DETACHED_WINDOW_SIZE,
+            &[display],
+        )
+        .expect("usable placement");
+
+        assert_eq!(placement.x, 900.0 - 320.0);
+        assert_eq!(placement.y, 300.0 - super::DETACH_TITLE_BAR_OFFSET);
+        assert_eq!(placement.width, 640.0);
+        assert_eq!(placement.height, 480.0);
+    }
+
+    #[test]
+    fn detach_placement_clamps_to_all_four_display_edges() {
+        let display = gpui::Bounds::new(
+            gpui::point(gpui::px(0.0), gpui::px(0.0)),
+            gpui::size(gpui::px(1920.0), gpui::px(1080.0)),
+        );
+
+        // Near top-left corner: must not spill above y=0 or left of x=0.
+        let top_left = super::detach_placement_for_drop(
+            gpui::point(gpui::px(40.0), gpui::px(5.0)),
+            super::DETACHED_WINDOW_SIZE,
+            &[display],
+        )
+        .expect("top-left clamped");
+        assert_eq!(top_left.x, 0.0);
+        assert_eq!(top_left.y, 0.0);
+
+        // Near bottom-right corner: right/bottom edges stay inside 1920x1080.
+        let bottom_right = super::detach_placement_for_drop(
+            gpui::point(gpui::px(1900.0), gpui::px(1060.0)),
+            super::DETACHED_WINDOW_SIZE,
+            &[display],
+        )
+        .expect("bottom-right clamped");
+        assert_eq!(bottom_right.x, 1920.0 - 640.0);
+        assert_eq!(bottom_right.y, 1080.0 - 480.0);
+    }
+
+    #[test]
+    fn detach_placement_handles_multi_monitor_and_offscreen_drops() {
+        let left_monitor = gpui::Bounds::new(
+            gpui::point(gpui::px(-1440.0), gpui::px(0.0)),
+            gpui::size(gpui::px(1440.0), gpui::px(900.0)),
+        );
+        let primary = gpui::Bounds::new(
+            gpui::point(gpui::px(0.0), gpui::px(0.0)),
+            gpui::size(gpui::px(1920.0), gpui::px(1080.0)),
+        );
+        let displays = [left_monitor, primary];
+
+        // Dropped inside negative-X left monitor near its left edge.
+        let on_left = super::detach_placement_for_drop(
+            gpui::point(gpui::px(-1400.0), gpui::px(200.0)),
+            super::DETACHED_WINDOW_SIZE,
+            &displays,
+        )
+        .expect("clamped onto left monitor");
+        assert_eq!(on_left.x, -1440.0);
+        assert_eq!(on_left.y, 200.0 - super::DETACH_TITLE_BAR_OFFSET);
+
+        // Dropped past the right edge of the primary monitor: snaps to nearest
+        // display (primary) and stays fully inside it.
+        let off_right = super::detach_placement_for_drop(
+            gpui::point(gpui::px(2400.0), gpui::px(500.0)),
+            super::DETACHED_WINDOW_SIZE,
+            &displays,
+        )
+        .expect("clamped back onto nearest display");
+        assert_eq!(off_right.x, 1920.0 - 640.0);
+        assert_eq!(off_right.y, 500.0 - super::DETACH_TITLE_BAR_OFFSET);
+    }
+
+    #[test]
+    fn detach_placement_handles_small_display_empty_displays_and_nan() {
+        // Display smaller than detached window: pins to display origin so the
+        // title bar remains reachable.
+        let tiny = gpui::Bounds::new(
+            gpui::point(gpui::px(100.0), gpui::px(50.0)),
+            gpui::size(gpui::px(500.0), gpui::px(400.0)),
+        );
+        let on_tiny = super::detach_placement_for_drop(
+            gpui::point(gpui::px(350.0), gpui::px(250.0)),
+            super::DETACHED_WINDOW_SIZE,
+            &[tiny],
+        )
+        .expect("pinned to tiny display origin");
+        assert_eq!(on_tiny.x, 100.0);
+        assert_eq!(on_tiny.y, 50.0);
+
+        // No displays (headless): returns unclamped drop position.
+        let headless = super::detach_placement_for_drop(
+            gpui::point(gpui::px(700.0), gpui::px(220.0)),
+            super::DETACHED_WINDOW_SIZE,
+            &[],
+        )
+        .expect("headless placement");
+        assert_eq!(headless.x, 700.0 - 320.0);
+        assert_eq!(headless.y, 220.0 - super::DETACH_TITLE_BAR_OFFSET);
+
+        // Non-finite drop coordinate falls back to None (centered fallback).
+        assert!(
+            super::detach_placement_for_drop(
+                gpui::point(gpui::px(f32::NAN), gpui::px(100.0)),
+                super::DETACHED_WINDOW_SIZE,
+                &[tiny],
+            )
+            .is_none()
+        );
+
+        // Large display coordinates where `(dx + dw) - width` could round below
+        // `dx` in f32 must still clamp cleanly without panicking.
+        let huge_origin = gpui::Bounds::new(
+            gpui::point(gpui::px(16_777_216.0), gpui::px(16_777_216.0)),
+            gpui::size(gpui::px(640.5), gpui::px(480.5)),
+        );
+        let on_huge = super::detach_placement_for_drop(
+            gpui::point(gpui::px(16_777_500.0), gpui::px(16_777_400.0)),
+            super::DETACHED_WINDOW_SIZE,
+            &[huge_origin],
+        )
+        .expect("large display origin must clamp without panicking");
+        assert!(on_huge.x >= 16_777_216.0);
+        assert!(on_huge.y >= 16_777_216.0);
     }
 }

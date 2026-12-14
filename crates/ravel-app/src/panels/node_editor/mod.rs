@@ -177,6 +177,9 @@ pub struct NodeEditorPanel {
     edge_style: EdgeStyle,
     /// Which way the graph flows, mirrored from the settings global.
     flow_direction: FlowDirection,
+    /// Snapshot generation of `ravel-i18n` when `add_node_menu` and
+    /// `render_cache.node_labels` were last built (`MED-APP-51`).
+    locale_generation: u64,
     /// The port dot under the pointer while idle, drawn with its name in
     /// top-down flow (which has no port-name rows). `None` in horizontal flow.
     hovered_port: Option<PortHit>,
@@ -388,13 +391,15 @@ impl NodeEditorPanel {
                 cx.notify();
             });
 
-        // The edge style and flow direction are settings: whichever route
-        // wrote them (menu command, context menu, toolbar, another editor),
-        // this instance follows the settings global.
+        // The edge style, flow direction, and active locale are settings:
+        // whichever route wrote them (settings dialog, project layer, menu
+        // command, context menu, toolbar, another editor), this instance
+        // follows the settings global (`MED-APP-51`).
         let settings_sub =
             cx.observe_global::<crate::app_settings::AppSettings>(|this: &mut Self, cx| {
                 let resolved = crate::app_settings::resolved(cx);
                 let mut changed = false;
+                let mut remeasure = false;
                 if resolved.node_editor_edge_style != this.edge_style {
                     this.edge_style = resolved.node_editor_edge_style;
                     changed = true;
@@ -402,9 +407,24 @@ impl NodeEditorPanel {
                 if resolved.node_editor_flow_direction != this.flow_direction {
                     this.flow_direction = resolved.node_editor_flow_direction;
                     this.hovered_port = None;
+                    remeasure = true;
+                    changed = true;
+                }
+                let locale_gen = ravel_i18n::generation();
+                if locale_gen != this.locale_generation {
+                    this.locale_generation = locale_gen;
+                    this.add_node_menu = add_node_menu_model(&this.registry);
+                    this.palette = None;
+                    this.hover_popover.cancel();
+                    if this.context.is_some() {
+                        this.refresh_node_labels_only();
+                        remeasure = true;
+                    }
+                    changed = true;
+                }
+                if remeasure {
                     this.measure_label_columns(cx);
                     this.refresh_node_sizes();
-                    changed = true;
                 }
                 if changed {
                     cx.notify();
@@ -432,6 +452,7 @@ impl NodeEditorPanel {
             render_cache: GraphRenderCache::default(),
             edge_style: crate::app_settings::resolved(cx).node_editor_edge_style,
             flow_direction: super::node_flow_direction(cx),
+            locale_generation: ravel_i18n::generation(),
             hovered_port: None,
             clipboard: None,
             drag: DragMode::None,

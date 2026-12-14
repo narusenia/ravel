@@ -5178,3 +5178,89 @@ fn hidden_node_editor_applies_pending_timings_after_unrelated_doc_edit(cx: &mut 
         })
         .unwrap();
 }
+
+/// Switching the UI locale at runtime through `AppSettings` must rebuild both
+/// `add_node_menu` and cached `node_labels` (while preserving explicit user
+/// renames) without requiring a panel reopen (`SWEEP-4-09`, `MED-APP-51`).
+///
+/// Uses `ravel_i18n::enter_scope` so it runs in parallel with all other lib
+/// tests without mutating the process-global locale store (`SWEEP-4-08`).
+#[gpui::test]
+fn runtime_locale_switch_rebuilds_add_node_menu_and_node_labels(cx: &mut TestAppContext) {
+    let locale_dir =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/locales");
+    let en_snapshot = ravel_i18n::LocaleSnapshot::load(&locale_dir, "en")
+        .expect("shipped en locale catalog must load");
+    let _locale_guard = ravel_i18n::enter_scope(en_snapshot);
+
+    cx.update(|cx| {
+        crate::app_settings::install(crate::app_settings::GlobalSettingsFile::default(), cx);
+    });
+
+    let (window, _project, _path, blur) = setup(cx);
+
+    let find_menu_label = |groups: &[AddNodeMenuGroup], type_key: &str| -> String {
+        groups
+            .iter()
+            .flat_map(|g| g.items.iter())
+            .find(|item| item.type_key == type_key)
+            .map(|item| item.label.clone())
+            .expect("image.blur must exist in add_node_menu")
+    };
+
+    let (en_menu_label, en_node_label) = window
+        .read_with(cx, |panel, _| {
+            (
+                find_menu_label(&panel.add_node_menu, "image.blur"),
+                panel
+                    .render_cache
+                    .node_labels
+                    .get(&blur)
+                    .cloned()
+                    .expect("blur label cached"),
+            )
+        })
+        .unwrap();
+    assert_eq!(
+        en_menu_label,
+        ravel_i18n::translate("node.image.blur.label")
+    );
+    assert_eq!(en_node_label, en_menu_label);
+
+    // Switch runtime locale to Japanese via AppSettings.
+    cx.update(|cx| {
+        crate::app_settings::update(
+            crate::app_settings::SettingsScope::Global,
+            |layer| layer.locale = Some("ja".to_string()),
+            cx,
+        );
+    });
+
+    let expected_ja = ravel_i18n::translate("node.image.blur.label");
+    assert_ne!(
+        expected_ja, en_menu_label,
+        "ja and en catalogs must differ for image.blur so the test proves a switch"
+    );
+
+    let (ja_menu_label, ja_node_label) = window
+        .read_with(cx, |panel, _| {
+            (
+                find_menu_label(&panel.add_node_menu, "image.blur"),
+                panel
+                    .render_cache
+                    .node_labels
+                    .get(&blur)
+                    .cloned()
+                    .expect("blur label cached after locale switch"),
+            )
+        })
+        .unwrap();
+    assert_eq!(
+        ja_menu_label, expected_ja,
+        "add_node_menu must rebuild in the new locale"
+    );
+    assert_eq!(
+        ja_node_label, expected_ja,
+        "cached node_labels must rebuild in the new locale"
+    );
+}

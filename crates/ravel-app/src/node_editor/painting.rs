@@ -840,6 +840,88 @@ pub fn z_ordered(graph: &Graph) -> Vec<&std::sync::Arc<Node>> {
     nodes
 }
 
+/// Minimum zoom at which per-node evaluation-time readouts are drawn.
+/// Below this threshold the 9 px readout shrinks below 4.5 px and turns into
+/// unreadable clutter over zoomed-out graphs (`LOW-APP-23`).
+pub(crate) const MIN_READOUT_ZOOM: f32 = 0.5;
+
+/// Screen-space rectangle `(x, y, width, height)` occupied by a node's
+/// evaluation-time readout (`LOW-APP-23`).
+pub(crate) fn eval_readout_rect(
+    wx: f32,
+    wy: f32,
+    sh: f32,
+    text: &str,
+    z: f32,
+    flow: FlowDirection,
+) -> (f32, f32, f32, f32) {
+    let font_size = 9.0 * z;
+    let rx = wx + BASE_NODE_PAD * z;
+    let ry = wy
+        + sh
+        + if flow == FlowDirection::Vertical {
+            BASE_PORT_DOT_R * z
+        } else {
+            0.0
+        }
+        + 2.0 * z;
+    // Monospace glyph advance is ~0.6em; 0.62em leaves a narrow safety margin
+    // so the trailing unit ("ms" / "µs") never touches a neighboring node.
+    let rw = (text.chars().count() as f32) * font_size * 0.62;
+    let rh = font_size * 1.4;
+    (rx, ry, rw, rh)
+}
+
+/// Whether painting `node_id`'s readout at `readout_rect` would overlap any
+/// other visible node in `visible_nodes` (`LOW-APP-23`).
+///
+/// Accounts for protruding port dots along the flow axis (`BASE_PORT_DOT_R * z`
+/// on top/bottom in vertical flow, left/right in horizontal flow) so a readout
+/// never paints over a neighboring node's ports either.
+pub(crate) fn eval_readout_overlaps_node(
+    node_id: NodeId,
+    readout_rect: (f32, f32, f32, f32),
+    visible_nodes: &[(NodeId, f32, f32, f32, f32)],
+    z: f32,
+    flow: FlowDirection,
+) -> bool {
+    let (rx, ry, rw, rh) = readout_rect;
+    let (h_port_pad, v_port_pad) = match flow {
+        FlowDirection::Horizontal => (BASE_PORT_DOT_R * z, 0.0),
+        FlowDirection::Vertical => (0.0, BASE_PORT_DOT_R * z),
+    };
+    let clearance = 1.0 * z;
+    let r_left = rx - clearance;
+    let r_right = rx + rw + clearance;
+    let r_top = ry - clearance;
+    let r_bottom = ry + rh + clearance;
+
+    visible_nodes.iter().any(|&(other_id, ox, oy, ow, oh)| {
+        if other_id == node_id {
+            return false;
+        }
+        let o_left = ox - h_port_pad;
+        let o_right = ox + ow + h_port_pad;
+        let o_top = oy - v_port_pad;
+        let o_bottom = oy + oh + v_port_pad;
+        r_left < o_right && r_right > o_left && r_top < o_bottom && r_bottom > o_top
+    })
+}
+
+/// Pure visibility decision for one node's evaluation-time readout
+/// (`LOW-APP-23`): skips illegible zoom levels and suppresses the readout
+/// whenever its rectangle would collide with another visible node.
+pub(crate) fn should_paint_eval_readout(
+    node_id: NodeId,
+    readout_rect: (f32, f32, f32, f32),
+    visible_nodes: &[(NodeId, f32, f32, f32, f32)],
+    z: f32,
+    flow: FlowDirection,
+) -> bool {
+    z >= MIN_READOUT_ZOOM
+        && !eval_readout_overlaps_node(node_id, readout_rect, visible_nodes, z, flow)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn paint_nodes(
     graph: &Graph,
@@ -863,6 +945,8 @@ pub fn paint_nodes(
     let bw: f32 = bounds.size.width.into();
     let bh: f32 = bounds.size.height.into();
     let z = viewport.zoom;
+    let draw_readouts = z >= MIN_READOUT_ZOOM && !timings.is_empty();
+    let mut visible_rects: Vec<(NodeId, f32, f32, f32, f32)> = Vec::new();
 
     for &node_id in z_order {
         let Some(node) = graph.node(node_id) else {
@@ -885,6 +969,10 @@ pub fn paint_nodes(
         let wy = oy + sy;
         let is_selected = selected.contains(&node.id);
 
+        if draw_readouts {
+            visible_rects.push((node.id, wx, wy, sw, sh));
+        }
+
         paint_single_node(
             node,
             labels
@@ -905,33 +993,35 @@ pub fn paint_nodes(
             window,
             cx,
         );
+    }
 
-        // Load readout below the node (evaluation wall-clock time). Hidden
-        // while bypassed: the pass-through records no timings, so the
-        // readout would show a stale pre-bypass measurement.
-        if !node.metadata.bypassed
-            && let Some(readout) = timings.get(&node.id)
-        {
-            paint_mono_text(
-                &readout.text,
-                Point::new(
-                    px(wx + BASE_NODE_PAD * z),
-                    // Below the output dots too in top-down flow, where they
-                    // straddle the box's bottom edge.
-                    px(wy
-                        + sh
-                        + if flow == FlowDirection::Vertical {
-                            BASE_PORT_DOT_R * z
-                        } else {
-                            0.0
-                        }
-                        + 2.0 * z),
-                ),
-                9.0 * z,
-                readout.level.color(colors),
-                window,
-                cx,
-            );
+    // Load readouts below each node (evaluation wall-clock time). Painted in a
+    // second pass against every visible node's bounds so a readout never
+    // overlaps a node stacked underneath it (`LOW-APP-23`). Bypassed nodes are
+    // skipped: the pass-through records no timings, so drawing one would show
+    // a stale pre-bypass measurement.
+    if draw_readouts {
+        for &(node_id, wx, wy, _sw, sh) in &visible_rects {
+            let Some(node) = graph.node(node_id) else {
+                continue;
+            };
+            if node.metadata.bypassed {
+                continue;
+            }
+            let Some(readout) = timings.get(&node_id) else {
+                continue;
+            };
+            let rect = eval_readout_rect(wx, wy, sh, &readout.text, z, flow);
+            if should_paint_eval_readout(node_id, rect, &visible_rects, z, flow) {
+                paint_mono_text(
+                    &readout.text,
+                    Point::new(px(rect.0), px(rect.1)),
+                    9.0 * z,
+                    readout.level.color(colors),
+                    window,
+                    cx,
+                );
+            }
         }
     }
 }
@@ -2830,5 +2920,98 @@ mod tests {
         let (_, shown_h) = compute_node_size_labeled(&node, 1.0, true, V, 50.0);
         let (_, hidden_h) = compute_node_size_labeled(&node, 1.0, false, V, 50.0);
         assert!(shown_h >= hidden_h);
+    }
+
+    /// A standalone node at normal zoom draws its evaluation-time readout,
+    /// while a closely stacked node underneath suppresses the upper node's
+    /// readout so it never paints over the neighbor (`LOW-APP-23`).
+    #[test]
+    fn eval_readout_suppresses_when_overlapping_neighbor_node() {
+        const H: FlowDirection = FlowDirection::Horizontal;
+        let top = NodeId::new(1);
+        let bottom = NodeId::new(2);
+        let side = NodeId::new(3);
+        let z = 1.0;
+
+        // Top node at (100, 100, 140x60): its readout lands around y = 162..175.
+        // Bottom node at (100, 168, 140x60) collides with top's readout.
+        // Side node at (300, 100, 140x60) does not collide with either.
+        let visible = vec![
+            (top, 100.0, 100.0, 140.0, 60.0),
+            (bottom, 100.0, 168.0, 140.0, 60.0),
+            (side, 300.0, 100.0, 140.0, 60.0),
+        ];
+
+        let top_rect = eval_readout_rect(100.0, 100.0, 60.0, "12.3ms", z, H);
+        assert!(
+            !should_paint_eval_readout(top, top_rect, &visible, z, H),
+            "upper node readout must be hidden when it overlaps the node below"
+        );
+
+        let bottom_rect = eval_readout_rect(100.0, 168.0, 60.0, "1.2ms", z, H);
+        assert!(
+            should_paint_eval_readout(bottom, bottom_rect, &visible, z, H),
+            "bottom node with clear space below still draws its readout"
+        );
+
+        let side_rect = eval_readout_rect(300.0, 100.0, 60.0, "4.5ms", z, H);
+        assert!(
+            should_paint_eval_readout(side, side_rect, &visible, z, H),
+            "side-by-side node with no vertical collision still draws its readout"
+        );
+
+        // Neighbor to the left whose output port dot protrudes into the readout:
+        // top readout starts at x = 200 + BASE_NODE_PAD (208), clearance left = 207.
+        // A neighbor ending at x = 206 has its output port extending to 206 + BASE_PORT_DOT_R (210).
+        let left_neighbor = NodeId::new(4);
+        let right_node = NodeId::new(5);
+        let port_collide_nodes = vec![
+            (left_neighbor, 66.0, 150.0, 140.0, 60.0),
+            (right_node, 200.0, 100.0, 140.0, 60.0),
+        ];
+        let right_rect = eval_readout_rect(200.0, 100.0, 60.0, "3.0ms", z, H);
+        assert!(
+            !should_paint_eval_readout(right_node, right_rect, &port_collide_nodes, z, H),
+            "horizontal readout must not overlap a neighboring node's protruding port dot"
+        );
+    }
+
+    /// In vertical flow, input/output port dots protrude beyond the node box,
+    /// so the overlap check accounts for port clearance too; and below
+    /// `MIN_READOUT_ZOOM` readouts are suppressed altogether (`LOW-APP-23`).
+    #[test]
+    fn eval_readout_respects_vertical_port_clearance_and_min_zoom() {
+        const H: FlowDirection = FlowDirection::Horizontal;
+        let top = NodeId::new(1);
+        let bottom = NodeId::new(2);
+        let z = 1.0;
+
+        // Top vertical node at (100, 100, 120x24): readout starts at
+        // 100 + 24 + BASE_PORT_DOT_R + 2 and is ~12.6px tall.
+        // Place bottom node so its protruding top input dot touches the readout.
+        let top_rect = eval_readout_rect(100.0, 100.0, 24.0, "8.0ms", z, V);
+        let bottom_y = top_rect.1 + top_rect.3 + BASE_PORT_DOT_R * 0.5;
+        let visible = vec![
+            (top, 100.0, 100.0, 120.0, 24.0),
+            (bottom, 100.0, bottom_y, 120.0, 24.0),
+        ];
+        assert!(
+            !should_paint_eval_readout(top, top_rect, &visible, z, V),
+            "vertical readout must not collide with the lower node's input port dot"
+        );
+
+        // Standalone node at zoomed-out scale (< MIN_READOUT_ZOOM): suppressed.
+        let low_z = MIN_READOUT_ZOOM - 0.1;
+        let small_rect = eval_readout_rect(100.0, 100.0, 24.0 * low_z, "8.0ms", low_z, H);
+        assert!(
+            !should_paint_eval_readout(
+                top,
+                small_rect,
+                &[(top, 100.0, 100.0, 120.0 * low_z, 24.0 * low_z)],
+                low_z,
+                H,
+            ),
+            "readouts below MIN_READOUT_ZOOM must be suppressed"
+        );
     }
 }

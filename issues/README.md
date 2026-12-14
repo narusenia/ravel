@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | critical | 0 | — |
 | high | 2 | [high/](high/) — 1件1ファイル |
-| medium | 8 | [medium/](medium/) — 領域別6ファイル |
-| low | 26 | [low/backlog.md](low/backlog.md) — 1ファイル |
+| medium | 6 | [medium/](medium/) — 領域別6ファイル |
+| low | 21 | [low/backlog.md](low/backlog.md) — 1ファイル |
 
 解決した項目の個票は [closed/](closed/) へ移し、起票時の記述を残したまま各項目の
 `**解決済み**` 行に結果を記録する。一覧は [closed/README.md](closed/README.md)。
@@ -36,10 +36,6 @@
 ### 開発速度・ビルド・依存・ドキュメント
 
 - 関連 medium: [medium/build-ci-deps.md](medium/build-ci-deps.md)（`MED-BLD-03`）
-
-### アーキテクチャ・データモデル・状態管理
-
-- 関連 medium: [medium/media-audio.md](medium/media-audio.md)（`MED-MED-13`）
 
 ### UI 視認性・デザイン
 

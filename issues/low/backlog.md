@@ -7,33 +7,6 @@
 
 ## ravel-core
 
-**LOW-CORE-01 | bug | `deterministic_node_id` の ID 切り詰めと `deterministic_edge_id` の非単射ハッシュ**
-`crates/ravel-core/src/composition/compile.rs:51-79`
-エンコードは `comp << 32 | layer << 8 | role` でマスク無し、デコードは layer を 24bit にマスクする。
-`LayerId ≥ 2^24`（ID はグローバル単調増加で再利用されない）や `CompId ≥ 2^32` で
-別レイヤーの合成ノードと無言でエイリアスし、`set_document` の無効化が誤り、
-コンパイルが duplicate-node で失敗する。
-`deterministic_edge_id` は `source*0x9E3779B9 ^ target` で、
-異なるエッジ対が衝突して `compile_composition` が偽の `DuplicateEdge` で失敗しうる。
-（コンパイル済みグラフは ephemeral — `project_state.rs:865` の `compile_composition(comp, Graph::new())` —
-なので合成 ID が ID ウォーターマークに漏れないことは確認済み。）
-→ エンコード側の範囲を debug_assert し、違反時は明示的に失敗 / ログ。
-エッジ ID はハッシュではなく両端点の構造から衝突しない packed 方式で導出。
-
-**LOW-CORE-02 | debt | シェルの transform / opacity チャンネルが `NodeOutput` / `Expression` を受理して黙って 0.0 になる**
-`crates/ravel-core/src/animation/channel.rs:96-100`（消費側 `composition/transform.rs:101-125`）
-`layer_matrix` / `world_matrix` は `AnimationChannel::evaluate` 経由で評価するが、
-そこで `NodeOutput` と `Expression` はプレースホルダ `DEFAULT_VALUE`(0.0) を返す。
-一方モデルはこれらを積極的にサポートしている —
-`Layer::duplicate_with_fresh_ids`（`composition/mod.rs:243-259`）は
-`transform` / `opacity` / `audio.gain` の `NodeOutput` バインディングを丁寧に再マップし、
-`Evaluator::set_document` もシェル状態として扱う。
-位置をノード出力にバインドしたレイヤーは診断なしで原点に描画される（スケールなら 0 に潰れる）。
-ネットワーク内のパラメータ経路は `NodeOutput` を正しく解決する（`eval.rs:1260-1301`）。
-シェル経路だけが無言のスタブ。
-→ 実装までは検証時にシェルチャンネルの `NodeOutput` / `Expression` を拒否する。
-または `resolve_source` 同様に評価器経由で解決する。最低限プレースホルダ到達時に警告ログ。
-
 **LOW-CORE-04 | bug | `a_load_time_pin_removal_is_logged` が稀に落ちる（機構未特定）**
 `crates/ravel-core/src/composition/mod.rs`（`warnings_from` と
 `a_load_time_pin_removal_is_logged`）
@@ -47,15 +20,6 @@
 → **CI で赤を見たらこの項目に追記する。**再現の筋道が立つまで直せない。
 1 回の観測だけで消すには惜しいので記録だけ残す（次に見た人が同じ 20 分を
 使わないため）。
-
----
-
-**LOW-CORE-07 | debt | `Graph::set_params` が存在しないキーを黙って無視する**
-`crates/ravel-core/src/graph.rs:1431`（`find` が `None` なら `continue`）
-タイポしたキーが何もしない更新になる。編集操作の層は「未知のキーはエラー」
-（`UnknownParameter`、`M8-platform/edit-operations.md`）なので、規則が 2 つになる。
-→ `AI-2c` で書き込みを `edit` に寄せるとき、`set_params` を使う他の箇所も
-未知のキーを `Err` にするか、意図して無視する箇所を名指しする。
 
 ---
 
@@ -149,15 +113,6 @@ Delete でユーザーが見たことのないキーを削除する。
 Viewer の stale ジェスチャークリーンアップに `shape_drag` が漏れている。
 コンテキストメニューの削除は全削除が失敗してもコミットする。
 → 対象が解決できない場合はコミットをスキップ。`selection_sub` のクリーンアップに `shape_drag` を追加。
-
----
-
-**LOW-UI-05 | debt | `remove_layers` がロック済みレイヤーを黙って飛ばす**
-`crates/ravel-ui/src/document.rs:319`（`remove_layers` の `continue`）
-UI では選択からロック済みを除く意図で妥当だが、理由を返さないので、呼び出し側は
-「消えなかった」ことしか分からない。編集操作の層（`AI-2a`、
-`M8-platform/edit-operations.md`）へ移すときに `LayerLocked` エラーにする予定。
-→ `AI-2a` で解消する。それまで MCP や自動化から使わない。
 
 ## ravel-app / ravel-ui（軽微な負債）
 
@@ -283,29 +238,6 @@ C4D / Houdini / AE はいずれも行にリンクの鎖アイコンを持つ。
 （`.ravprj` に残るが、絵に影響しない値を文書に入れることになり、
 undo の単位にもなる）か。`BpmGrid` は前者、`param_groups` は後者で、
 先例が両方あるので決めるところから。
-
-**LOW-APP-32 | debt | 色として宣言されていない `Channel4` が、公開パラメータ宣言では `color` 型になる**
-`crates/ravel-core/src/exposed/apply.rs:462`（`seed_value` の
-`ParameterValue::Channel4` の腕）
-`UIX-7` B（`MED-APP-19`）で、Properties と Timeline は
-`registry::is_color_parameter` を見て「色か、4 成分のベクタか」を描き分ける
-ようになった。一方**公開パラメータ宣言の型は `ParameterValue` だけで決まる**:
-`seed_value` は `Channel4` を無条件に `ExposedValue::Color` にする。
-結果、`constant.vec4` の `value` や `attribute.set` の `type = "vec4"` は
-画面では 4 成分のベクタなのに、公開トグルを押すと `color` 型の宣言になる
-（CLI の `--param` も色として解釈する）。
-
-`UIX-7` B では**意図して直していない**。`docs/dev/add-node.md` が
-「`ParameterValue` → 公開契約型の対応は `seed_value` の 1 箇所だけが持つ。
-UI 側で種別判定を書き足すな」と書いており、`is_color_parameter` を
-`seed_value` から読ませると 2 つ目の対応表になる（`apply` が書き戻せない
-宣言を作れるようになる）。
-
-**修正方針**: `ExposedValue` に `Vec4` を足し、`seed_value` が
-`is_color_parameter` ではなく**同じ宣言を単一の入口で**読むようにする
-（`seed_value` にレジストリを渡し、対応表は 1 つのまま `Channel4` の行だけを
-2 分岐にする）。`ExposedValue` は `.ravprj` と CLI の外部契約なので
-フォーマット移行を伴う — Design gate に当たる。
 
 ## 参考: 監査で問題なしと確認された箇所
 

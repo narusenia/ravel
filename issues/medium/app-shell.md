@@ -13,9 +13,9 @@
 （`ravel_i18n::set_locale` も `apply_resolved_appearance` も走り、
 設定ダイアログからロケールとテーマを選べる）。
 
-残っているのは `apply` が分岐を持たない 3 つ:
+残っているのは `apply` が分岐を持たない 2 つ（2026-12-14 の `SWEEP-5-05` / #686 で **autosave** は `ProjectState::reconfigure_auto_save` + `app_settings::apply_resolved_auto_save` として実装・配線済み）:
 
-- **autosave**（`auto_save_interval_seconds`）— オートセーブタスクが存在しない
+- ~~**autosave**（`auto_save_interval_seconds`）~~ — **解決済み**（`SWEEP-5-05` / #686。設定 UI 行は `SET-9`）
 - **proxy 再生**（`proxy_resolution`）— 消費側が存在しない
 - **OCIO カラー設定** — 消費側が存在しない（`M4-color/color-management.md` の
   `CM-6` が開くまで動かない）

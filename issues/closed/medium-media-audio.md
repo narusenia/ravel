@@ -436,3 +436,16 @@ runner の FFmpeg を固定して入れる方が安定する。
 - `encode_png` / `encode_exr` ともにファイル全体をメモリ上の `Vec<u8>` にエンコードしてから `file.write_all` しており、`BufWriter<File>` へのストリーミング書き出しになっていない。
 
 **修正方針**: `FfmpegEncoder` で作業フレームを再利用し量子化を `rayon` 並列化する。EXR は `bytemuck::cast_slice` に置き換え、PNG/EXR とも `BufWriter<File>` へ直接書き出す。
+
+---
+
+## MED-MED-13 | debt | `ravel-media/src/encoder.rs` にプロダクション `.unwrap()` が 16 箇所あり、`NodeProcessor` のエラーも型消去されている
+
+> **解決済み**: 前半（`encoder.rs` のプロダクション `.unwrap()` 撤去）は `OVERHAUL-4-02` / `SWEEP-2-09`（#683）、後半（`NodeProcessor` エラーの構造化）は `OVERHAUL-4-05` / `SWEEP-5-06`（#686）で完了。`ProcessorError::{GpuOutOfMemory, MissingMedia, InvalidParameter}` と `EvalError::processor_error()` を追加し、`geometry.merge` から `ProcessorError::InvalidParameter` を返すようにした。
+
+**該当**: `crates/ravel-media/src/encoder.rs:142, 190, 199, 213, 241-242, 252, 255-256, 271, 282, 314, 320-321, 341, 360`, `crates/ravel-core/src/eval.rs:140, 992`
+
+- `encoder.rs` がオプションのストリーム/エンコーダ状態に対してプロダクション経路で 16 回の `.unwrap()` を呼んでおり、初期化失敗・部分的なクローズ・異常シーケンスでパニックしうる。
+- `NodeProcessor::process` が `anyhow::Result` を返し `EvalError::ProcessorError { source: anyhow::Error }` に畳まれるため、呼び出し側（GPU OOM・メディア欠損・不正パラメータなど）が型でエラー種別を分岐できない。
+
+**修正方針**: `encoder.rs` の状態を型状態または明示的な `MediaError` 返却に置き換えて `.unwrap()` をゼロにする。プロセッサエラーは代表的な回復可能エラーを構造化バリアントとして切り出す。

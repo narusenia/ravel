@@ -85,10 +85,10 @@ pub fn upgrade_exposed_vec4_declarations(
     mut document: Document,
     registry: &NodeRegistry,
 ) -> Document {
-    fn find_node<'a>(
-        graph: &'a ravel_core::graph::Graph,
+    fn find_node(
+        graph: &ravel_core::graph::Graph,
         id: ravel_core::id::NodeId,
-    ) -> Option<&'a ravel_core::graph::Node> {
+    ) -> Option<&ravel_core::graph::Node> {
         if let Some(node) = graph.node(id) {
             return Some(node);
         }

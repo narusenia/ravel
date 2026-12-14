@@ -20,44 +20,11 @@
 → **CI で赤を見たらこの項目に追記する。**再現の筋道が立つまで直せない。
 1 回の観測だけで消すには惜しいので記録だけ残す（次に見た人が同じ 20 分を
 使わないため）。
-
----
-
-**LOW-CORE-08 | perf | 負荷下で取った計測値を静かな機械で取り直す**
-`docs/dev/perf-baseline.md`（ステートレス評価パスの退行確認）、
-`crates/ravel-nodes/src/field/gpu.rs` の `GPU_MIN_ELEMENTS`
-どちらも並行ビルド中（loadavg ≒ 10）に取った値で、方向は正しいが絶対値は
-信用できない。
-
-1. **sim 導入後のステートレス評価パス**（#639）。退行なしと判断したが、
-   ばらつきが差より大きい
-2. **`field.apply` を GPU へ回す要素数の閾値** `1 << 16`（GPU-2）。CPU と
-   GPU の交差が 5 万前後という測定から決めた
-3. **`particle.simulate` の step 時間**（PART-1）。10 万点で 0.45〜0.54 ms
-   （loadavg ≒ 11）。フォース無しの値で、フィールドをサンプルする分の
-   上乗せは未測定。`max_points` の既定値 100000 の根拠
-
-→ loadavg を確認してから `docs/dev/perf-baseline.md` の手順で取り直し、表と定数を
-更新する。閾値がずれていたら定数だけ直す（規則は変えない）。
+**追記**: `OVERHAUL-4-05` / `SWEEP-5-10`（#687）で、`a_load_time_pin_removal_is_logged` の
+失敗メッセージに `tracing` サブスクライバの `LevelFilter`・`warn_enabled_inside`・
+スレッド ID・残存ピン/エッジ数を出力する診断を追加済み。閉じる判断は `SWEEP-5-24` 待ち。
 
 ## ravel-gpu / ravel-nodes
-
-**LOW-GPU-05 | bug | `perf_baseline` が評価 0 回でも「1 回」として平均を出す**
-`crates/ravel-nodes/examples/perf_baseline.rs`（`evaluations.max(1)` / `evals.max(1)`、複数箇所）
-`evaluations` は**成功した**評価だけを数えるが、完了チャネルは失敗した結果も報告する。
-最終評価が失敗すると `evaluations` が 0 になり、`.max(1)` が
-「1 回完了した」ものとして submits / パス数の平均を割る。
-つまり**全部失敗した実行が、1 回成功した実行と同じ形の数字を出す** —
-0 除算を避けるための `.max(1)` が、避けたついでに嘘の分母を作っている。
-影響は計測ハーネスの出力だけで製品コードには無いが、
-**この数字は `docs/dev/perf-baseline.md` に記録され性能判断の根拠になる**ので、
-黙って妥当に見える値が出るのは害。
-（`GPUBK-14` / `GPUBK-9` の計測で `.max(1)` の行に触れた際に発見。
-既存の挙動で、それらの変更が入れた退行ではない。当該計測は評価が成功していたので
-記録された数字自体は影響を受けていない。）
-→ 成功 0 回のときは平均を `N/A` として出す。または完了した評価を全部数えて
-分母の意味をラベルに書く（`/ completed evaluation` を `/ successful evaluation` と
-区別する）。どちらでも「0 を 1 と書かない」ことが要点。
 
 ## ravel-media / ravel-audio
 
@@ -81,48 +48,7 @@ gpui-ce フォーク `gpui_wgpu/src/wgpu_renderer.rs`（Ravel 側にコードは
 
 ## ravel-app / ravel-ui（軽微なバグ）
 
-**LOW-APP-03 | bug | Shift + ドラッグのボックス選択が既存選択を拡張せず置換する**
-`crates/ravel-app/src/panels/node_editor.rs:1760-1764`, `:1923-1949`
-バンド開始に Shift を要求するのに、publish するのはボックス内容のみで、
-Shift セマンティクスが保つはずの既存選択を捨てる。
-→ 開始時点でキャプチャした選択 ∪ ボックス内容を publish。
-
-**LOW-APP-04 | bug | Timeline のラバーバンドが負のコンポジションフレームにある不可視キーフレームを選択する**
-`crates/ravel-app/src/panels/timeline.rs:1744-1791`（描画側は `:2696` でカリング、ヒットテストはしない）
-Delete でユーザーが見たことのないキーを削除する。
-→ バンドの `min_x` を 0 でクランプ、または描画側のカリングを適用。
-
-**LOW-APP-05 | bug | フレームレートが minor ステップで割り切れないとルーラーの major tick / ラベルが消える**
-`crates/ravel-app/src/panels/timeline.rs:4524-4535`（`curve_grid_canvas` も同様）
-24fps で minor=5 なら major は 120 フレームごと、23.976 で minor=240 / major=1439 なら実質描かれない。
-→ major を minor の倍数に丸める、または major を別ループで反復。
-
-**LOW-APP-06 | bug | コンポジション切替 / 短縮時にプレイヘッドがクランプされない**
-`crates/ravel-app/src/panels/timeline.rs:354-401`, `:2342-2346`
-短いコンポジションへ切り替える（または設定 / undo で短縮する）と、
-次のスクラブまでミラーされたプレイヘッドが終端を超えたまま残る。
-→ `sync_from_project` でクランプ。
-
-**LOW-APP-09 | bug | `format_duration` が分境界で `0:60.0` を出す**
-`crates/ravel-app/src/panels/media_bin.rs:481-485`
-→ 先に 0.1 秒単位へ丸めてから分へ桁上げする。
-
-**LOW-APP-10 | bug | ジェスチャー終了時のコミットが、外部から削除された対象に no-op undo ステップを記録する**
-`crates/ravel-app/src/panels/viewer.rs:850-873`, `:226-252`,
-`crates/ravel-app/src/panels/node_editor.rs:2089-2098`
-Viewer の stale ジェスチャークリーンアップに `shape_drag` が漏れている。
-コンテキストメニューの削除は全削除が失敗してもコミットする。
-→ 対象が解決できない場合はコミットをスキップ。`selection_sub` のクリーンアップに `shape_drag` を追加。
-
 ## ravel-app / ravel-ui（軽微な負債）
-
-**LOW-APP-16 | debt | Timeline の壊れやすい panic 箇所**
-- `crates/ravel-app/src/panels/timeline.rs:3940` — `.expect("builtin layer command")`。
-  現状は安全だが、コマンド配列が `layer_template_key` と乖離するとメニュー展開時に panic。
-  `filter_map` にする
-- `timeline.rs:1356` — `clamp(0, origin_out-1)` は `out_frame == 0` が起きると panic。
-  現在の書き込み側はすべて ≥1 を保つが `Layer::with_time` は 0 を受理する。`min`/`max` を使う
-- `timeline.rs:1423` — dead な `let _ = changed;`
 
 **LOW-APP-27 | bug | `ui_state.json` に載る UI 状態を変えてもプロジェクトが dirty にならず、保存確認も出ずに失われる**
 `crates/ravel-app/src/project_state.rs:659`（`is_dirty` は `revision != saved_revision` だけを見る）
@@ -142,21 +68,6 @@ Viewer の stale ジェスチャークリーンアップに `shape_drag` が漏�
 **備考**: #468（`PGRP-5`）の独立レビューで指摘された。`PGRP-3` から在る形で、
 `bpm_grid` / `loop_ranges` まで遡る。
 
-**LOW-APP-28 | debt | 数を埋め込むロケール文字列に単数形が無く「1 audio streams」と出る**
-`assets/locales/{en,ja}.toml`（`properties.media.audio_streams` /
-`kind_sequence` / `duration_frames` ほか `{count}` を持つキー）、
-`crates/ravel-ui/src/properties/media_asset.rs`（`probe_fields`）
-`ravel_i18n::translate` はキーを引いて `{count}` を置換するだけで、
-**複数形の選択機構が無い**。英語では「1 audio streams」「1 frames」のように
-出る（日本語は影響なし）。`duration_frames` は以前から同じ形なので、
-**新しいキーだけ単数形を足すと規約が 2 つになる**。
-→ 判断が要る: (a) `translate` に複数形の選択を足す（ICU MessageFormat 相当か、
-`*.one` / `*.other` の 2 キー規約）、(b) 数を含む文言を「Audio streams: 1」の
-形に寄せて単数複数の問題を回避する。
-**(b) は文言の作り直しだが機構を増やさない**。どちらもロケール全体に効く
-判断なので、キー単位で場当たりに直さないこと。
-**備考**: #469（`MEDIA-6`）の CodeRabbit レビューで指摘された。
-
 **LOW-APP-26 | debt | 非アクティブなコンプのノード行 / レイヤー行はシングルクリックが無反応で、理由が画面に出ない**
 `crates/ravel-app/src/panels/outliner.rs:698`（`on_row_click`）
 `active = active_composition == row.comp()` で、ノード行とレイヤー行の
@@ -171,55 +82,6 @@ ActiveComposition` を保つため）。問題は**そう見えないこと** �
 または (b) シングルクリックでコンプを切り替えてから選択する。
 どちらも 1 行の判断が要るので、まず**無反応であることのテスト**を足して
 現状を固定するだけでも良い。
-
-**LOW-APP-30 | bug | ノードを動かして元の位置へ戻したドラッグが、z だけを変える undo ステップを残す**
-`crates/ravel-app/src/panels/node_editor.rs`（`canvas_mouse_moved` の
-`DragMode::MoveNodes` 腕と、マウスアップの `moved: true` ゲート）
-`LOW-APP-02` / `UIX-6` で raise は「ドラッグが実際に動いたら」に遅延したが、
-`moved` は**そのイベントで位置が変わったか**を `self.graph`（＝直前の
-プレビュー）と比べて決めるので、押下点へ戻ってきたフレームでも
-`moved: true` になり、しかも `DragMode` の `moved` は sticky。
-結果、**外へ出して元へ戻したドラッグはマウスアップで `commit_graph` に入り、
-位置は起点と同一で z だけが上がった undo ステップ**が残る
-（`cancel_drag` は `NodeMoveOrigin` の位置と z を戻すので、Escape や
-ボタン喪失の経路では起きない）。
-`LOW-APP-29` と同じ「デルタでは検出できない no-op」で、症状も同じ
-（見た目に何も起きない Ctrl+Z が増える）。
-
-**修正方針**: `moved` を「このイベントで変わったか」ではなく
-**`NodeMoveOrigin::position` に対する純移動量**で判定し、純移動が 0 の
-ときはマウスアップで `commit_graph` せず `NodeMoveOrigin`（位置 + z）へ
-戻す（`cancel_drag` と同じ復元）。`LOW-APP-29` の文書比較を入れるなら
-そちらでまとめて閉じてもよい。往復のドラッグの回帰テストを併せて追加する。
-
-**LOW-APP-29 | bug | フレームデルタでは検出できない no-op ジェスチャが undo ステップを積む（クランプで飽和したトリム）**
-`crates/ravel-app/src/panels/timeline.rs`（`drag_moved` の `TrimIn` / `TrimOut`
-の腕、および `GraphTangent` の腕）
-`MED-APP-07` / `UIX-6` で、バー・キーフレーム・カーブの各ジェスチャは
-**フレームデルタが 0 に戻ったらプレビューを捨てて `changed: false` に戻す**
-ようになった。残るのは「**デルタは 0 でないのに文書が変わらない**」形:
-- `TrimIn` は `new_in` を `[0, out-1)` にクランプするので、in が既に 0 の
-  レイヤーで in 端をさらに左へ引くとデルタは負のまま `new_in == 0` で、
-  文書は変わらないのに `changed: true` になる。`TrimOut` の
-  `max(in+1)` 側も同じ。
-- `GraphTangent` は `delta == Vec2(0,0)` でも `coupling`（Alt の有無で
-  Symmetric / Separated）だけが変わりうるので、**デルタ 0 を no-op と
-  みなせない**（非対称なキーに Symmetric をデルタ 0 で当てると反対側の
-  ハンドルが実際に動く）。逆に「デルタ 0 かつ押下時と同じ coupling」は
-  no-op だが、押下時の coupling は記録されていない。
-症状は `MED-APP-07` と同じで、`UndoStack::push` は重複排除しないので
-見た目に何も起きない Ctrl+Z が増え、200 件上限から実履歴を追い出す。
-
-**修正方針**: デルタ比較を腕ごとに増やすのではなく、**押下時に捕まえた文書と
-`drag_ended` 時点の文書を比較する**。`ProjectState::restore_document_snapshot`
-が既に「ジェスチャ開始時のスナップショット」の仕組みを持っている
-（`CRIT-04` で入った）ので、そのスナップショットを `drag_ended` で
-現在の文書と比べ、等しければコミットせずプレビューを捨てるだけでよい。
-文書比較 1 箇所でこの種の穴が全部閉じる（クランプ飽和・coupling・
-将来の腕）。`Document` の比較は `HIGH-02` の ptr_eq 高速路があるので
-ジェスチャ終了時 1 回なら安い。
-**注意**: これは `MED-APP-07` の方針（デルタ比較）を越える設計変更なので、
-`UIX-6` では実施していない。
 
 **LOW-APP-31 | debt | Vector 行に均一スケールのリンクトグルが無い**
 `crates/ravel-app/src/panels/properties.rs`（`PropertyField::Vector` の腕）
@@ -257,46 +119,6 @@ undo の単位にもなる）か。`BpmGrid` は前者、`param_groups` は後�
   パネル内に到達可能な production の `unwrap` / `expect` / インデックス panic は見つからなかった
 
 ---
-
-**LOW-APP-22 | debt | rustdoc の警告が誰にも見られていない（ワークスペース 30 件）**
-`mise run check` は fmt / パターン lint / clippy / テストを回すが **`cargo doc` を
-回さない**。pre-commit も CI も同じなので、rustdoc の警告は積まれる一方になる。
-
-実測（2026-08-05、`cargo doc --workspace --no-deps`）:
-
-| クレート | 件数 |
-|---|---|
-| `ravel-app` | 13 |
-| `ravel-core` | 9 |
-| `ravel-media` | 4 |
-| `ravel-nodes` | 2 |
-| `ravel-ui` | 2 |
-| `ravel-gpu` | 0（`MED-GPU-07` の PR で潰した） |
-
-内訳は 4 種類で、上 2 つが 27 件を占める。**リンク切れ**
-（`unresolved link to AppShell` / `NodeProcessor` / `Document` /
-`EvalService` など、型名だけ書いて import もパスも無いもの）、
-**private 化した項目への public doc からのリンク**、
-`write` がマクロと関数で曖昧（`project/atomic_write.rs` に 2 件）、
-冗長な明示リンク先（`widgets/param_curve_editor.rs` に 1 件）。
-後者は `GPUBK-4`（#291）が façade を閉じたときに 8 件生んでいて、
-**誰も気づかないまま main に入った**のがこの issue の直接の動機。
-
-害は「壊れたリンクが出荷される」ことだけでなく、**リファクタで可視性を
-変えたときに doc が置き去りになったことを機械的に検出できない**こと。
-
-→ 判断が要る。選択肢は 3 つ:
-
-1. **`cargo doc` を `mise run check` に足す**（`RUSTDOCFLAGS="-D warnings"`）。
-   再発は止まるが、**先に 30 件を潰す必要がある**うえ CI 時間が増える
-   （ワークスペースの doc ビルドは実測で clippy と同程度）
-2. **CI のみに足す**（pre-commit には入れない）。ローカルの往復は増えないが
-   落ちるのが遅い
-3. **やらない。** 定期的に手で見る
-
-`ravel-gpu` の 0 件は `MED-GPU-07` のついでに潰したもので、他は手つかず。
-1 を採るなら残り 30 件の掃除が前提作業になる。**件数が少ないうちに決めた方が
-安い**（`ravel-app` が 13 件で最多、パネルが増えるほど伸びる）。
 
 **LOW-APP-23 | debt | スプラッシュを閉じた直後に gpui が毎起動 1 回 `window not found` を ERROR で出す**
 `crates/ravel-app/src/splash.rs`（`dismiss`）、fork の

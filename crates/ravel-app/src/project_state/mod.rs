@@ -516,17 +516,21 @@ impl ProjectState {
     /// committed snapshot. Returns `false` and clears any pending preview flag
     /// when a gesture ended back on the committed baseline (e.g. a clamped
     /// trim or zero-delta roundtrip drag) without recording a no-op undo step.
+    /// If the live preview differed from `doc`, observers and the evaluator are
+    /// still notified so they repaint back to the baseline.
     pub fn commit_document_if_changed(
         &mut self,
         doc: Document,
         hint: InvalidationHint,
         cx: &mut Context<Self>,
     ) -> bool {
-        let committed = self
+        let (committed, live_changed) = self
             .document
             .update(cx, |d, cx| d.commit_if_changed(doc, cx));
         if committed {
             self.persistence.update(cx, |p, cx| p.bump_revision(cx));
+        }
+        if committed || live_changed {
             self.document_changed(hint, cx);
         }
         committed

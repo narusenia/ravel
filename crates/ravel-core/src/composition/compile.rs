@@ -57,11 +57,49 @@ pub enum NodeRole {
 // Deterministic ID generation
 // ===========================================================================
 
+/// Highest composition ID that fits in [`deterministic_node_id`]'s 32-bit
+/// composition slot (`LOW-CORE-01`).
+pub const MAX_ENCODABLE_COMP_ID: u64 = u32::MAX as u64;
+
+/// Highest layer ID that fits in [`deterministic_node_id`]'s 24-bit layer slot
+/// (`LOW-CORE-01`).
+pub const MAX_ENCODABLE_LAYER_ID: u64 = 0xFF_FFFF;
+
+/// Validate that `(comp_id, layer_id)` fit inside [`deterministic_node_id`]'s
+/// bit layout without truncation (`LOW-CORE-01`).
+pub fn try_deterministic_node_id(
+    comp_id: CompId,
+    layer_id: LayerId,
+    role: NodeRole,
+) -> Result<NodeId, CompileError> {
+    if comp_id.raw() > MAX_ENCODABLE_COMP_ID {
+        return Err(CompileError::CompIdOutOfRange(comp_id));
+    }
+    if layer_id.raw() > MAX_ENCODABLE_LAYER_ID {
+        return Err(CompileError::LayerIdOutOfRange(layer_id));
+    }
+    Ok(deterministic_node_id(comp_id, layer_id, role))
+}
+
 /// Derive a deterministic NodeId from composition, layer, and role.
 ///
-/// Layout: `comp_id[31:0] << 32 | layer_id[23:0] << 8 | role[7:0]`
+/// Layout: `comp_id[31:0] << 32 | layer_id[23:0] << 8 | role[7:0]`.
+/// Callers with untrusted or long-lived IDs should validate with
+/// [`try_deterministic_node_id`] first.
 pub fn deterministic_node_id(comp_id: CompId, layer_id: LayerId, role: NodeRole) -> NodeId {
-    let id = (comp_id.raw() << 32) | (layer_id.raw() << 8) | (role as u64);
+    debug_assert!(
+        comp_id.raw() <= MAX_ENCODABLE_COMP_ID,
+        "comp_id {} exceeds 32-bit deterministic_node_id range",
+        comp_id.raw()
+    );
+    debug_assert!(
+        layer_id.raw() <= MAX_ENCODABLE_LAYER_ID,
+        "layer_id {} exceeds 24-bit deterministic_node_id range",
+        layer_id.raw()
+    );
+    let comp_bits = comp_id.raw() & MAX_ENCODABLE_COMP_ID;
+    let layer_bits = layer_id.raw() & MAX_ENCODABLE_LAYER_ID;
+    let id = (comp_bits << 32) | (layer_bits << 8) | (role as u64);
     NodeId::new(id)
 }
 
@@ -82,15 +120,40 @@ pub fn decode_deterministic_node_id(id: NodeId) -> Option<(CompId, LayerId, Node
     };
     Some((
         CompId::new(raw >> 32),
-        LayerId::new((raw >> 8) & 0xFF_FFFF),
+        LayerId::new((raw >> 8) & MAX_ENCODABLE_LAYER_ID),
         role,
     ))
 }
 
-/// Derive a deterministic EdgeId from source and target NodeIds.
-fn deterministic_edge_id(source: NodeId, target: NodeId) -> EdgeId {
-    let id = source.raw().wrapping_mul(0x9E37_79B9) ^ target.raw();
-    EdgeId::new(id)
+/// Derive a collision-free deterministic [`EdgeId`] for an edge between two
+/// synthetic nodes in the same compiled composition (`LOW-CORE-01`).
+///
+/// Bit layout (64 bits, injective on all valid `(src, dst, dst_port)`):
+/// - bit `63`: `1` (synthetic edge tag — disjoint from sequential user IDs)
+/// - bits `36..63` (27 bits): `(src_layer[23:0] << 3) | src_role[2:0]`
+/// - bits `9..36`  (27 bits): `(dst_layer[23:0] << 3) | dst_role[2:0]`
+/// - bits `0..9`   (9 bits):  `dst_port[8:0]`
+fn deterministic_edge_id(source: NodeId, target: NodeId, target_port: InputPortIndex) -> EdgeId {
+    let pack_endpoint = |node: NodeId| -> u64 {
+        let raw = node.raw();
+        let layer_bits = (raw >> 8) & MAX_ENCODABLE_LAYER_ID;
+        let role_bits = raw & 0x7;
+        debug_assert!(
+            (raw & 0xFF) <= 0x7,
+            "NodeRole {} exceeds 3-bit packed edge endpoint slot",
+            raw & 0xFF
+        );
+        (layer_bits << 3) | role_bits
+    };
+    debug_assert!(
+        target_port.0 < (1 << 9),
+        "target_port {} exceeds 9-bit packed edge port slot",
+        target_port.0
+    );
+    let src = pack_endpoint(source);
+    let dst = pack_endpoint(target);
+    let port = (target_port.0 as u64) & 0x1FF;
+    EdgeId::new((1u64 << 63) | (src << 36) | (dst << 9) | port)
 }
 
 // ===========================================================================
@@ -104,6 +167,18 @@ pub enum CompileError {
 
     #[error("composition {0:?} has no active layers")]
     NoActiveLayers(CompId),
+
+    #[error(
+        "composition id {} exceeds encodable 32-bit range (max {MAX_ENCODABLE_COMP_ID})",
+        .0.raw()
+    )]
+    CompIdOutOfRange(CompId),
+
+    #[error(
+        "layer id {} exceeds encodable 24-bit range (max {MAX_ENCODABLE_LAYER_ID})",
+        .0.raw()
+    )]
+    LayerIdOutOfRange(LayerId),
 }
 
 /// Result of compiling a single composition.
@@ -271,8 +346,16 @@ pub fn compile_composition(
     comp: &Composition,
     graph: Graph,
 ) -> Result<CompilationResult, CompileError> {
+    if comp.id.raw() > MAX_ENCODABLE_COMP_ID {
+        return Err(CompileError::CompIdOutOfRange(comp.id));
+    }
     let matte_sources = comp.matte_sources();
     let active = active_layers(comp, &matte_sources);
+    for layer in &active {
+        if layer.id.raw() > MAX_ENCODABLE_LAYER_ID {
+            return Err(CompileError::LayerIdOutOfRange(layer.id));
+        }
+    }
 
     let mut g = graph;
     let background = make_background_node(comp.id);
@@ -297,7 +380,7 @@ pub fn compile_composition(
             if layer.adjustment {
                 // The composited lower stack feeds the adjustment network.
                 g = g.add_edge(
-                    deterministic_edge_id(prev_merge_id, network_id),
+                    deterministic_edge_id(prev_merge_id, network_id, InputPortIndex(0)),
                     prev_merge_id,
                     OutputPortIndex(0),
                     network_id,
@@ -315,7 +398,7 @@ pub fn compile_composition(
 
         if let Some(tip) = chain_tip {
             g = g.add_edge(
-                deterministic_edge_id(tip, transform_id),
+                deterministic_edge_id(tip, transform_id, InputPortIndex(0)),
                 tip,
                 OutputPortIndex(0),
                 transform_id,
@@ -340,7 +423,7 @@ pub fn compile_composition(
             let parent_transform_id =
                 deterministic_node_id(comp.id, parent_id, NodeRole::Transform);
             g = g.add_edge(
-                deterministic_edge_id(parent_transform_id, transform_id),
+                deterministic_edge_id(parent_transform_id, transform_id, InputPortIndex(1)),
                 parent_transform_id,
                 OutputPortIndex(0),
                 transform_id,
@@ -366,7 +449,7 @@ pub fn compile_composition(
             g = g.add_node(opacity)?;
 
             g = g.add_edge(
-                deterministic_edge_id(transform_id, opacity_id),
+                deterministic_edge_id(transform_id, opacity_id, InputPortIndex(0)),
                 transform_id,
                 OutputPortIndex(0),
                 opacity_id,
@@ -387,7 +470,7 @@ pub fn compile_composition(
             synthetic_nodes.push(matte_id);
             g = g.add_node(matte)?;
             g = g.add_edge(
-                deterministic_edge_id(foreground_tip, matte_id),
+                deterministic_edge_id(foreground_tip, matte_id, InputPortIndex(0)),
                 foreground_tip,
                 OutputPortIndex(0),
                 matte_id,
@@ -409,7 +492,7 @@ pub fn compile_composition(
 
         // Background input: previous merge output (if any).
         g = g.add_edge(
-            deterministic_edge_id(prev_merge_id, merge_id),
+            deterministic_edge_id(prev_merge_id, merge_id, InputPortIndex(0)),
             prev_merge_id,
             OutputPortIndex(0),
             merge_id,
@@ -418,7 +501,7 @@ pub fn compile_composition(
 
         // Foreground input.
         g = g.add_edge(
-            deterministic_edge_id(foreground_tip, merge_id),
+            deterministic_edge_id(foreground_tip, merge_id, InputPortIndex(1)),
             foreground_tip,
             OutputPortIndex(0),
             merge_id,
@@ -430,7 +513,7 @@ pub fn compile_composition(
 
     for (source_tip, matte_id) in matte_edges {
         g = g.add_edge(
-            deterministic_edge_id(source_tip, matte_id),
+            deterministic_edge_id(source_tip, matte_id, InputPortIndex(1)),
             source_tip,
             OutputPortIndex(0),
             matte_id,
@@ -1021,5 +1104,91 @@ mod tests {
         let order = result.graph.topological_sort();
         assert!(order.is_ok());
         assert_eq!(order.unwrap().len(), result.graph.node_count());
+    }
+
+    /// Layer IDs at or above `2^24` and comp IDs at or above `2^32` must fail
+    /// explicitly rather than silently truncating and aliasing another node
+    /// (`SWEEP-5-07`, `LOW-CORE-01`).
+    #[test]
+    fn out_of_range_comp_and_layer_ids_fail_explicitly() {
+        let too_large_layer = LayerId::new(1 << 24);
+        let comp = test_comp().add_layer(frame_layer(too_large_layer.raw()));
+        let err = compile_composition(&comp, Graph::new()).unwrap_err();
+        assert!(
+            matches!(err, CompileError::LayerIdOutOfRange(id) if id == too_large_layer),
+            "expected LayerIdOutOfRange, got {err:?}"
+        );
+
+        let too_large_comp = CompId::new(1 << 32);
+        let comp = Composition::new(
+            too_large_comp,
+            "Overflow Comp",
+            (1920, 1080),
+            crate::types::FrameRate::new(30, 1),
+            100,
+        )
+        .add_layer(frame_layer(1));
+        let err = compile_composition(&comp, Graph::new()).unwrap_err();
+        assert!(
+            matches!(err, CompileError::CompIdOutOfRange(id) if id == too_large_comp),
+            "expected CompIdOutOfRange, got {err:?}"
+        );
+
+        // Maximum encodable boundary IDs succeed and decode back losslessly.
+        let max_comp = CompId::new(MAX_ENCODABLE_COMP_ID);
+        let max_layer = LayerId::new(MAX_ENCODABLE_LAYER_ID);
+        let boundary = Composition::new(
+            max_comp,
+            "Boundary Comp",
+            (1920, 1080),
+            crate::types::FrameRate::new(30, 1),
+            100,
+        )
+        .add_layer(frame_layer(max_layer.raw()));
+        let result = compile_composition(&boundary, Graph::new()).expect("max boundary compiles");
+        let merge_id = try_deterministic_node_id(max_comp, max_layer, NodeRole::Merge).unwrap();
+        assert_eq!(
+            decode_deterministic_node_id(merge_id),
+            Some((max_comp, max_layer, NodeRole::Merge))
+        );
+        assert!(result.graph.node(merge_id).is_some());
+    }
+
+    /// Edge pairs that collided under the legacy `source * 0x9E3779B9 ^ target`
+    /// hash must receive distinct `EdgeId`s under the packed encoder, and the
+    /// packed layout must be injective over `(src_layer, src_role, dst_layer,
+    /// dst_role, dst_port)` (`SWEEP-5-07`, `LOW-CORE-01`).
+    #[test]
+    fn packed_edge_id_separates_legacy_hash_collisions() {
+        let legacy_hash = |s: NodeId, t: NodeId| s.raw().wrapping_mul(0x9E37_79B9) ^ t.raw();
+        let comp = CompId::new(0);
+
+        // Two distinct synthetic edge pairs with identical legacy hash:
+        // s1 and s2 share role=Transform so `(s1 * C) ^ (s2 * C)` has zero
+        // low 8 bits, yielding a valid synthetic `t2` with role=Opacity.
+        let s1 = deterministic_node_id(comp, LayerId::new(1), NodeRole::Transform);
+        let t1 = deterministic_node_id(comp, LayerId::new(1), NodeRole::Opacity);
+        let s2 = deterministic_node_id(comp, LayerId::new(2), NodeRole::Transform);
+        let t2 = NodeId::new(legacy_hash(s1, t1) ^ s2.raw().wrapping_mul(0x9E37_79B9));
+        assert!(
+            decode_deterministic_node_id(t2).is_some_and(|(_, _, r)| r == NodeRole::Opacity),
+            "constructed t2 must be a valid synthetic node id"
+        );
+        assert_ne!((s1, t1), (s2, t2));
+        assert_eq!(
+            legacy_hash(s1, t1),
+            legacy_hash(s2, t2),
+            "sanity: legacy hash collides on this pair"
+        );
+
+        let e1 = deterministic_edge_id(s1, t1, InputPortIndex(0));
+        let e2 = deterministic_edge_id(s2, t2, InputPortIndex(0));
+        assert_ne!(e1, e2, "packed EdgeId must be collision-free");
+
+        // Same endpoints on different target input ports must also be distinct,
+        // and all synthetic EdgeIds carry the top tag bit.
+        let e1_port1 = deterministic_edge_id(s1, t1, InputPortIndex(1));
+        assert_ne!(e1, e1_port1);
+        assert_ne!(e1.raw() & (1u64 << 63), 0);
     }
 }

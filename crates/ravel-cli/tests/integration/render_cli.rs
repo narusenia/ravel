@@ -1467,3 +1467,186 @@ mod sound {
         assert!(read_wav(&out.join("frame_0000-0009.wav")).frame_count() > 0);
     }
 }
+
+/// Regression for `SWEEP-5-06` (`MED-CORE-14`): merging two distinct
+/// `scatter.grid` instance sources through `geometry.merge` inside a layer
+/// must report the layer name, the failing node type (`geometry.merge`), and
+/// the root processor cause text in the CLI error — not just an opaque
+/// synthetic shell node ID.
+#[test]
+fn cli_render_reports_layer_name_node_type_and_root_cause_on_geometry_merge_failure() {
+    use ravel_cli::error::EXIT_EVAL;
+    use ravel_nodes::{comp, geometry, net, scatter, shape};
+
+    struct MergeReproHooks;
+
+    impl EvalWorkerHooks for MergeReproHooks {
+        fn sync(
+            &mut self,
+            sync: &mut ProcessorSync<'_>,
+            compiled: &Graph,
+            document: Option<&Document>,
+            _hint: &InvalidationHint,
+        ) {
+            let register_graph = |sync: &mut ProcessorSync<'_>, graph: &Graph| {
+                for node in graph.nodes() {
+                    let proc: Arc<dyn NodeProcessor> = match node.type_key.as_str() {
+                        "shape.rect" => Arc::new(shape::RectProcessor::from_node(node)),
+                        "shape.ellipse" => Arc::new(shape::EllipseProcessor::from_node(node)),
+                        "scatter.grid" => Arc::new(scatter::GridProcessor::from_node(node)),
+                        "geometry.merge" => {
+                            Arc::new(geometry::GeometryMergeProcessor::from_node(node))
+                        }
+                        "comp.network" => Arc::new(comp::CompNetworkProcessor),
+                        "net.out" => Arc::new(net::NetOutProcessor::from_node(node)),
+                        _ => Arc::new(Ramp {
+                            delay: Duration::ZERO,
+                        }),
+                    };
+                    sync.register(node.id, proc);
+                }
+            };
+            register_graph(sync, compiled);
+            if let Some(doc) = document {
+                for comp in doc.compositions.values() {
+                    for layer in &comp.layers {
+                        register_graph(sync, &layer.network);
+                    }
+                }
+            }
+        }
+    }
+
+    let reg = ravel_nodes::builtin_registry();
+    let rect_id = NodeId::new(10);
+    let ellipse_id = NodeId::new(11);
+    let grid_a_id = NodeId::new(12);
+    let grid_b_id = NodeId::new(13);
+    let merge_id = NodeId::new(14);
+    let raster_id = NodeId::new(15);
+    let out_id = NodeId::new(16);
+
+    let net_graph = Graph::new()
+        .add_node(reg.create_node("shape.rect", rect_id).expect("shape.rect"))
+        .unwrap()
+        .add_node(
+            reg.create_node("shape.ellipse", ellipse_id)
+                .expect("shape.ellipse"),
+        )
+        .unwrap()
+        .add_node(
+            reg.create_node("scatter.grid", grid_a_id)
+                .expect("scatter.grid A"),
+        )
+        .unwrap()
+        .add_node(
+            reg.create_node("scatter.grid", grid_b_id)
+                .expect("scatter.grid B"),
+        )
+        .unwrap()
+        .add_node(
+            reg.create_node("geometry.merge", merge_id)
+                .expect("geometry.merge"),
+        )
+        .unwrap()
+        .add_node(
+            Node::new(raster_id, "test.raster")
+                .with_input("geometry", &[DataTypeId::GEOMETRY])
+                .with_output("frame", DataTypeId::FRAME_BUFFER),
+        )
+        .unwrap()
+        .add_node(
+            Node::new(out_id, network::NET_OUT_TYPE_KEY)
+                .with_input(network::PORT_FRAME, &[DataTypeId::FRAME_BUFFER]),
+        )
+        .unwrap()
+        .add_edge(
+            EdgeId::new(100),
+            rect_id,
+            OutputPortIndex(0),
+            grid_a_id,
+            InputPortIndex(0),
+        )
+        .unwrap()
+        .add_edge(
+            EdgeId::new(101),
+            ellipse_id,
+            OutputPortIndex(0),
+            grid_b_id,
+            InputPortIndex(0),
+        )
+        .unwrap()
+        .add_edge(
+            EdgeId::new(102),
+            grid_a_id,
+            OutputPortIndex(0),
+            merge_id,
+            InputPortIndex(0),
+        )
+        .unwrap()
+        .add_edge(
+            EdgeId::new(103),
+            grid_b_id,
+            OutputPortIndex(0),
+            merge_id,
+            InputPortIndex(1),
+        )
+        .unwrap()
+        .add_edge(
+            EdgeId::new(104),
+            merge_id,
+            OutputPortIndex(0),
+            raster_id,
+            InputPortIndex(0),
+        )
+        .unwrap()
+        .add_edge(
+            EdgeId::new(105),
+            raster_id,
+            OutputPortIndex(0),
+            out_id,
+            InputPortIndex(0),
+        )
+        .unwrap();
+
+    let mut comp = Composition::new(
+        CompId::new(COMP),
+        "Main",
+        (16, 16),
+        FrameRate::new(24, 1),
+        10,
+    );
+    comp = comp
+        .add_layer(Layer::new(LayerId::new(1), "Merged Scatters", net_graph).with_time(0, 0, 10));
+    let doc = Document::default().with_composition(comp);
+
+    let dir = TempDir::new().expect("tempdir");
+    let project = project_file(dir.path(), doc);
+    let out = dir.path().join("out");
+    let mut render_args = args(&project, &out);
+    render_args.range = Some("0".parse().expect("range"));
+
+    let error = render_with_hooks(
+        &render_args,
+        None,
+        |_budget| Ok::<_, CliError>(MergeReproHooks),
+        &CancelFlag::new(),
+        &mut Recorder::default(),
+    )
+    .expect_err("merging two distinct scatter.grid sources must fail");
+
+    assert_eq!(error.code(), EXIT_EVAL);
+    let diagnostic = error.to_string();
+    assert!(
+        diagnostic.contains("Merged Scatters"),
+        "CLI error must name the failing layer: {diagnostic}"
+    );
+    assert!(
+        diagnostic.contains("geometry.merge"),
+        "CLI error must name the failing node type: {diagnostic}"
+    );
+    assert!(
+        diagnostic.contains("merging two distinct instance sources is unsupported"),
+        "CLI error must preserve the root processor cause: {diagnostic}"
+    );
+}

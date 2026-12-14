@@ -114,6 +114,28 @@ struct ResolveOptions<'a> {
 // Errors
 // ===========================================================================
 
+/// Structured recoverable errors a [`NodeProcessor::process`] can return
+/// inside its `anyhow::Error` (`SWEEP-5-06`, `MED-MED-13`).
+///
+/// Keeping [`NodeProcessor::process`]'s signature as `anyhow::Result`
+/// preserves every built-in and plugin processor while allowing callers
+/// (GPU fallback, offline media reporting, CLI/MCP diagnostics) to branch on
+/// concrete failure classes through [`EvalError::processor_error`].
+#[derive(Debug, Error)]
+pub enum ProcessorError {
+    /// GPU memory allocation or dispatch failed due to out-of-memory.
+    #[error("GPU out of memory: {detail}")]
+    GpuOutOfMemory { detail: String },
+
+    /// A referenced media asset or backing file is missing or unreadable.
+    #[error("media unavailable ({asset}): {detail}")]
+    MissingMedia { asset: String, detail: String },
+
+    /// One or more parameter values or input combinations are invalid.
+    #[error("invalid parameter {param:?}: {detail}")]
+    InvalidParameter { param: String, detail: String },
+}
+
 /// Errors that can occur while evaluating the node graph.
 #[derive(Debug, Error)]
 pub enum EvalError {
@@ -133,7 +155,7 @@ pub enum EvalError {
     NodeNotFound(NodeId),
 
     /// A node's [`NodeProcessor::process`] returned an error.
-    #[error("processing failed for node {node}")]
+    #[error("processing failed for node {node}: {source:#}")]
     ProcessFailed {
         node: NodeId,
         #[source]
@@ -165,6 +187,187 @@ impl EvalError {
             _ => false,
         }
     }
+
+    /// Walks nested [`EvalError::ProcessFailed`] frames (from `comp.network`,
+    /// `subnet`, `layer.ref`) and returns the innermost structured
+    /// [`ProcessorError`], if the failing processor emitted one
+    /// (`SWEEP-5-06`, `MED-MED-13`).
+    pub fn processor_error(&self) -> Option<&ProcessorError> {
+        match self {
+            Self::ProcessFailed { source, .. } => {
+                if let Some(inner) = source.downcast_ref::<EvalError>() {
+                    return inner.processor_error();
+                }
+                source.downcast_ref::<ProcessorError>()
+            }
+            _ => None,
+        }
+    }
+
+    /// Formats this error with the full cause chain and with node IDs resolved
+    /// to human-readable layer names and node type keys from `doc`
+    /// (`SWEEP-5-06`, `MED-CORE-14`).
+    pub fn describe_in_document(
+        &self,
+        doc: &Document,
+        comp: Option<&crate::composition::Composition>,
+        compiled: Option<&Graph>,
+    ) -> String {
+        let mut scopes: Vec<String> = Vec::new();
+        let mut current = self;
+        let mut current_graph: Option<&Graph> = compiled;
+
+        loop {
+            match current {
+                Self::ProcessFailed { node, source } => {
+                    // Synthetic shell node (comp.network / transform / opacity / matte / merge).
+                    if let Some((comp_id, layer_id, role)) =
+                        crate::composition::compile::decode_deterministic_node_id(*node)
+                        && let Some(layer) = doc
+                            .get_composition(comp_id)
+                            .map(Arc::as_ref)
+                            .or_else(|| comp.filter(|c| c.id == comp_id))
+                            .and_then(|c| c.get_layer(layer_id))
+                    {
+                        if let Some(inner) = source.downcast_ref::<EvalError>() {
+                            let scope = if role == crate::composition::compile::NodeRole::Network {
+                                format!("layer {:?}", layer.name)
+                            } else {
+                                format!("layer {:?} [{role:?}]", layer.name)
+                            };
+                            scopes.push(scope);
+                            current = inner;
+                            current_graph = Some(&layer.network);
+                            continue;
+                        }
+                        let prefix = join_scopes(&scopes);
+                        return format!(
+                            "{prefix}layer {:?} [{role:?}] ({node}): {source:#}",
+                            layer.name
+                        );
+                    }
+
+                    // Regular node inside the active graph (or searched across the document).
+                    let resolved = resolve_node_in_doc(*node, current_graph, doc, comp);
+                    if let Some(inner) = source.downcast_ref::<EvalError>() {
+                        if let Some((layer_name, found)) = resolved {
+                            if let Some(name) = layer_name {
+                                let tag = format!("layer {name:?}");
+                                if scopes.last().is_none_or(|last| last != &tag) {
+                                    scopes.push(tag);
+                                }
+                            }
+                            if let Some(sub) = found.subnet.as_deref() {
+                                scopes.push(format!("subnet {}", format_node_identity(found)));
+                                current_graph = Some(sub);
+                            } else {
+                                scopes.push(format!("node {}", format_node_identity(found)));
+                                current_graph = None;
+                            }
+                        } else {
+                            scopes.push(format!("node {node}"));
+                            current_graph = None;
+                        }
+                        current = inner;
+                        continue;
+                    }
+
+                    if let Some((layer_name, found)) = resolved {
+                        if let Some(name) = layer_name {
+                            let tag = format!("layer {name:?}");
+                            if scopes.last().is_none_or(|last| last != &tag) {
+                                scopes.push(tag);
+                            }
+                        }
+                        let prefix = join_scopes(&scopes);
+                        return format!("{prefix}node {}: {source:#}", format_node_identity(found));
+                    }
+
+                    let prefix = join_scopes(&scopes);
+                    return format!("{prefix}processing failed for node {node}: {source:#}");
+                }
+                Self::CycleDetected(node)
+                | Self::DepthLimitExceeded { node, .. }
+                | Self::MissingProcessor(node)
+                | Self::NodeNotFound(node)
+                | Self::Cancelled(node) => {
+                    if let Some((layer_name, found)) =
+                        resolve_node_in_doc(*node, current_graph, doc, comp)
+                    {
+                        if let Some(name) = layer_name {
+                            let tag = format!("layer {name:?}");
+                            if scopes.last().is_none_or(|last| last != &tag) {
+                                scopes.push(tag);
+                            }
+                        }
+                        let prefix = join_scopes(&scopes);
+                        return format!("{prefix}{current} [{}]", format_node_identity(found));
+                    }
+                    let prefix = join_scopes(&scopes);
+                    return format!("{prefix}{current}");
+                }
+            }
+        }
+    }
+}
+
+fn join_scopes(scopes: &[String]) -> String {
+    if scopes.is_empty() {
+        String::new()
+    } else {
+        format!("{}, ", scopes.join(", "))
+    }
+}
+
+fn format_node_identity(node: &Node) -> String {
+    match node.metadata.label.as_deref() {
+        Some(label) if !label.is_empty() && label != node.type_key => {
+            format!("{label:?} [{}] ({})", node.type_key, node.id)
+        }
+        _ => format!("{} ({})", node.type_key, node.id),
+    }
+}
+
+fn find_node_recursive(graph: &Graph, id: NodeId) -> Option<&Node> {
+    if let Some(node) = graph.node(id) {
+        return Some(node);
+    }
+    for node in graph.nodes() {
+        if let Some(sub) = node.subnet.as_deref()
+            && let Some(found) = find_node_recursive(sub, id)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn resolve_node_in_doc<'a>(
+    id: NodeId,
+    current_graph: Option<&'a Graph>,
+    doc: &'a Document,
+    comp: Option<&'a crate::composition::Composition>,
+) -> Option<(Option<&'a str>, &'a Node)> {
+    if let Some(graph) = current_graph
+        && let Some(node) = find_node_recursive(graph, id)
+    {
+        return Some((None, node));
+    }
+    if let Some(c) = comp {
+        for layer in &c.layers {
+            if let Some(node) = find_node_recursive(&layer.network, id) {
+                return Some((Some(layer.name.as_str()), node));
+            }
+        }
+    }
+    for c in doc.compositions.values() {
+        for layer in &c.layers {
+            if let Some(node) = find_node_recursive(&layer.network, id) {
+                return Some((Some(layer.name.as_str()), node));
+            }
+        }
+    }
+    None
 }
 
 // ===========================================================================
@@ -10868,5 +11071,79 @@ mod tests {
         // Two nodes, two pulls, both hits — the pass-through included.
         assert_eq!(stats.pulls(), 2);
         assert_eq!(stats.hits, 2);
+    }
+
+    #[test]
+    fn processor_error_downcasts_through_nested_process_failed_frames() {
+        let leaf = EvalError::ProcessFailed {
+            node: NodeId::new(10),
+            source: anyhow::Error::new(ProcessorError::GpuOutOfMemory {
+                detail: "texture pool exhausted".into(),
+            }),
+        };
+        let outer = EvalError::ProcessFailed {
+            node: NodeId::new(99),
+            source: anyhow::Error::new(leaf),
+        };
+        assert!(matches!(
+            outer.processor_error(),
+            Some(ProcessorError::GpuOutOfMemory { detail }) if detail == "texture pool exhausted"
+        ));
+        assert!(
+            outer.to_string().contains("texture pool exhausted"),
+            "Display must include chained cause: {outer}"
+        );
+    }
+
+    #[test]
+    fn describe_in_document_resolves_layer_name_node_type_and_root_cause() {
+        let comp_id = CompId::new(1);
+        let layer_id = LayerId::new(2);
+        let merge_id = NodeId::new(42);
+        let net = Graph::new()
+            .add_node(Node::new(merge_id, "geometry.merge"))
+            .unwrap();
+        let layer = crate::composition::Layer::new(layer_id, "Two Scatters", net);
+        let comp = crate::composition::Composition::new(
+            comp_id,
+            "Main",
+            (64, 64),
+            FrameRate::new(24, 1),
+            100,
+        )
+        .add_layer(layer);
+        let doc = Document::default().with_composition(comp.clone());
+
+        let inner = EvalError::ProcessFailed {
+            node: merge_id,
+            source: anyhow::Error::new(ProcessorError::InvalidParameter {
+                param: "geometry".into(),
+                detail: "geometry.merge: merging two distinct instance sources is unsupported"
+                    .into(),
+            }),
+        };
+        let shell_node = crate::composition::compile::deterministic_node_id(
+            comp_id,
+            layer_id,
+            crate::composition::compile::NodeRole::Network,
+        );
+        let outer = EvalError::ProcessFailed {
+            node: shell_node,
+            source: anyhow::Error::new(inner),
+        };
+
+        let described = outer.describe_in_document(&doc, Some(&comp), None);
+        assert!(
+            described.contains("Two Scatters"),
+            "must name the failing layer: {described}"
+        );
+        assert!(
+            described.contains("geometry.merge"),
+            "must name the failing node type: {described}"
+        );
+        assert!(
+            described.contains("merging two distinct instance sources is unsupported"),
+            "must include the root cause message: {described}"
+        );
     }
 }

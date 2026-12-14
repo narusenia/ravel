@@ -86,7 +86,7 @@ pub enum AudioServiceEvent {
     /// A decoded asset could not be prepared for playback.
     ///
     /// `asset` is the asset's **display name**, not its
-    /// [`AssetId`](ravel_core::id::AssetId): the payload ends up in a
+    /// [`AssetId`]: the payload ends up in a
     /// notification the user reads, and an id is a number they cannot connect
     /// to a file.
     PreparationFailed { asset: String, error: String },
@@ -642,7 +642,7 @@ impl AudioService {
     /// Forget everything derived from these assets' files: the file behind
     /// them was overwritten in place, so the same path now holds other audio.
     ///
-    /// [`Self::drop_superseded`] cannot see this — the key carries the path
+    /// `Self::drop_superseded` cannot see this — the key carries the path
     /// and the path did not change — so the buffer, the failure entry, the
     /// pending slot (its running decode read the old bytes) and the track
     /// already in the mixer all go by asset id. The next [`Self::sync`] finds

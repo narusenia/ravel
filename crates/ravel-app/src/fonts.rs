@@ -9,7 +9,7 @@
 //! texts travel with the files in `assets/fonts/`.
 //!
 //! **This module owns the bytes; `ravel_widgets::fonts` owns the families.**
-//! The two primary family names are tokens, so building a [`Font`] from them
+//! The two primary family names are tokens, so building a [`Font`](gpui::Font) from them
 //! belongs where the widgets can reach it — and the parameter editors that
 //! shape their own text now live in that crate. Everything it exposes is
 //! re-exported below, so a panel's `crate::fonts::mono_font(cx)` is unchanged.

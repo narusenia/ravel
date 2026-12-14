@@ -8,14 +8,14 @@
 //!
 //! - **It asks for no evaluation.** A trajectory is two animation channels read
 //!   at a list of frames, which is a document reading — nothing about it needs
-//!   the evaluator, and returning an [`EvalTarget`] would add a scoped target
+//!   the evaluator, and returning an [`EvalTarget`](super::overlay::EvalTarget) would add a scoped target
 //!   per selected layer to every viewer request for a picture that does not
 //!   depend on one. [`ViewerOverlay::eval_targets`] therefore stays the trait
 //!   default, and a test pins that.
 //! - **Bounded work.** The polyline spans the layer's whole display interval,
 //!   which can be tens of thousands of frames, so the frames sampled are strided
 //!   down to [`MAX_MOTION_SAMPLES`]. The keys are capped the same way.
-//! - **Drawing and grabbing share one resolution.** [`MotionPath::resolve`]
+//! - **Drawing and grabbing share one resolution.** `MotionPath::resolve`
 //!   produces the sampled polyline and the key points once; `paint`, `handles`
 //!   and `drag` all read that, so a key cannot be drawn where it cannot be
 //!   grabbed.

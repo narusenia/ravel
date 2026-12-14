@@ -81,7 +81,7 @@ pub trait Field: Send + Sync {
     ///
     /// Feeds [`FieldValue`]'s `NodeData::byte_size`, and through it the cache
     /// budget. **No default implementation**, for the same reason
-    /// [`crate::types::NodeData::byte_size`] has none: a default of `0` is a
+    /// [`ravel_core::types::NodeData::byte_size`] has none: a default of `0` is a
     /// silent under-count, and a field that carries a source expression or
     /// wraps another field is not free. Combinators recurse into their
     /// operands.
@@ -912,7 +912,7 @@ impl RampField {
     /// is the degenerate case: the normalization has no width, so the field
     /// becomes a hard step at that value — everything below reads the first
     /// stop, everything at or above the last. That mirrors what
-    /// [`smooth_falloff`] does with a zero-width radius band rather than
+    /// `smooth_falloff` does with a zero-width radius band rather than
     /// dividing by zero and sampling `NaN`.
     pub fn with_range(mut self, in_min: f32, in_max: f32) -> Self {
         self.in_min = in_min;
@@ -1126,7 +1126,7 @@ impl ExpressionField {
     }
 
     /// Whether sampling this field answers differently as the frame moves
-    /// (see [`Dependencies::references_time_axis`](crate::expression::Dependencies::references_time_axis)).
+    /// (see [`Dependencies::references_time_axis`](ravel_core::expression::Dependencies::references_time_axis)).
     ///
     /// **The node emitting this field must report the answer as its own time
     /// dependence.** A `FieldValue` is a lazy object: the same one is produced

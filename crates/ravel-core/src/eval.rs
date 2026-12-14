@@ -46,7 +46,7 @@
 //!   is set skips `process` and yields, per output port, the value of the
 //!   first connected non-parameter input port that accepts the port's data
 //!   type (single-output nodes yield the value directly, multi-output nodes
-//!   a [`PortRecord`]; see [`bypass_passthrough_plan`]). Only the inputs the
+//!   a [`PortRecord`]; see `bypass_passthrough_plan`). Only the inputs the
 //!   pass-through actually uses are pulled: unused inputs and parameter
 //!   sources are never evaluated, so their failure cannot fail the bypass.
 //!   A node with no type-matching connected input for some output port is
@@ -1583,7 +1583,7 @@ pub enum CacheMiss {
     PrecisionInsufficient,
     /// A network interface node whose scope was re-entered with a different
     /// value bound to one of its output ports. Bindings are values rather
-    /// than context, so they cannot live in [`CacheIdentity`]; keeping the
+    /// than context, so they cannot live in `CacheIdentity`; keeping the
     /// reason distinct is what lets the interface node report freshness per
     /// output port instead of poisoning every consumer (MED-CORE-02).
     BindingsChanged,
@@ -2852,7 +2852,7 @@ impl Evaluator {
     /// That composition filter is the whole answer only for a reader that
     /// cannot name a composition other than its own, which `layer.ref` and
     /// `layer.info` cannot. `comp.info` can, so its target **is** resolved —
-    /// see [`names_an_edited_composition`].
+    /// see `names_an_edited_composition`.
     ///
     /// [`InvalidationHint::Shell`]: crate::runtime::InvalidationHint::Shell
     pub fn invalidate_shell_readers(&mut self, scopes: &[ShellScope]) {

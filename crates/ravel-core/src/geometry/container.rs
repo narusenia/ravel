@@ -323,7 +323,7 @@ impl InstanceSource {
 /// similarly).
 ///
 /// One constant for the whole instance model: `rasterize` stops drawing at
-/// this depth and [`ops::expand_instances`](super::ops::expand_instances)
+/// this depth and `ravel_geometry::ops::expand_instances`
 /// stops flattening at it, so a nesting too deep to draw is also one too deep
 /// to convert — the picture and the geometry agree about what exists.
 pub const MAX_INSTANCE_DEPTH: u32 = 4;
@@ -333,7 +333,7 @@ pub const MAX_INSTANCE_DEPTH: u32 = 4;
 ///
 /// The single definition of that composition, because every consumer has to
 /// agree on it exactly. `rasterize` reads it per instance while it draws,
-/// [`ops::expand_instances`](super::ops::expand_instances) bakes it into the
+/// `ravel_geometry::ops::expand_instances` bakes it into the
 /// points when an instance geometry is flattened into one geometry, and
 /// `drawn_bounds` measures with it; a text drawn as instances and the same
 /// text converted to paths have to land on the same pixels.
@@ -399,7 +399,7 @@ impl InstanceTransform {
     ///
     /// The exact composition of the two affine maps: the linear parts are
     /// multiplied as 2×2 matrices and the product is decomposed back into
-    /// `rot` / `scale` / `shear` by one function ([`Self::decompose`]), so
+    /// `rot` / `scale` / `shear` by one function (`Self::decompose`), so
     /// `compose(outer, inner).apply(p) == outer.apply(inner.apply(p))` for
     /// every pair, singular ones included. Where the older per-field formula
     /// (`rot` adds, `scale` multiplies) was already exact — an outer scale
@@ -1106,7 +1106,7 @@ impl Geometry {
     /// geometry reports the extent of its projection — depth is a
     /// `scene.render` concern, not a container one.
     ///
-    /// The Point domain's part of [`ops::drawn_bounds`](super::ops::drawn_bounds),
+    /// The Point domain's part of `ravel_geometry::ops::drawn_bounds`,
     /// which is why the module next door can see it: a geometry's full extent
     /// is this unioned with what its instances stamp, and only one of the two
     /// needs the `P` column.
@@ -1194,7 +1194,7 @@ impl NodeData for Geometry {
 }
 
 impl GeometricData for Geometry {
-    /// Everything the geometry draws, via [`ops::drawn_bounds`](super::ops::drawn_bounds)
+    /// Everything the geometry draws, via `ravel_geometry::ops::drawn_bounds`
     /// — the one definition of a geometry's extent, shared with the Viewer's
     /// bbox overlay.
     ///

@@ -8,7 +8,7 @@
 //! moved, and removed here; the host owns the document write and the undo
 //! granularity (live [`ParamCurveEvent::Change`] during a drag, one
 //! [`ParamCurveEvent::Commit`] per gesture — the same contract as
-//! [`ScrubEvent`](super::ScrubEvent)).
+//! [`ScrubEvent`]).
 //!
 //! # Why this is not `widgets/curve_editor.rs`
 //!

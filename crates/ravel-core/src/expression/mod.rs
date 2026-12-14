@@ -51,7 +51,7 @@
 //! Both callers evaluate through this module:
 //! [`ChannelSource::Expression`](crate::animation::ChannelSource::Expression)
 //! (EXPR-2) and
-//! [`ExpressionField`](crate::geometry::ExpressionField) (EXPR-5). Attribute
+//! `ravel_geometry::ExpressionField` (EXPR-5). Attribute
 //! *values* still come from whoever calls [`Program::evaluate_with`], and the
 //! only binding that exists today is the position an expression field reads
 //! from the domain it samples. Naming any other attribute is refused there

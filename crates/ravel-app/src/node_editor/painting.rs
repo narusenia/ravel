@@ -120,7 +120,7 @@ const HEADER_ICON_SIZES: [f32; 5] = [8.0, 12.0, 16.0, 24.0, 32.0];
 const HEADER_ICON_MIN_PX: f32 = 6.0;
 
 /// Atlas-friendly size for the header glyph at `zoom`, or `None` when the
-/// glyph would be too small to read. Snapping to [`HEADER_ICON_SIZES`]
+/// glyph would be too small to read. Snapping to `HEADER_ICON_SIZES`
 /// bounds the number of sprite-atlas entries a zoom session creates.
 pub fn quantized_header_icon_size(zoom: f32) -> Option<f32> {
     quantize_icon_px(BASE_HEADER_ICON * zoom)
@@ -147,7 +147,7 @@ fn quantize_icon_px(raw: f32) -> Option<f32> {
 /// How many parameter rows a node body shows — `0` when the values are
 /// hidden, whatever the node holds.
 ///
-/// [`compute_node_size`] and [`paint_single_node`] both go through this, which
+/// [`compute_node_size`] and `paint_single_node` both go through this, which
 /// is the whole point: a body painted with rows the height did not reserve
 /// spills over the node below it, and a height that reserved rows nobody
 /// painted moves every port's hit target down by rows that are not there

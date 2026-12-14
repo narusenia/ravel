@@ -357,23 +357,56 @@ fn set_bool_param(node: &mut Node, key: &str, value: bool) {
 
 struct WallStats {
     iterations: usize,
-    mean: Duration,
-    min: Duration,
-    max: Duration,
+    mean: Option<Duration>,
+    min: Option<Duration>,
+    max: Option<Duration>,
 }
 
 fn wall_stats(samples: &[Duration]) -> WallStats {
+    if samples.is_empty() {
+        return WallStats {
+            iterations: 0,
+            mean: None,
+            min: None,
+            max: None,
+        };
+    }
     let total: Duration = samples.iter().sum();
     WallStats {
         iterations: samples.len(),
-        mean: total / samples.len().max(1) as u32,
-        min: samples.iter().min().copied().unwrap_or_default(),
-        max: samples.iter().max().copied().unwrap_or_default(),
+        mean: Some(total / samples.len() as u32),
+        min: samples.iter().min().copied(),
+        max: samples.iter().max().copied(),
     }
 }
 
 fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
+}
+
+fn format_opt_ms(d: Option<Duration>) -> String {
+    match d {
+        Some(d) => format!("{:.2} ms", ms(d)),
+        None => "N/A".to_string(),
+    }
+}
+
+fn format_mean_ms(total: Duration, calls: u64) -> String {
+    if calls == 0 {
+        "N/A".to_string()
+    } else {
+        format!("{:.3}", ms(total) / calls as f64)
+    }
+}
+
+/// Format a per-successful-evaluation average without inventing a denominator
+/// of `1` when zero evaluations succeeded (`LOW-GPU-05` / `SWEEP-5-11`).
+fn format_per_eval(count: u64, successful_evals: u64) -> String {
+    if successful_evals == 0 {
+        "N/A".to_string()
+    } else {
+        format!("{:.2}", count as f64 / successful_evals as f64)
+    }
 }
 
 fn report(
@@ -384,10 +417,10 @@ fn report(
 ) {
     println!("\n## {scenario}");
     println!(
-        "wall/iter: mean {:.2} ms, min {:.2} ms, max {:.2} ms ({} iters)",
-        ms(wall.mean),
-        ms(wall.min),
-        ms(wall.max),
+        "wall/iter: mean {}, min {}, max {} ({} iters)",
+        format_opt_ms(wall.mean),
+        format_opt_ms(wall.min),
+        format_opt_ms(wall.max),
         wall.iterations
     );
     println!(
@@ -403,10 +436,10 @@ fn report(
     println!("|------|-------|----------|---------|");
     for (key, agg) in timings {
         println!(
-            "| {key} | {} | {:.2} | {:.3} |",
+            "| {key} | {} | {:.2} | {} |",
             agg.calls,
             ms(agg.total),
-            ms(agg.total) / agg.calls.max(1) as f64
+            format_mean_ms(agg.total, agg.calls)
         );
     }
 }
@@ -1556,12 +1589,12 @@ fn main() -> anyhow::Result<()> {
             evaluations
         );
         println!(
-            "dispatch submits: {} ({:.2} / completed evaluation), \
-             recorded passes: {} ({:.2} / completed evaluation)",
+            "dispatch submits: {} ({} / successful evaluation), \
+             recorded passes: {} ({} / successful evaluation)",
             dispatch.submits,
-            dispatch.submits as f64 / evaluations.max(1) as f64,
+            format_per_eval(dispatch.submits, evaluations as u64),
             dispatch.dispatches,
-            dispatch.dispatches as f64 / evaluations.max(1) as f64
+            format_per_eval(dispatch.dispatches, evaluations as u64)
         );
     }
 
@@ -1654,12 +1687,12 @@ fn main() -> anyhow::Result<()> {
         );
         let dispatch = before_dispatch.delta(&gpu.dispatch_stats());
         println!(
-            "dispatch submits: {} ({:.2} / completed evaluation), \
-             recorded passes: {} ({:.2} / completed evaluation)",
+            "dispatch submits: {} ({} / successful evaluation), \
+             recorded passes: {} ({} / successful evaluation)",
             dispatch.submits,
-            dispatch.submits as f64 / evals.max(1) as f64,
+            format_per_eval(dispatch.submits, evals),
             dispatch.dispatches,
-            dispatch.dispatches as f64 / evals.max(1) as f64
+            format_per_eval(dispatch.dispatches, evals)
         );
     }
 
@@ -1738,9 +1771,9 @@ fn main() -> anyhow::Result<()> {
                 let wall = wall_stats(&samples);
                 let spans = timings.drain();
                 summary.push(format!(
-                    "| {} | {count} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} |",
+                    "| {} | {count} | {} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} |",
                     stage.tag(),
-                    ms(wall.mean),
+                    format_opt_ms(wall.mean),
                     node_process_ms(&spans, frames),
                     span_ms(&spans, "raster_flatten", frames),
                     span_ms(&spans, "raster_upload", frames),
@@ -1828,9 +1861,9 @@ fn main() -> anyhow::Result<()> {
                         state.step(time);
                     }
                 });
-                isolated.push(ms(wall_stats(&samples).mean));
+                isolated.push(format_opt_ms(wall_stats(&samples).mean));
             }
-            println!("| {count} | {:.2} | {:.2} |", isolated[0], isolated[1]);
+            println!("| {count} | {} | {} |", isolated[0], isolated[1]);
         }
 
         let mut summary = Vec::new();
@@ -1865,9 +1898,9 @@ fn main() -> anyhow::Result<()> {
                 // vertices.
                 let upload_mb = (state.count() * 64) as f64 / 1e6;
                 summary.push(format!(
-                    "| {count} | {} | {:.2} | {:.2} | {:.2} | {:.2} | {:.1} | {:.0} |",
+                    "| {count} | {} | {} | {:.2} | {:.2} | {:.2} | {:.1} | {:.0} |",
                     if parallel { "rayon" } else { "serial" },
-                    ms(wall.mean),
+                    format_opt_ms(wall.mean),
                     step_ms,
                     span_ms(&spans, "raster_flatten", PARTICLE_FRAMES),
                     upload_ms,
@@ -1983,12 +2016,12 @@ fn main() -> anyhow::Result<()> {
             }
 
             println!(
-                "| {width}x{height} | {:.1} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.1} | \
+                "| {width}x{height} | {:.1} | {} | {} | {} | {:.2} | {:.2} | {:.1} | \
                  {staging} |",
                 frame_bytes as f64 / 1e6,
-                ms(wall.mean),
-                ms(wall.min),
-                ms(wall.max),
+                format_opt_ms(wall.mean),
+                format_opt_ms(wall.min),
+                format_opt_ms(wall.max),
                 ms(gpu_total) / READBACK_FRAMES as f64,
                 ms(cpu_total) / READBACK_FRAMES as f64,
                 checks as f64 / READBACK_FRAMES as f64,
@@ -2071,13 +2104,13 @@ fn main() -> anyhow::Result<()> {
             let submits = before_dispatch.delta(&gpu.dispatch_stats()).submits;
             let frames = VIEWER_PATH_FRAMES as f64;
             println!(
-                "| {width}x{height} | {} | {:.1} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} \
+                "| {width}x{height} | {} | {:.1} | {} | {} | {} | {:.2} | {:.2} \
                  | {:.2} |",
                 wall.iterations,
                 ((width as usize) * (height as usize) * 16) as f64 / 1e6,
-                ms(wall.mean),
-                ms(wall.min),
-                ms(wall.max),
+                format_opt_ms(wall.mean),
+                format_opt_ms(wall.min),
+                format_opt_ms(wall.max),
                 ms(readback_total) / frames,
                 submits as f64 / frames,
                 transfers.readbacks as f64 / frames,
@@ -2102,8 +2135,8 @@ fn main() -> anyhow::Result<()> {
         let wall = wall_stats(&samples);
         println!("\n## paint proxy: run-merge scan of merge output (512x512)");
         println!(
-            "scan wall/iter: mean {:.2} ms (quads {quads}; GPUI paint_quad cost excluded)",
-            ms(wall.mean)
+            "scan wall/iter: mean {} (quads {quads}; GPUI paint_quad cost excluded)",
+            format_opt_ms(wall.mean)
         );
     }
 
@@ -2230,4 +2263,32 @@ fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zero_successful_evaluations_reports_na_instead_of_faking_denominator_one() {
+        assert_eq!(format_per_eval(0, 0), "N/A");
+        assert_eq!(format_per_eval(42, 0), "N/A");
+        assert_eq!(format_per_eval(42, 1), "42.00");
+        assert_eq!(format_per_eval(42, 3), "14.00");
+        assert_ne!(
+            format_per_eval(42, 0),
+            format_per_eval(42, 1),
+            "an all-failed run (0 successful evals) must never format like 1 successful eval"
+        );
+
+        assert_eq!(format_mean_ms(Duration::from_millis(12), 0), "N/A");
+        assert_eq!(format_mean_ms(Duration::from_millis(12), 4), "3.000");
+
+        let empty = wall_stats(&[]);
+        assert_eq!(empty.iterations, 0);
+        assert_eq!(empty.mean, None);
+        assert_eq!(empty.min, None);
+        assert_eq!(empty.max, None);
+        assert_eq!(format_opt_ms(empty.mean), "N/A");
+    }
 }

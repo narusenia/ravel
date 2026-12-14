@@ -6,7 +6,7 @@
 //! selected node, one row per element and one column per attribute.
 //!
 //! The panel owns no evaluation of its own. The selection declares its target
-//! through [`super::selected_node_eval_target`] and
+//! through `super::selected_node_eval_target` and
 //! `project_state::scoped_eval_targets` folds it into the Viewer's request, so
 //! the value read here is the one the frame on screen was built from. What it
 //! reads is [`EvalResults`], keyed by `(path, node)` — never by `NodeId` alone,

@@ -100,7 +100,7 @@ const LAYER_TARGET_TYPE_KEYS: &[&str] = &[LAYER_REF_TYPE_KEY, LAYER_INFO_TYPE_KE
 ///   candidates.
 /// - `layer.ref`'s `layer` is a **`String`** holding a raw [`LayerId`] as
 ///   decimal digits (`.ravprj` v13 — see
-///   [`layer_ref_upgrade`](super::layer_ref_upgrade)), so the Properties row
+///   `layer_ref_upgrade`), so the Properties row
 ///   can offer named candidates.
 /// - a media node's `asset_id` is a **`String`** holding a raw
 ///   [`AssetId`](crate::id::AssetId). Re-typing it to
@@ -342,7 +342,7 @@ pub fn validate_layer_ref_cycles(comp: &Composition) -> Result<(), ValidationErr
 /// through either.
 ///
 /// Runs at the same validation layer as [`validate_layer_ref_cycles`] and
-/// [`validate_precomp_cycles`], and shares their walk ([`first_layer_cycle`]).
+/// [`validate_precomp_cycles`], and shares their walk (`first_layer_cycle`).
 ///
 /// # Why `comp.info` is not in this
 ///

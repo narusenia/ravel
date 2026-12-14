@@ -30,7 +30,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
-/// [`write`] with the publication step injected, so a test can fail between
+/// [`write()`] with the publication step injected, so a test can fail between
 /// the synced temporary file and the name swap.
 pub fn write_with(
     path: &Path,
@@ -94,7 +94,7 @@ impl TemporaryFile {
     }
 
     /// Publish the synced temporary file under `destination`. This is what
-    /// [`write`] hands to [`write_with`]; a caller that injects its own
+    /// [`write()`] hands to [`write_with`]; a caller that injects its own
     /// publication step calls it to succeed.
     pub fn persist(mut self, destination: &Path) -> std::io::Result<()> {
         // Windows cannot replace a destination while our std File handle is

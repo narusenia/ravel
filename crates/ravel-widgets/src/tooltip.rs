@@ -13,7 +13,7 @@
 //! - [`Tooltip`] is the **popup's content**: the text, and the Escape state
 //!   machine. The floating surface around it — the raised surface, the 1px
 //!   border, the type — is dressed by the overlay's renderer
-//!   ([`render_popup`]), so every tooltip in the window reads the tokens
+//!   (`render_popup`), so every tooltip in the window reads the tokens
 //!   through one path;
 //! - [`TooltipExt::ravel_tooltip`] is the **trigger side**: it records its own
 //!   bounds during prepaint and asks the window's overlay to show or hide.
@@ -80,7 +80,7 @@ use crate::theme::ActiveTokens as _;
 /// `TooltipOverlay`, so Ravel cannot set it; what this const does is *record*
 /// the value the overlay actually uses, because 500ms is a decision
 /// `docs/implementation/M5-ux/ui-component-layer.md` states and the gallery
-/// caption quotes. [`tests::the_delay_is_the_one_the_shared_overlay_pays`]
+/// caption quotes. `tests::the_delay_is_the_one_the_shared_overlay_pays`
 /// fails if the two ever disagree.
 pub const SHOW_DELAY: Duration = Duration::from_millis(500);
 

@@ -28,16 +28,16 @@
 //! # Emission
 //!
 //! The emitter input is any geometry; where a particle is born is sampled from
-//! it ([`Emitter`]): along the first path by arc length, or at a point or
+//! it (`Emitter`): along the first path by arc length, or at a point or
 //! instance position. Every attribute the emitter row carries (`Cd`,
 //! `pscale`, …) is inherited, except the ones the simulation owns
-//! ([`SIMULATED`]). Nothing wired emits from the origin; a wired emitter with
+//! (`SIMULATED`). Nothing wired emits from the origin; a wired emitter with
 //! nothing to emit from emits nothing and is not an error.
 //!
 //! # Forces
 //!
 //! Every field wired to the `force` group is sampled **once per frame, as a
-//! batch, at the positions of the live particles** ([`Forces`]), with the
+//! batch, at the positions of the live particles** (`Forces`), with the
 //! particles' own attributes on offer (`field.attribute("age")` works). What
 //! the field answers is an acceleration in pixels per second squared: a scalar
 //! field is a magnitude along `force_direction`, a `Vec2` field is the

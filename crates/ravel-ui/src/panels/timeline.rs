@@ -199,6 +199,12 @@ impl TimelinePanel {
             .map(|comp| channel_refs(comp, &self.registry))
             .unwrap_or_default();
         self.composition = comp;
+        if let Some(ref comp) = self.composition {
+            let max_frame = comp.duration_frames.saturating_sub(1);
+            if self.playhead > max_frame {
+                self.playhead = max_frame;
+            }
+        }
         self.selected_channels
             .retain(|channel| valid_channels.contains(channel));
         // The marks describe the composition that just went away. A switch

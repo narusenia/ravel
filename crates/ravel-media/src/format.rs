@@ -5,7 +5,7 @@
 //!
 //! For quick checks, use [`ravel_core::media::detect_format`] (pure Rust,
 //! extension-only).  For robust detection with codec identification, use
-//! [`probe`] which delegates to FFmpeg's `avformat_open_input` +
+//! `probe` which delegates to FFmpeg's `avformat_open_input` +
 //! `avformat_find_stream_info`.
 
 use std::path::Path;

@@ -384,7 +384,7 @@ pub fn param_group_titles(node: &Node, registry: &NodeRegistry) -> Vec<(String, 
 /// What a mode row says when its stored spelling is animated.
 ///
 /// The whole value is the locale key, the shape
-/// [`no_candidates_reason`] already uses: the row names a *state* instead of
+/// `no_candidates_reason` already uses: the row names a *state* instead of
 /// carrying data, and this crate cannot translate, so the host resolves it at
 /// the display boundary (`read_only_value`). A `value ← reason` row would not
 /// work here — that suffix is never translated, because on a driven row it is
@@ -583,7 +583,7 @@ fn param_field(
 /// Build the parameter sections of a node, sampling animated channels at
 /// `frame` (the owning layer's local frame).
 ///
-/// One section per display group ([`grouped_params`]); a node whose type
+/// One section per display group (`grouped_params`); a node whose type
 /// declares no groups gets the single section it always had.
 pub fn node_params_sections(
     node: &Node,
@@ -703,7 +703,7 @@ pub fn node_ports_section(
 ///
 /// `ctx` reaches two sections and nothing else: its `network` half picks the
 /// port type menu ([`node_ports_section`]), and its composition / owner half
-/// resolves contextual parameter candidates ([`string_field`]). Every other
+/// resolves contextual parameter candidates (`string_field`). Every other
 /// section is the same wherever the network sits.
 pub fn sections_for_node(
     node: &Node,

@@ -37,7 +37,7 @@ impl DocumentState {
     }
 
     /// Whether the live document currently holds uncommitted mid-gesture
-    /// updates from [`ProjectState::apply_document`].
+    /// updates from [`ProjectState::apply_document`](super::ProjectState::apply_document).
     pub fn has_uncommitted_gesture(&self) -> bool {
         self.store.has_uncommitted_gesture()
     }
@@ -77,6 +77,24 @@ impl DocumentState {
         self.store.commit(document);
         self.revision = self.revision.wrapping_add(1);
         cx.notify();
+    }
+
+    /// Returns `(committed, live_changed)`: `committed` is `true` when a new
+    /// undo step was recorded; `live_changed` is `true` when the live preview
+    /// differed from `document` (for instance a mid-gesture preview snapped
+    /// back to the committed baseline on release) so observers still repaint.
+    pub(super) fn commit_if_changed(
+        &mut self,
+        document: Document,
+        cx: &mut Context<Self>,
+    ) -> (bool, bool) {
+        let live_changed = self.store.document() != &document;
+        let committed = self.store.commit_if_changed(document);
+        if committed || live_changed {
+            self.revision = self.revision.wrapping_add(1);
+            cx.notify();
+        }
+        (committed, live_changed)
     }
 
     pub(super) fn revert(&mut self, cx: &mut Context<Self>) -> bool {

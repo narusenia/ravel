@@ -16,7 +16,7 @@
 //!
 //! - There is no `auto_grow` on `EditorState`: the height is the frame's, one
 //!   row for now.
-//! - `submit_on_enter(true)`: Enter emits [`InputEvent::PressEnter`] and inserts
+//! - `submit_on_enter(true)`: Enter emits [`InputEvent::PressEnter`](crate::InputEvent::PressEnter) and inserts
 //!   no newline. Shift+Enter and paste still would, so the field catches those
 //!   two (below) and keeps to one row.
 //! - `InputHighlighter::update` sees the full text once per edit and `styles`

@@ -131,7 +131,7 @@ fn property_rows_display_translated_text_with_their_count() {
     }
 
     ravel_i18n::set_locale("en").expect("en catalog is shipped");
-    assert_eq!(read_only_value(&source), "Network (1 nodes)");
+    assert_eq!(read_only_value(&source), "Network (1 node)");
     assert_eq!(read_only_value(&duration), "300 frames");
     assert_eq!(read_only_value(SOURCE_NULL), "Null");
     assert_eq!(read_only_value(SOURCE_AUDIO), "Audio");
@@ -586,4 +586,96 @@ fn the_playback_status_line_translates_every_element_it_shows() {
         );
     }
     ravel_i18n::set_locale("en").expect("en catalog is shipped");
+}
+
+/// Every English locale key carrying `{count}` (or `{frames}`) follows the
+/// `*_one` singular convention (`LOW-APP-28` / `SWEEP-5-15`):
+///
+/// - No `(s)` parenthetical plural hacks remain in `en.toml`.
+/// - Every pluralized count key has a matching `*_one` sibling.
+/// - `translate_count` produces grammatical singular for `1` and plural for `2`
+///   in English, while Japanese stays Japanese for both `1` and `2` without
+///   needing duplicate `*_one` keys.
+#[test]
+fn every_count_key_follows_singular_plural_convention() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    init_i18n();
+
+    fn collect_keys(table: &toml::Table, prefix: &str, out: &mut Vec<(String, String)>) {
+        for (k, v) in table {
+            let full = if prefix.is_empty() {
+                k.clone()
+            } else {
+                format!("{prefix}.{k}")
+            };
+            match v {
+                toml::Value::String(s) => out.push((full, s.clone())),
+                toml::Value::Table(sub) => collect_keys(sub, &full, out),
+                _ => {}
+            }
+        }
+    }
+
+    let en_path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/locales/en.toml");
+    let en_text = std::fs::read_to_string(&en_path).expect("read en.toml");
+    let en_table: toml::Table = toml::from_str(&en_text).expect("parse en.toml");
+    let mut entries = Vec::new();
+    collect_keys(&en_table, "", &mut entries);
+    let key_map: std::collections::HashMap<String, String> = entries.into_iter().collect();
+
+    // Count-neutral phrases that do not inflect a noun by count.
+    const COUNT_NEUTRAL: &[&str] = &["viewer.status_dropped"];
+
+    for (key, value) in &key_map {
+        assert!(
+            !value.contains("(s)"),
+            "en.toml key {key:?} still uses `(s)` instead of `*_one` singular form: {value:?}"
+        );
+        if key.ends_with("_one") || COUNT_NEUTRAL.contains(&key.as_str()) {
+            continue;
+        }
+        if value.contains("{count}") || value.contains("{frames}") {
+            let one_key = format!("{key}_one");
+            assert!(
+                key_map.contains_key(&one_key),
+                "en.toml count key {key:?} ({value:?}) is missing singular sibling {one_key:?}"
+            );
+        }
+    }
+
+    ravel_i18n::set_locale("en").expect("en");
+    assert_eq!(
+        ravel_i18n::translate_count("properties.value.audio_streams", 1),
+        "1 audio stream"
+    );
+    assert_eq!(
+        ravel_i18n::translate_count("properties.value.audio_streams", 2),
+        "2 audio streams"
+    );
+    assert_eq!(
+        ravel_i18n::translate_count("properties.value.duration_frames", 1),
+        "1 frame"
+    );
+    assert_eq!(
+        ravel_i18n::translate_count("properties.value.source_network", 1),
+        "Network (1 node)"
+    );
+    assert_eq!(
+        ravel_i18n::translate_count("properties.media.kind_sequence", 1),
+        "Image Sequence (1 frame)"
+    );
+
+    ravel_i18n::set_locale("ja").expect("ja");
+    let ja_one = ravel_i18n::translate_count("properties.value.audio_streams", 1);
+    assert!(
+        !ja_one.contains("audio stream"),
+        "ja must use its own base key rather than falling back to en *_one: {ja_one:?}"
+    );
+    assert!(
+        ja_one.contains('1'),
+        "ja must interpolate count: {ja_one:?}"
+    );
+
+    ravel_i18n::set_locale("en").expect("en");
 }

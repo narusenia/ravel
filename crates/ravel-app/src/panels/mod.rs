@@ -74,7 +74,7 @@ pub(crate) fn port_error_message(err: &NetworkError) -> SharedString {
 /// multi-instance focus-tracked registry of live node editors for view
 /// navigation (Outliner double-click / subnet dive).
 ///
-/// Written only from real GPUI focus events (see [`track_panel_focus`]) and
+/// Written only from real GPUI focus events (see `track_panel_focus`) and
 /// panel registration, never from click handlers.
 #[derive(Default)]
 pub struct FocusedPanelGlobal {
@@ -426,7 +426,7 @@ pub(crate) fn set_show_node_param_values(shown: bool, cx: &mut App) {
 ///
 /// Written by [`crate::playback::PlaybackController`] on the one path that
 /// publishes a position, and **only when either value changed** (see
-/// [`set_playback_status`]). Read by the Viewer's status overlay.
+/// `set_playback_status`). Read by the Viewer's status overlay.
 ///
 /// Separate from [`PlaybackPosition`] rather than two more fields on it: that
 /// struct is assembled in twenty places (tests included), each of which would
@@ -474,7 +474,7 @@ pub(crate) fn set_playback_status(playing: bool, dropped_frames: u64, cx: &mut A
 ///
 /// Written by [`crate::project_state::ProjectState`] when an evaluation
 /// completes, and **only when the ranges actually changed** (see
-/// [`set_cache_band`]).
+/// `set_cache_band`).
 ///
 /// # Why nothing observes this global
 ///
@@ -650,7 +650,7 @@ impl ViewerImage {
     /// this function allocates and wraps and performs no per-pixel colour
     /// arithmetic at all.
     ///
-    /// It is also orthogonal to `quality` and [`ViewerResolution`]: those
+    /// It is also orthogonal to `quality` and [`ViewerResolution`](ravel_ui::panels::viewer::ViewerResolution): those
     /// decide *which pixels* are evaluated, the transform decides what a pixel
     /// value means, and a value means the same thing at every resolution.
     ///

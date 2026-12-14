@@ -8,7 +8,7 @@
 //! `SelectedPropertiesTarget`) with a single atomic `Global` carrying per-slice
 //! revision numbers.
 //!
-//! Every transition runs through [`update_selection`], which compares each
+//! Every transition runs through `update_selection`, which compares each
 //! slice before and after the mutation, bumps only the revisions of slices that
 //! actually changed, and skips `cx.set_global` entirely on no-op writes. That
 //! upholds two properties by construction:

@@ -179,7 +179,7 @@ pub struct AudioSource {
     /// `default` because the field arrived after format v4, and because
     /// [`AssetId`]'s deserializer also accepts the **pre-v9 display string** a
     /// v8 document stored here — that is what lets such a document load at all
-    /// (see [`asset_legacy`]).
+    /// (see `asset_legacy`).
     #[serde(default)]
     pub asset_id: AssetId,
     /// Audio stream number inside the media container.
@@ -1471,7 +1471,7 @@ pub enum DocumentValidationError {
     /// which is UX invariant 6 (a control that does nothing must look
     /// disabled). `LayerId::next` starts at 1, so only a hand-edited file can
     /// hold one; 0 stays free for "unset", as it is for
-    /// [`AssetId`](crate::id::AssetId).
+    /// [`AssetId`].
     #[error("composition {comp} contains a layer with the reserved id {layer}")]
     ReservedLayerId { comp: CompId, layer: LayerId },
     #[error("layer {layer} references a missing {kind} layer {target}")]
@@ -2253,7 +2253,7 @@ impl Document {
 
     /// Backfill the template-declared parameters a stored node is missing in
     /// every graph of the document — the flat graph, each layer network, and
-    /// nested subnets ([`backfill_template_params`]).
+    /// nested subnets (`backfill_template_params`).
     ///
     /// Run on load, after [`Self::normalize_param_ports`]: that pass decides
     /// which *existing* ports shadow a parameter, and it must judge the
@@ -2289,7 +2289,7 @@ impl Document {
     /// a stored one.
     ///
     /// A repair that **loses a pin** is warned about
-    /// ([`warn_pins_lost_on_load`]). The same removal after a deliberate
+    /// (`warn_pins_lost_on_load`). The same removal after a deliberate
     /// `remove_custom_port` is what the user asked for and stays quiet, so the
     /// warning lives here — the one caller that knows the removal is nobody's
     /// doing — rather than in the shared branch inside
@@ -2351,7 +2351,7 @@ impl Document {
     /// `ChannelSource::NodeOutput` is sampled through the plain
     /// [`ChannelSource::evaluate`], which answers it with
     /// `ChannelSource::DEFAULT_VALUE`, and that is exactly the constant
-    /// [`Layer::clear_shell_bindings`] leaves behind.
+    /// `Layer::clear_shell_bindings` leaves behind.
     ///
     /// Every layer of a cycle loses its bindings, not one picked as the
     /// culprit: which of them "caused" it is not a question the document
@@ -3875,8 +3875,33 @@ mod tests {
         assert_eq!(again, doc, "the repair is idempotent");
     }
 
-    /// The `WARN`-level output of `f`, as text.
-    fn warnings_from(f: impl FnOnce()) -> String {
+    /// Diagnostics collected around a `WARN`-level capture (`LOW-CORE-04` / `SWEEP-5-10`).
+    struct WarningCapture {
+        output: String,
+        max_level_before: tracing::metadata::LevelFilter,
+        max_level_inside: tracing::metadata::LevelFilter,
+        warn_enabled_inside: bool,
+        thread_id: std::thread::ThreadId,
+    }
+
+    impl std::fmt::Display for WarningCapture {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(
+                f,
+                "output={:?}, max_level_before={:?}, max_level_inside={:?}, \
+                 warn_enabled_inside={}, thread_id={:?}",
+                self.output,
+                self.max_level_before,
+                self.max_level_inside,
+                self.warn_enabled_inside,
+                self.thread_id
+            )
+        }
+    }
+
+    /// The `WARN`-level output of `f`, plus subscriber diagnostics to pinpoint
+    /// flaky failures if capture ever comes back empty.
+    fn capture_warnings(f: impl FnOnce()) -> WarningCapture {
         #[derive(Clone, Default)]
         struct Sink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
         impl std::io::Write for Sink {
@@ -3895,14 +3920,32 @@ mod tests {
             }
         }
 
+        let max_level_before = tracing::metadata::LevelFilter::current();
+        let mut max_level_inside = tracing::metadata::LevelFilter::OFF;
+        let mut warn_enabled_inside = false;
         let sink = Sink::default();
         let subscriber = tracing_subscriber::fmt()
             .with_writer(sink.clone())
             .with_ansi(false)
             .with_max_level(tracing::Level::WARN)
             .finish();
-        tracing::subscriber::with_default(subscriber, f);
-        String::from_utf8(sink.0.lock().unwrap().clone()).unwrap()
+        tracing::subscriber::with_default(subscriber, || {
+            max_level_inside = tracing::metadata::LevelFilter::current();
+            warn_enabled_inside = tracing::enabled!(tracing::Level::WARN);
+            f();
+        });
+        WarningCapture {
+            output: String::from_utf8(sink.0.lock().unwrap().clone()).unwrap(),
+            max_level_before,
+            max_level_inside,
+            warn_enabled_inside,
+            thread_id: std::thread::current().id(),
+        }
+    }
+
+    /// The `WARN`-level output of `f`, as text.
+    fn warnings_from(f: impl FnOnce()) -> String {
+        capture_warnings(f).output
     }
 
     /// A repair that deletes a pin deletes the outer edges drawn to it, and it
@@ -3910,16 +3953,35 @@ mod tests {
     /// no user action to attribute it to. That has to leave a trace.
     #[test]
     fn a_load_time_pin_removal_is_logged() {
-        let logged = warnings_from(|| {
-            document_with_drifted_subnet_pins().sync_subnet_pins();
+        let mut repaired_doc = None;
+        let capture = capture_warnings(|| {
+            repaired_doc = Some(document_with_drifted_subnet_pins().sync_subnet_pins());
         });
+        let repaired = repaired_doc.expect("sync_subnet_pins ran");
+        let middle = repaired.get_composition(CompId::new(1)).unwrap().layers[0]
+            .network
+            .node(crate::id::NodeId::new(10))
+            .unwrap()
+            .subnet
+            .as_deref()
+            .unwrap();
+        let remaining_stale_pins = middle
+            .node(crate::id::NodeId::new(20))
+            .unwrap()
+            .inputs
+            .iter()
+            .filter(|p| p.name == "stale")
+            .count();
+        let remaining_edges = middle.edges().count();
         assert!(
-            logged.contains("subnet pin removed on load"),
-            "the removal was silent: {logged:?}"
+            capture.output.contains("subnet pin removed on load"),
+            "the removal was silent; {capture}, \
+             remaining_stale_pins={remaining_stale_pins}, remaining_edges={remaining_edges}"
         );
         assert!(
-            logged.contains("dropped_edges=1"),
-            "and it did not say what the removal cost: {logged:?}"
+            capture.output.contains("dropped_edges=1"),
+            "the removal did not report dropped_edges=1; {capture}, \
+             remaining_stale_pins={remaining_stale_pins}, remaining_edges={remaining_edges}"
         );
     }
 

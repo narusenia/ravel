@@ -5,7 +5,7 @@
 //!
 //! [`complete`] is a pure function over a [`Vocabulary`], the text and the
 //! caret, so the filtering and the order are tested without a window. The
-//! kit-facing half ([`ExpressionCompletions`]) only wraps its answer in the
+//! kit-facing half (`ExpressionCompletions`) only wraps its answer in the
 //! `lsp_types` items the editor's menu carries.
 
 use std::ops::Range;

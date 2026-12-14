@@ -25,7 +25,7 @@
 //! `Commit` records one Document undo step).
 //!
 //! Curve parameters (`PropertyField::Curve`) render as one row with a
-//! thumbnail that expands an inline [`ParamCurveEditor`] directly underneath
+//! thumbnail that expands an inline [`ParamCurveEditor`](ravel_widgets::ParamCurveEditor) directly underneath
 //! itself. Which rows are expanded and how tall each editor is, is **panel
 //! view state**: it never reaches the [`ProjectState`] document, so expanding
 //! or collapsing a row records no undo step and undo never changes it. Any
@@ -107,6 +107,9 @@ pub(crate) use super::shared::field_label;
 /// real locale catalogs (the lib unit tests run with an empty i18n store).
 pub fn read_only_value(value: &str) -> String {
     if let Some((key, count)) = ravel_ui::properties::split_counted_value(value) {
+        if let Ok(n) = count.parse::<u64>() {
+            return ravel_i18n::translate_count(key, n);
+        }
         let translated = ravel_i18n::translate(key);
         return translated.replace("{count}", count);
     }

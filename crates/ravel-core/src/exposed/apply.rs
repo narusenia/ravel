@@ -21,7 +21,7 @@
 //! # A declaration gives a default, it does not take over the parameter
 //!
 //! A parameter's value can come from any
-//! [`ChannelSource`](crate::animation::channel::ChannelSource) — a constant,
+//! [`ChannelSource`] — a constant,
 //! keyframes, an expression, another node's output (REQ-CORE-007). A
 //! declaration **stands where the constant is**: applying a value replaces the
 //! constant a channel holds and leaves every other source alone. A keyframed
@@ -82,7 +82,7 @@
 //! declaration. What makes applying the same value twice the same document is
 //! the entry's own record of which declaration created it
 //! ([`MediaAssetEntry::exposed_owner`]): a re-apply finds that entry and
-//! reuses its id. The derived *name* ([`asset_name_for`]) is a label only —
+//! reuses its id. The derived *name* (`asset_name_for`) is a label only —
 //! the user may rename the asset in the MediaBin, and a re-apply keeps the
 //! name it finds rather than resetting it. Ownership is never read out of the
 //! name: names are editable and repeatable, so an asset renamed to
@@ -385,7 +385,7 @@ pub fn resolve(document: &Document) -> Vec<BindingIssue> {
 /// second one written in a panel would decide the type differently and mint
 /// declarations [`apply`] refuses.
 ///
-/// The type it picks is the one [`assign`] writes back through:
+/// The type it picks is the one `assign` writes back through:
 ///
 /// | parameter | seeded as |
 /// |---|---|
@@ -403,7 +403,7 @@ pub fn resolve(document: &Document) -> Vec<BindingIssue> {
 /// default to, and inventing an empty one would declare a contract that
 /// resolves to nothing.
 ///
-/// # This is not the inverse of [`assign`]
+/// # This is not the inverse of `assign`
 ///
 /// The type it seeds is the one `assign` writes back through, but a value it
 /// seeds is not one `assign` will necessarily write: a component driven by
@@ -672,7 +672,7 @@ fn asset_name_for(name: &str) -> String {
     format!("{EXPOSED_ASSET_NAME_PREFIX}{name}")
 }
 
-/// The prefix [`asset_name_for`] puts in front of the declaration name.
+/// The prefix `asset_name_for` puts in front of the declaration name.
 ///
 /// Named because the v8 → v9 upgrade has to read it: before
 /// [`MediaAssetEntry::exposed_owner`] existed, that name was the *only* record

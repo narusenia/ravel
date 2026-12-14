@@ -29,7 +29,7 @@
 //!
 //! # What a key is
 //!
-//! `(CompId, TimeKey)` selects the slot; the full [`CacheIdentity`] stored
+//! `(CompId, TimeKey)` selects the slot; the full `CacheIdentity` stored
 //! with the entry decides whether that slot answers the request. This mirrors
 //! the evaluator exactly (one entry plus an identity check) rather than
 //! inventing a second matching rule, so `resolution`, `fps` and `quality`
@@ -63,7 +63,7 @@
 //! and every named node resolves to an owning layer, the drop is narrowed to
 //! those layers' spans. Anything else keeps the whole-composition drop:
 //! narrowing is an optimisation on top of a safe default, never a
-//! replacement for it. See [`invalidation_plan`].
+//! replacement for it. See `invalidation_plan`.
 //!
 //! [`InvalidationHint`]: super::InvalidationHint
 //! [`InvalidationHint::Params`]: super::InvalidationHint::Params
@@ -113,7 +113,7 @@ pub struct FrameCacheStats {
     pub entries: usize,
     /// Bytes currently cached per tier, in [`Tier::ALL`] order.
     pub bytes_by_tier: [u64; 3],
-    /// Inserts refused because their [`InsertTicket`] predated a `clear` /
+    /// Inserts refused because their `InsertTicket` predated a `clear` /
     /// `invalidate_comp`. A steady stream is a display setting being
     /// dragged, not a fault; a count that climbs with no setting changing is
     /// the "cache never fills" signal (`CACHE-6`).
@@ -254,7 +254,7 @@ impl FrameCache {
     /// Frame ranges of `comp` a request built from `wanted` would hit, as
     /// half-open `[start, end)` spans of integer frames (`CACHE-6`).
     ///
-    /// **The filter is [`CacheIdentity::mismatch`] itself**, not a subset of
+    /// **The filter is `CacheIdentity::mismatch` itself**, not a subset of
     /// its axes. `quality`, `fps` and `comp_resolution` decide a hit exactly
     /// as `resolution` and `precision` do, so leaving any of them out would
     /// paint frames green that a scrub then recomputes — the same reason the

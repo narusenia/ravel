@@ -186,9 +186,17 @@ pub fn asset_name(entry: &MediaAssetEntry) -> String {
 /// (`crate::properties::media_asset`) so a row and its inspector never spell
 /// the same length two ways.
 pub fn format_duration(secs: f64) -> String {
-    let minutes = (secs / 60.0).floor() as u64;
-    let seconds = secs - minutes as f64 * 60.0;
-    format!("{minutes}:{seconds:04.1}")
+    if !secs.is_finite() || secs <= 0.0 {
+        return "0:00.0".to_string();
+    }
+    // Round to tenths of a second before carrying into minutes so boundary
+    // values like `59.96` format as `1:00.0` rather than `0:60.0` (`LOW-APP-09`).
+    let tenths = (secs * 10.0).round() as u64;
+    let minutes = tenths / 600;
+    let rem_tenths = tenths % 600;
+    let whole_secs = rem_tenths / 10;
+    let frac_tenth = rem_tenths % 10;
+    format!("{minutes}:{whole_secs:02}.{frac_tenth}")
 }
 
 /// One layer referencing an asset, named by its composition for the delete
@@ -688,5 +696,16 @@ mod tests {
             HashSet::from([broken_id]),
             "only the layer whose asset resolves to nothing is named"
         );
+    }
+
+    #[test]
+    fn format_duration_rolls_over_minute_boundaries_cleanly() {
+        assert_eq!(format_duration(0.0), "0:00.0");
+        assert_eq!(format_duration(-1.5), "0:00.0");
+        assert_eq!(format_duration(f64::NAN), "0:00.0");
+        assert_eq!(format_duration(59.94), "0:59.9");
+        assert_eq!(format_duration(59.96), "1:00.0");
+        assert_eq!(format_duration(60.0), "1:00.0");
+        assert_eq!(format_duration(119.96), "2:00.0");
     }
 }

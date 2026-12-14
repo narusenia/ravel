@@ -815,7 +815,7 @@ pub struct HostDeviceObservation {
     /// Whether Ravel is evaluating on a device this window's renderer lent it.
     pub adopted: bool,
     /// The renderer's own device-lost flag (`None`, "the backend cannot know",
-    /// read as `false` — the same asymmetry [`host_device_loss_detected`]
+    /// read as `false` — the same asymmetry `host_device_loss_detected`
     /// uses).
     pub lost: bool,
     /// Which device the renderer reports right now.
@@ -2529,8 +2529,7 @@ fn show_render_event(event: &crate::export::RenderServiceEvent, window: &mut Win
                     // them. `ravel-cli` says the same thing through the same
                     // shape of key (`cli.result.completed`).
                     .message(SharedString::from(
-                        t!("export.notice.completed")
-                            .replace("{count}", &frames.to_string())
+                        ravel_i18n::translate_count("export.notice.completed", *frames)
                             .replace("{path}", &directory.display().to_string()),
                     )),
                 cx,

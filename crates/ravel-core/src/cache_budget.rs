@@ -11,7 +11,7 @@
 //! *idle* textures, so every texture a cache was holding was invisible to it.
 //!
 //! [`CacheBudget`] fixes the arithmetic in one place. Consumers report what
-//! they hold through [`CacheBudget::reserve`], the budget answers with the
+//! they hold through [`SharedCacheBudget::reserve`], the budget answers with the
 //! entries that have to go, and each consumer drops the ones it owns. It is
 //! pure accounting: no GPU, no evaluator, no I/O, and unit-tested directly —
 //! the same separation `LruBudget` uses in `ravel-gpu`.
@@ -352,7 +352,7 @@ impl CacheBudget {
     ///
     /// Live reservations keep their ids and bytes; only the ceilings move.
     /// Shrinking below the current use does not evict on the spot — the next
-    /// [`Self::reserve`] in that tier collects the overflow, which keeps
+    /// [`SharedCacheBudget::reserve`] in that tier collects the overflow, which keeps
     /// eviction on the one path where a caller is ready to act on it.
     pub fn reconfigure(&mut self, config: CacheBudgetConfig) {
         self.limits = [config.vram_bytes, config.ram_bytes, config.disk_bytes];

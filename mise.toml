@@ -57,9 +57,14 @@ run = "cargo nextest run --workspace"
 description = "Run the app with the interactive profile (heavy crates optimised)"
 run = "cargo run --profile dev-interactive -p ravel-app"
 
+[tasks.doc]
+description = "Check rustdoc with warnings denied"
+env = { RUSTDOCFLAGS = "-D warnings" }
+run = "cargo doc --workspace --no-deps"
+
 [tasks.check]
-description = "Full verification (fmt + lint + clippy + test)"
-depends = ["fmt", "lint:patterns", "clippy", "test"]
+description = "Full verification (fmt + lint + clippy + doc + test)"
+depends = ["fmt", "lint:patterns", "clippy", "doc", "test"]
 
 [tasks."hooks:install"]
 description = "Install lefthook git hooks"

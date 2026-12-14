@@ -49,7 +49,7 @@ const MAX_TICKS: i64 = 4096;
 /// The composition-space distance between ruler ticks at this zoom.
 ///
 /// The 1-2-5 decade series, taking the smallest step whose on-screen spacing is
-/// at least [`MIN_TICK_PX`]. `comp_per_px` is the panel's composition pixels per
+/// at least `MIN_TICK_PX`. `comp_per_px` is the panel's composition pixels per
 /// screen pixel — the inverse of the zoom — so the ruler's readings change but
 /// its density does not: the spacing this produces always lands in
 /// `[MIN_TICK_PX, 2.5 * MIN_TICK_PX)`, the widest ratio the 1-2-5 series has

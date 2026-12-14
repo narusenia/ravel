@@ -166,7 +166,7 @@ impl ImageSequenceEncoder {
     /// The default is [`OverwritePolicy::Replace`] (re-rendering a range over
     /// its previous output). Under [`OverwritePolicy::Refuse`] the placement
     /// itself declines to replace, so a file another writer creates *after*
-    /// the render worker's up-front check survives — see [`place_frame`].
+    /// the render worker's up-front check survives — see `place_frame`.
     #[must_use]
     pub fn with_overwrite(mut self, overwrite: OverwritePolicy) -> Self {
         self.overwrite = overwrite;

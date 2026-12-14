@@ -1482,3 +1482,86 @@ fn a_created_point_colour_follows_its_path_on_both_representations() {
         .unwrap();
     assert_matches("resident input", &cpu, &back, "Cd", 1e-6);
 }
+
+/// Measures CPU vs GPU `field.apply` crossover (`LOW-CORE-08` / `GPU_MIN_ELEMENTS`).
+///
+/// Run with:
+/// `cargo test --release -p ravel-nodes --test integration gpu_field_parity::field_apply_cpu_gpu_crossover -- --ignored --nocapture`
+#[test]
+#[ignore = "benchmark; prints, asserts nothing"]
+fn field_apply_cpu_gpu_crossover() {
+    let Some((context, backend, pool)) = adapter() else {
+        println!("no GPU adapter available");
+        return;
+    };
+    let field = fv(AddField {
+        left: fv(MultiplyField {
+            left: fv(noise(5, 0.5, 3)),
+            right: fv(falloff()),
+        }),
+        right: fv(ConstantField(0.25)),
+    });
+    let spec = FieldApply::new(Domain::Point, "alpha").with_combine(CombineMode::Set);
+    let eval_ctx = ctx();
+
+    println!(
+        "| elements | cpu ms (median) | gpu_cpu_geom ms (median) | gpu_resident ms (median) |"
+    );
+    println!("|---|---|---|---|");
+    for &count in &[10_000usize, 50_000, 65_536, 100_000, 1_000_000] {
+        let points: Vec<Vec2> = (0..count)
+            .map(|i| Vec2((i % 1000) as f32 * 0.1, (i / 1000) as f32 * 0.1))
+            .collect();
+        let mut geom = Geometry::from_points(points);
+        geom.points_mut()
+            .insert("alpha", AttributeArray::F32(vec![1.0; count]))
+            .unwrap();
+        let resident = GpuGeometry::from_geometry(context.clone(), &pool, &geom).unwrap();
+
+        // Warm-up shaders and caches.
+        let _ = apply_field(&geom, &spec, field.0.as_ref(), &eval_ctx).unwrap();
+        let _ = backend
+            .apply(&geom, &spec, field.0.as_ref(), &eval_ctx)
+            .unwrap();
+        let _ = backend
+            .apply(&resident, &spec, field.0.as_ref(), &eval_ctx)
+            .unwrap();
+        context.wait();
+
+        let median_ms = |mut samples: Vec<f64>| {
+            samples.sort_by(f64::total_cmp);
+            samples[samples.len() / 2]
+        };
+
+        let mut cpu_samples = Vec::new();
+        let mut gpu_cpu_samples = Vec::new();
+        let mut gpu_res_samples = Vec::new();
+        let rounds = if count >= 1_000_000 { 5 } else { 9 };
+        for _ in 0..rounds {
+            let t0 = std::time::Instant::now();
+            let _ = apply_field(&geom, &spec, field.0.as_ref(), &eval_ctx).unwrap();
+            cpu_samples.push(t0.elapsed().as_secs_f64() * 1000.0);
+
+            let t1 = std::time::Instant::now();
+            let _ = backend
+                .apply(&geom, &spec, field.0.as_ref(), &eval_ctx)
+                .unwrap();
+            context.wait();
+            gpu_cpu_samples.push(t1.elapsed().as_secs_f64() * 1000.0);
+
+            let t2 = std::time::Instant::now();
+            let _ = backend
+                .apply(&resident, &spec, field.0.as_ref(), &eval_ctx)
+                .unwrap();
+            context.wait();
+            gpu_res_samples.push(t2.elapsed().as_secs_f64() * 1000.0);
+        }
+        println!(
+            "| {} | {:.3} | {:.3} | {:.3} |",
+            count,
+            median_ms(cpu_samples),
+            median_ms(gpu_cpu_samples),
+            median_ms(gpu_res_samples),
+        );
+    }
+}

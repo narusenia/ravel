@@ -7,7 +7,7 @@
 //! The functions take and return a [`Graph`], so a caller holding a network it
 //! has not committed yet (the Viewer's drawing tools add a node and wire it in
 //! one step) shares them with [`super::apply`], which runs the same code on the
-//! network a [`NetworkPath`] addresses.
+//! network a [`NetworkPath`](super::NetworkPath) addresses.
 //!
 //! [`Graph::add_edge`] checks existence, duplicates and cycles only, so port
 //! numbers and types are validated here.

@@ -400,7 +400,7 @@ pub fn unregister(id: WindowId, cx: &mut App) -> Option<AnyWindowHandle> {
 ///
 /// Cross-window tab drags resolve their drop target by hit-testing the cursor
 /// against these. Reading them updates the window, so this must not be called
-/// from inside another window's update — see [`drop_dragged_tab`].
+/// from inside another window's update — see `drop_dragged_tab`.
 pub fn window_bounds(id: WindowId, cx: &mut App) -> Option<Bounds<Pixels>> {
     let handle = cx.try_global::<WindowRegistry>()?.handle(id)?;
     handle.update(cx, |_root, window, _cx| window.bounds()).ok()
@@ -1367,7 +1367,7 @@ fn window_title(root: &LayoutNode) -> String {
     match window_title_kind(root) {
         WindowTitle::App => t!("app.title"),
         WindowTitle::Panel(kind) => panels::panel_display_name(kind),
-        WindowTitle::Panels(count) => panel_count_title(&t!("window.panels"), count),
+        WindowTitle::Panels(count) => ravel_i18n::translate_count("window.panels", count as u64),
     }
 }
 
@@ -1376,6 +1376,7 @@ fn window_title(root: &LayoutNode) -> String {
 /// The whole phrase is one locale key with the number substituted into it;
 /// concatenating a translated fragment with a number would fix the word order
 /// to English.
+#[cfg(test)]
 fn panel_count_title(pattern: &str, count: usize) -> String {
     pattern.replace("{count}", &count.to_string())
 }

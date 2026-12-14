@@ -7191,3 +7191,76 @@ fn an_empty_canvas_selection_withdraws_its_own_properties_target(cx: &mut TestAp
         );
     });
 }
+
+#[gpui::test]
+fn stale_shape_drag_clears_on_external_delete_and_skips_noop_commit(cx: &mut TestAppContext) {
+    let (window, project, comp_id, layer) = shell_setup(cx);
+    let network = NetworkPath::layer(comp_id, layer);
+    let phantom_node = ravel_core::id::NodeId::next();
+    let doc_snap = project.read_with(cx, |project, cx| project.document(cx).clone());
+
+    let rev_before = project.read_with(cx, |project, cx| {
+        project.document_entity().read(cx).revision()
+    });
+    // Arm a `shape_drag` pointing at a node that has been deleted externally.
+    window
+        .update(cx, |panel, _window, cx| {
+            panel.shape_drag = Some(ShapeDrag {
+                kind: ShapeDrawKind::Rect,
+                start: (0.0, 0.0),
+                original_document: doc_snap.clone(),
+                previous_selection: crate::panels::canvas_selection(cx),
+                snap_lines: SnapLines::default(),
+                created: Some(CreatedShape {
+                    network: network.clone(),
+                    node: phantom_node,
+                    geo: DragGeometry {
+                        center: (0.0, 0.0),
+                        half: (50.0, 50.0),
+                    },
+                }),
+            });
+            // Ending the drag when the target node no longer exists must not
+            // push a no-op undo step (`LOW-APP-10`).
+            panel.shape_ended(cx);
+        })
+        .unwrap();
+    let rev_after = project.read_with(cx, |project, cx| {
+        project.document_entity().read(cx).revision()
+    });
+    assert_eq!(
+        rev_after, rev_before,
+        "shape_ended on an externally deleted node must not record an undo step"
+    );
+
+    // Selection change also clears stale `shape_drag` (`LOW-APP-10`).
+    window
+        .update(cx, |panel, _window, cx| {
+            panel.shape_drag = Some(ShapeDrag {
+                kind: ShapeDrawKind::Rect,
+                start: (0.0, 0.0),
+                original_document: doc_snap.clone(),
+                previous_selection: crate::panels::canvas_selection(cx),
+                snap_lines: SnapLines::default(),
+                created: Some(CreatedShape {
+                    network: network.clone(),
+                    node: phantom_node,
+                    geo: DragGeometry {
+                        center: (0.0, 0.0),
+                        half: (50.0, 50.0),
+                    },
+                }),
+            });
+            crate::panels::set_canvas_selection(Some(network.clone()), HashSet::new(), cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .read_with(cx, |panel, _| {
+            assert!(
+                panel.shape_drag.is_none(),
+                "selection_sub must clear a stale shape_drag whose node disappeared"
+            );
+        })
+        .unwrap();
+}

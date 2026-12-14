@@ -2092,3 +2092,51 @@ loadavg 5〜15 の静かでない機械**なので、絶対値ではなく 2 者
   `pulls_inputs_itself` も sim トラックも通らず、追加された処理は
   `parameter_overlays` の関数呼び出し 1 回だけ。
 - 静かな機械での再測定は未実施。判断を変える値が出たら、この節を更新する。
+
+## 再計測（2026-12-14、`LOW-CORE-08` / `SWEEP-5-11`）
+
+他ビルド停止下（precompiled release バイナリのみ実行。直前の release ビルドから減衰中の
+`loadavg` 1m/5m/15m = `6.81 / 5.56 / 4.18` → 終了時 `5.91 / 5.43 / 4.16`）で、
+`LOW-CORE-08` に挙げた 3 項目を取り直した。
+
+### 1. ステートレス評価パス（`eval_bench`）
+
+`cargo bench -p ravel-core --bench eval_bench -- --measurement-time 3 --warm-up-time 1`
+（Criterion 100 サンプル、中央値と 95% 信頼区間。開始時 loadavg `6.81` → 終了時 `5.91`）。
+
+| ベンチ | 2026-12-14 中央値 (µs) | 95% 信頼区間 (µs) |
+|---|---|---|
+| `chain_eval/len_10` | 3.99 | [3.98, 4.01] |
+| `chain_eval/len_100` | 39.13 | [38.96, 39.34] |
+| `chain_eval/len_250` | 106.80 | [106.22, 107.54] |
+| `cached_100` | 16.79 | [16.72, 16.88] |
+
+`cached_100` は以前の 18.3 µs より速く、ステートレス評価パスに問題なし。
+
+### 2. `field.apply` の CPU / GPU 交差と `GPU_MIN_ELEMENTS`
+
+`cargo test --release -p ravel-nodes --test integration gpu_field_parity::field_apply_cpu_gpu_crossover -- --ignored --nocapture`
+（`noise(3 octaves) * falloff + constant`、9 周中央値、loadavg `6.81 / 5.56 / 4.18`）。
+
+| 要素数 | CPU (ms) | GPU・CPU ジオメトリ入力 (ms) | GPU・常駐入力 (ms) |
+|---|---|---|---|
+| 10,000 | 0.472 | 1.389 | 1.331 |
+| 50,000 | 2.574 | 1.465 | 1.333 |
+| 65,536（`GPU_MIN_ELEMENTS`） | 3.458 | 1.454 | 1.315 |
+| 100,000 | 5.168 | 1.532 | 1.313 |
+| 1,000,000 | 52.813 | 4.471 | 2.604 |
+
+GPU の固定オーバーヘッド（ディスパッチ＋読み戻し）は約 1.35 ms で、3 段ツリーでの交差は約 2.8 万要素。
+より軽い単段フィールドの安全余裕を見込むと `GPU_MIN_ELEMENTS = 1 << 16`（65,536）は妥当（しきい値上で 2.4× 高速）なため定数は据え置き。
+
+### 3. `particle.simulate` の 1 step 時間（`PARTICLE_MAX_POINTS_DEFAULT`）
+
+`cargo test --release -p ravel-nodes --lib particle::tests::particle_step_time -- --ignored --nocapture`
+（3 回実行、loadavg `6.81 / 5.56 / 4.18`）。
+
+| 生存数 | serial ms / step（3 回） |
+|---|---|
+| 10k | 0.055 / 0.055 / 0.058 |
+| 100k | 0.522 / 0.531 / 0.665 |
+
+10 万点で 0.52〜0.53 ms（60fps 予算の ~3.2%）に収まり、`PARTICLE_MAX_POINTS_DEFAULT = 100_000` の根拠に変更なし。

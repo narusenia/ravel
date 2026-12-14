@@ -12,7 +12,7 @@
 //!                     sibling)
 //! ```
 //!
-//! [`prepare`] is shared and decides everything that is a *judgement*: which
+//! `prepare` is shared and decides everything that is a *judgement*: which
 //! pieces exist, which pass they belong to, in what order the second pass draws
 //! them. The two renderers only execute that list, so they cannot disagree about
 //! the picture — only about how exactly a pixel is computed, which the parity
@@ -38,7 +38,7 @@
 //!
 //! - **Primitives** (`mesh.box` / `sphere` / …) emit ordinary `Primitive::Mesh`
 //!   geometry with `N` and `uv`; nothing here changes.
-//! - **Lighting** is in: [`prepare`] turns the scene's lights into scene-space
+//! - **Lighting** is in: `prepare` turns the scene's lights into scene-space
 //!   `LightRecord`s (white ambient when there are none), and `mesh_fragment` /
 //!   `cpu::light_factor` shade a mesh that has `N` with them (Lambert; model in
 //!   `ravel_core::scene::light`). Nothing else changes for the primitives that

@@ -15,7 +15,7 @@
 //! The body's `net.in` offers two bindings: `geometry` (this piece) and
 //! `index` (the zero-based iteration number, a `Scalar`). Its `net.out` answers
 //! with a `geometry` port. The per-piece results are merged with
-//! `geometry.merge`'s rule ([`merge_pair`]).
+//! `geometry.merge`'s rule (`merge_pair`).
 //!
 //! Iteration is one level deep and has a ceiling: a body that reaches another
 //! iteration, or more pieces than `max_iterations`, is an evaluation error —

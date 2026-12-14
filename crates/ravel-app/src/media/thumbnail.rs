@@ -76,7 +76,7 @@ pub enum ThumbnailError {
 ///
 /// The frame comes back **in the working space**: the generator decodes
 /// `input_color_space` (the asset's resolved input colour space) on the way
-/// in, and [`encode_thumbnail`] applies the display transform on the way out.
+/// in, and `encode_thumbnail` applies the display transform on the way out.
 pub type ThumbnailGenerator = Arc<
     dyn Fn(&Path, ThumbnailSource, ColorSpace) -> Result<FrameBuffer, ThumbnailError> + Send + Sync,
 >;

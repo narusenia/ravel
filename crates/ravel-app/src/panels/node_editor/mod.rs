@@ -572,7 +572,7 @@ impl NodeEditorPanel {
 
     /// The graph this panel currently displays (tests and the debug
     /// inspector). Resolved from the document by
-    /// [`Self::refresh_from_document`], so it is what the canvas draws — not
+    /// `Self::refresh_from_document`, so it is what the canvas draws — not
     /// the live document.
     pub fn displayed_graph(&self) -> &Graph {
         &self.graph
@@ -2157,7 +2157,7 @@ impl Render for NodeEditorPanel {
             _ => None,
         };
         let selection_box = match &self.drag {
-            DragMode::SelectBox { start, current } => Some((*start, *current)),
+            DragMode::SelectBox { start, current, .. } => Some((*start, *current)),
             _ => None,
         };
         let canvas_cursor = self.pointer_hint.cursor();

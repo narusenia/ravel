@@ -871,9 +871,10 @@ impl TimelineGpuiPanel {
                         // The out edge stays fixed: start and in move
                         // together, clamped into [0, out) against *this*
                         // layer's interval (REQ-LAYER-006 display interval).
-                        let new_in = (baseline.in_frame as i64 + delta)
-                            .clamp(0, baseline.out_frame as i64 - 1)
-                            as u64;
+                        // Using `max(0).min(...)` avoids panicking if an
+                        // archive or caller supplied `out_frame == 0` (`LOW-APP-16`).
+                        let max_in = baseline.out_frame.saturating_sub(1) as i64;
+                        let new_in = (baseline.in_frame as i64 + delta).max(0).min(max_in) as u64;
                         layer.in_frame = new_in;
                         layer.start_frame =
                             baseline.start + (new_in as i64 - baseline.in_frame as i64);
@@ -1320,9 +1321,16 @@ impl TimelineGpuiPanel {
             self.publish_selected_layer_target(cx);
         }
         if !changed {
+            if let Some(project) = self.project.clone() {
+                project.update(cx, |project, cx| {
+                    project.clear_uncommitted_preview_if_unchanged(cx);
+                });
+            }
             return;
         }
-        // The gesture's live edits become one Document undo step.
+        // The gesture's live edits become one Document undo step, unless the
+        // live document matches the committed baseline (e.g. a clamped trim or
+        // tangent drag with unchanged coupling — `LOW-APP-29` / `SWEEP-5-12`).
         if let Some(project) = self.project.clone() {
             project.update(cx, |project, cx| {
                 let doc = project.document(cx).clone();
@@ -1331,7 +1339,7 @@ impl TimelineGpuiPanel {
                 } else {
                     InvalidationHint::None
                 };
-                project.commit_document(doc, hint, cx);
+                project.commit_document_if_changed(doc, hint, cx);
             });
         }
         self.publish_selected_layer_target(cx);
@@ -1398,7 +1406,14 @@ impl TimelineGpuiPanel {
                 continue;
             };
             for frame in keyframes::row_key_frames(layer, &row_id, component) {
-                let center_x = (keyframes::comp_frame_for_key(layer, frame) as f64 - scroll) * ppf;
+                let comp_frame = keyframes::comp_frame_for_key(layer, frame);
+                // Keyframes at negative composition frames are culled by the
+                // painter and invisible to the user, so the rubber band must
+                // not select them (`LOW-APP-04`).
+                if comp_frame < 0 {
+                    continue;
+                }
+                let center_x = (comp_frame as f64 - scroll) * ppf;
                 if center_x >= min_x && center_x <= max_x {
                     hits.insert(KeyframeRef {
                         layer: layer_id,

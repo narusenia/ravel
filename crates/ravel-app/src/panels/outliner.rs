@@ -200,7 +200,7 @@ impl OutlinerGpuiPanel {
     }
 
     /// The composition this tree last synced for (tests and the debug
-    /// inspector). This is the panel's own copy, not [`super::ActiveComposition`]:
+    /// inspector). This is the panel's own copy, not `ActiveComposition`:
     /// the two differ exactly while a sync is outstanding.
     pub fn mirrored_comp(&self) -> Option<ravel_core::id::CompId> {
         self.active_comp

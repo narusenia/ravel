@@ -155,7 +155,7 @@ pub fn sample_curve(
 /// the riser, so a step's boundary sits exactly on the frame whose `round()`
 /// differs from its predecessor's.
 ///
-/// Sampling still goes through [`visit_curve_samples_for_view`] — there is one
+/// Sampling still goes through `visit_curve_samples_for_view` — there is one
 /// Bézier evaluation path and this is not a second one.
 pub fn curve_polyline_points(
     curve: &KeyframeCurve,

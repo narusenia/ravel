@@ -24,7 +24,7 @@
 //! against the audio device's rate. Converting here as well would resample
 //! twice — costing quality and time — and would make the decoded frame count
 //! stop matching the container's own sample timestamps, which the seek
-//! arithmetic in [`crate::decoder`] relies on.
+//! arithmetic in `crate::decoder` relies on.
 
 /// Numeric encoding of a single decoded audio sample.
 ///

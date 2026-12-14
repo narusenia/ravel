@@ -519,13 +519,20 @@ impl ViewerPanel {
         }
         let ids = drag.node_ids();
         if let Some(project) = self.project(cx) {
-            project.update(cx, |project, cx| {
-                project.commit_document(
-                    project.document(cx).clone(),
-                    InvalidationHint::Params(ids),
-                    cx,
-                );
+            let target_exists = drag.targets.iter().any(|target| {
+                target.origins.iter().any(|origin| {
+                    document_has_node(&target.network, origin.node, Some(project.clone()), cx)
+                })
             });
+            if target_exists {
+                project.update(cx, |project, cx| {
+                    project.commit_document_if_changed(
+                        project.document(cx).clone(),
+                        InvalidationHint::Params(ids),
+                        cx,
+                    );
+                });
+            }
         }
         cx.notify();
     }
@@ -991,9 +998,11 @@ impl ViewerPanel {
             return;
         }
         let node = created.node;
-        if let Some(project) = self.project(cx) {
+        if let Some(project) = self.project(cx)
+            && document_has_node(&created.network, node, Some(project.clone()), cx)
+        {
             project.update(cx, |project, cx| {
-                project.commit_document(
+                project.commit_document_if_changed(
                     project.document(cx).clone(),
                     InvalidationHint::Params(vec![node]),
                     cx,
@@ -1687,9 +1696,14 @@ impl ViewerPanel {
         };
         if drag.changed
             && let Some(project) = self.project(cx)
+            && drag.press_edit.target_exists(project.read(cx).document(cx))
         {
             project.update(cx, |project, cx| {
-                project.commit_document(project.document(cx).clone(), drag.invalidation, cx);
+                project.commit_document_if_changed(
+                    project.document(cx).clone(),
+                    drag.invalidation,
+                    cx,
+                );
             });
         }
         cx.notify();
@@ -1894,7 +1908,11 @@ impl ViewerPanel {
         }
         if let Some(project) = self.project(cx) {
             project.update(cx, |project, cx| {
-                project.commit_document(project.document(cx).clone(), InvalidationHint::None, cx);
+                project.commit_document_if_changed(
+                    project.document(cx).clone(),
+                    InvalidationHint::None,
+                    cx,
+                );
             });
         }
         cx.notify();

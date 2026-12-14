@@ -14,7 +14,7 @@
 //!
 //! # 32-bit float, not 16-bit PCM
 //!
-//! The samples arrive from [`Mixer::mix`] as `f32`, so writing
+//! The samples arrive from `Mixer::mix` as `f32`, so writing
 //! `WAVE_FORMAT_IEEE_FLOAT` (format tag 3) is both the conversion-free choice
 //! and the lossless one: no quantisation, no clipping of a mix that momentarily
 //! exceeds ±1.0, and a round trip that returns the values that went in. It is

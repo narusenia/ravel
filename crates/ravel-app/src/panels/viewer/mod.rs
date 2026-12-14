@@ -284,9 +284,23 @@ impl ViewerPanel {
                 }) {
                     this.move_drag = None;
                 }
+                if this.shape_drag.as_ref().is_some_and(|drag| {
+                    drag.created.as_ref().is_some_and(|created| {
+                        !document_has_node(&created.network, created.node, this.project(cx), cx)
+                    })
+                }) {
+                    this.shape_drag = None;
+                }
             }
 
             if layers_changed || comp_changed {
+                if this.shape_drag.as_ref().is_some_and(|drag| {
+                    drag.created.as_ref().is_some_and(|created| {
+                        !document_has_node(&created.network, created.node, this.project(cx), cx)
+                    })
+                }) {
+                    this.shape_drag = None;
+                }
                 // The layer bboxes are drawn from the shared layer selection, and the
                 // multi-layer move gesture belongs to it: a selection that no longer
                 // holds a dragged layer ends the drag instead of moving what is no

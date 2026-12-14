@@ -18,7 +18,7 @@
 //! no [`CurveValueRange`](super::curve_view::CurveValueRange) to share. The
 //! position axis is the fixed `0..=1` the band is drawn over. What *is* shared
 //! is the rule that makes both types safe to drag —
-//! [`clamp_between`](super::param_curve_editor::clamp_between), which keeps a
+//! `clamp_between`, which keeps a
 //! dragged element strictly between its neighbours so two never collapse onto
 //! one key — and the gesture and expansion contracts, which the panel owns.
 //!

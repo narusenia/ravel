@@ -136,6 +136,9 @@ pub(super) enum DragMode {
     SelectBox {
         start: (f32, f32),
         current: (f32, f32),
+        /// Selection captured at press time so Shift-drag box selection extends
+        /// rather than replacing existing selected nodes (`LOW-APP-03`).
+        initial: HashSet<NodeId>,
     },
 }
 
@@ -440,6 +443,7 @@ impl NodeEditorPanel {
             self.drag = DragMode::SelectBox {
                 start: (lx, ly),
                 current: (lx, ly),
+                initial: Self::selected_nodes(cx),
             };
         } else {
             self.clear_selected_nodes(cx);
@@ -551,7 +555,7 @@ impl NodeEditorPanel {
 
                 let snap_grid = 10.0;
                 let mut graph = self.graph.clone();
-                let mut moved = false;
+                let mut net_moved = false;
                 for &NodeMoveOrigin {
                     id,
                     position: (ox, oy),
@@ -562,12 +566,13 @@ impl NodeEditorPanel {
                         let mut updated = node.as_ref().clone();
                         let new_x = ((ox + dx) / snap_grid).round() * snap_grid;
                         let new_y = ((oy + dy) / snap_grid).round() * snap_grid;
-                        moved |= updated.metadata.position != (new_x, new_y);
+                        net_moved |= (new_x, new_y) != (ox, oy);
                         updated.metadata.position = (new_x, new_y);
                         graph = graph.replace_node(Arc::new(updated));
                     }
                 }
-                let raised = moved && !was_moved;
+                let raised = net_moved && !was_moved;
+                let restored = !net_moved && was_moved;
                 if raised {
                     // The gesture has become a move: raise the dragged nodes
                     // above the rest, so the raise lands in the same undo step
@@ -575,16 +580,28 @@ impl NodeEditorPanel {
                     // abandon path takes it back with them.
                     let ids = node_origins.iter().map(|origin| origin.id).collect();
                     graph = Self::raised_to_front(&graph, &ids);
+                } else if restored {
+                    // Dragged away and returned to the starting point: put both
+                    // position and stacking slot back so releasing does not
+                    // leave a z-only undo step (`LOW-APP-30`).
+                    for origin in &node_origins {
+                        if let Some(node) = graph.node(origin.id) {
+                            let mut updated = node.as_ref().clone();
+                            updated.metadata.position = origin.position;
+                            updated.metadata.z = origin.z;
+                            graph = graph.replace_node(Arc::new(updated));
+                        }
+                    }
                 }
                 self.graph = graph;
-                if raised {
+                if raised || restored {
                     self.refresh_z_order();
                 }
-                if moved {
+                if net_moved != was_moved {
                     self.drag = DragMode::MoveNodes {
                         origin_mouse,
                         node_origins,
-                        moved: true,
+                        moved: net_moved,
                     };
                 }
                 cx.notify();
@@ -605,15 +622,12 @@ impl NodeEditorPanel {
                 };
                 cx.notify();
             }
-            DragMode::SelectBox { start, .. } => {
+            DragMode::SelectBox { start, initial, .. } => {
                 let start = *start;
-                self.drag = DragMode::SelectBox {
-                    start,
-                    current: (lx, ly),
-                };
+                let initial = initial.clone();
                 let (sx, ex) = (start.0.min(lx), start.0.max(lx));
                 let (sy, ey) = (start.1.min(ly), start.1.max(ly));
-                let mut sel = HashSet::new();
+                let mut sel = initial.clone();
                 for node in self.graph.nodes() {
                     if node.metadata.synthetic {
                         continue;
@@ -631,6 +645,11 @@ impl NodeEditorPanel {
                         sel.insert(node.id);
                     }
                 }
+                self.drag = DragMode::SelectBox {
+                    start,
+                    current: (lx, ly),
+                    initial,
+                };
                 self.publish_band_selection(sel, cx);
                 // The rectangle itself moved even when its contents
                 // did not.

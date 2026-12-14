@@ -13,7 +13,7 @@
 //! # Mapping
 //!
 //! Chromaticities (EXR `chromaticities`, PNG `cHRM`) match a known primaries
-//! set when all four points (R, G, B, white) are within [`XY_TOLERANCE`] in
+//! set when all four points (R, G, B, white) are within `XY_TOLERANCE` in
 //! CIE xy. Known: Rec.709, Rec.2020, ACES AP1.
 //!
 //! | Source | Result |

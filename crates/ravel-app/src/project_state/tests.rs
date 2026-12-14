@@ -6219,3 +6219,111 @@ fn auto_save_skips_uncommitted_gesture_until_committed(cx: &mut TestAppContext) 
         assert!(!project.is_dirty(cx));
     });
 }
+
+#[gpui::test]
+fn auto_save_is_suspended_while_guard_is_held_and_resumes_on_drop(cx: &mut TestAppContext) {
+    disable_background_eval_for_tests();
+    let dir = tempfile::tempdir().unwrap();
+    let settings_path = dir.path().join("settings.toml");
+    std::fs::write(
+        &settings_path,
+        "[auto_save]\nenabled = true\ninterval_seconds = 10\n",
+    )
+    .unwrap();
+    let file = crate::app_settings::read_global_settings_at(Some(settings_path));
+    cx.update(|cx| crate::app_settings::install(file, cx));
+
+    let project = cx.new(ProjectState::new);
+    cx.update(|cx| cx.set_global(ProjectStateHandle(project.downgrade())));
+    let path = dir.path().join("project.ravprj");
+
+    project.update(cx, |project, cx| {
+        project.save_project_to(path.clone(), None, cx);
+    });
+    cx.run_until_parked();
+
+    project.update(cx, |project, cx| {
+        let comp = project.document(cx).root_comp.expect("root comp");
+        let doc = ravel_ui::document::add_layer(project.document(cx), comp, content_layer())
+            .expect("add layer");
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+    });
+
+    // While a suspension guard is held (e.g. unsaved-changes dialog or active
+    // interactive drag), even committed dirty edits must not be auto-saved.
+    let guard = project.read_with(cx, |project, cx| project.suspend_auto_save(cx));
+    cx.background_executor
+        .advance_clock(Duration::from_secs(30));
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| {
+        assert!(
+            project.is_dirty(cx),
+            "auto-save must stay suspended while guard is held"
+        );
+    });
+
+    drop(guard);
+    cx.background_executor
+        .advance_clock(Duration::from_secs(10));
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| {
+        assert!(
+            !project.is_dirty(cx),
+            "auto-save must resume after suspension guard drops"
+        );
+    });
+}
+
+#[gpui::test]
+fn auto_save_changed_during_write_suppresses_manual_warning(cx: &mut TestAppContext) {
+    disable_background_eval_for_tests();
+    let dir = tempfile::tempdir().unwrap();
+    let settings_path = dir.path().join("settings.toml");
+    std::fs::write(
+        &settings_path,
+        "[auto_save]\nenabled = true\ninterval_seconds = 10\n",
+    )
+    .unwrap();
+    let file = crate::app_settings::read_global_settings_at(Some(settings_path));
+    cx.update(|cx| crate::app_settings::install(file, cx));
+
+    let project = cx.new(ProjectState::new);
+    cx.update(|cx| cx.set_global(ProjectStateHandle(project.downgrade())));
+    let recorder = record_events(&project, cx);
+    let path = dir.path().join("project.ravprj");
+
+    project.update(cx, |project, cx| {
+        project.save_project_to(path.clone(), None, cx);
+    });
+    cx.run_until_parked();
+
+    project.update(cx, |project, cx| {
+        let comp = project.document(cx).root_comp.expect("root comp");
+        let doc = ravel_ui::document::add_layer(project.document(cx), comp, content_layer())
+            .expect("add layer");
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+        // Enqueue an auto-save directly and mutate again before the background
+        // write finishes so `spawn_save` hits `SaveEffect::ChangedDuringWrite`.
+        project.maybe_auto_save(cx);
+        let doc2 = ravel_ui::document::add_layer(project.document(cx), comp, content_layer())
+            .expect("add second layer");
+        project.commit_document(doc2, InvalidationHint::Structural, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(
+        recorder.read_with(cx, |recorder, _cx| {
+            !recorder
+                .0
+                .iter()
+                .any(|event| matches!(event, ProjectEvent::SaveChangedDuringWrite { .. }))
+        }),
+        "background auto-save must not emit the manual SaveChangedDuringWrite warning"
+    );
+    project.read_with(cx, |project, cx| {
+        assert!(
+            project.is_dirty(cx),
+            "edits made during auto-save must leave the project dirty for the next tick"
+        );
+    });
+}

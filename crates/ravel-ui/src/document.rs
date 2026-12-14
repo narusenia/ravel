@@ -61,6 +61,18 @@ impl DocumentStore {
         self.dirty
     }
 
+    /// Clear the uncommitted-gesture flag without recording an undo step when
+    /// the live document already matches the last committed snapshot (e.g. a
+    /// drag that moved away and returned to zero delta).
+    pub fn clear_uncommitted_if_unchanged(&mut self) -> bool {
+        if self.dirty && self.live == *self.undo.current() {
+            self.dirty = false;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Replace the live document without recording history (mid-gesture
     /// updates: parameter scrubs, drag previews).
     pub fn apply(&mut self, document: Document) {

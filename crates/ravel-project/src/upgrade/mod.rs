@@ -115,6 +115,10 @@ pub fn upgrade_exposed_vec4_declarations(
             .flat_map(|comp| comp.layers.iter())
             .find_map(|layer| find_node(&layer.network, binding.node));
         if let Some(node) = node
+            && node.parameters.iter().any(|param| {
+                param.key == binding.key
+                    && matches!(param.value, ravel_core::graph::ParameterValue::Channel4(_))
+            })
             && registry.get(&node.type_key).is_some()
             && !ravel_core::registry::is_color_parameter(registry, node, &binding.key)
         {

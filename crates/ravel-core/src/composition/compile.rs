@@ -179,6 +179,23 @@ pub enum CompileError {
         .0.raw()
     )]
     LayerIdOutOfRange(LayerId),
+
+    #[error("synthetic edge id {0} already exists in target graph")]
+    EdgeIdCollision(EdgeId),
+}
+
+fn add_synthetic_edge(
+    graph: Graph,
+    source: NodeId,
+    source_port: OutputPortIndex,
+    target: NodeId,
+    target_port: InputPortIndex,
+) -> Result<Graph, CompileError> {
+    let edge_id = deterministic_edge_id(source, target, target_port);
+    if graph.edge(edge_id).is_some() {
+        return Err(CompileError::EdgeIdCollision(edge_id));
+    }
+    Ok(graph.add_edge(edge_id, source, source_port, target, target_port)?)
 }
 
 /// Result of compiling a single composition.
@@ -379,8 +396,8 @@ pub fn compile_composition(
 
             if layer.adjustment {
                 // The composited lower stack feeds the adjustment network.
-                g = g.add_edge(
-                    deterministic_edge_id(prev_merge_id, network_id, InputPortIndex(0)),
+                g = add_synthetic_edge(
+                    g,
                     prev_merge_id,
                     OutputPortIndex(0),
                     network_id,
@@ -397,13 +414,7 @@ pub fn compile_composition(
         g = g.add_node(transform)?;
 
         if let Some(tip) = chain_tip {
-            g = g.add_edge(
-                deterministic_edge_id(tip, transform_id, InputPortIndex(0)),
-                tip,
-                OutputPortIndex(0),
-                transform_id,
-                InputPortIndex(0),
-            )?;
+            g = add_synthetic_edge(g, tip, OutputPortIndex(0), transform_id, InputPortIndex(0))?;
         }
 
         // 2b. Parent transform edge — a dependency edge only: the value is
@@ -422,8 +433,8 @@ pub fn compile_composition(
         {
             let parent_transform_id =
                 deterministic_node_id(comp.id, parent_id, NodeRole::Transform);
-            g = g.add_edge(
-                deterministic_edge_id(parent_transform_id, transform_id, InputPortIndex(1)),
+            g = add_synthetic_edge(
+                g,
                 parent_transform_id,
                 OutputPortIndex(0),
                 transform_id,
@@ -448,8 +459,8 @@ pub fn compile_composition(
             synthetic_nodes.push(opacity_id);
             g = g.add_node(opacity)?;
 
-            g = g.add_edge(
-                deterministic_edge_id(transform_id, opacity_id, InputPortIndex(0)),
+            g = add_synthetic_edge(
+                g,
                 transform_id,
                 OutputPortIndex(0),
                 opacity_id,
@@ -469,8 +480,8 @@ pub fn compile_composition(
             let matte_id = matte.id;
             synthetic_nodes.push(matte_id);
             g = g.add_node(matte)?;
-            g = g.add_edge(
-                deterministic_edge_id(foreground_tip, matte_id, InputPortIndex(0)),
+            g = add_synthetic_edge(
+                g,
                 foreground_tip,
                 OutputPortIndex(0),
                 matte_id,
@@ -491,8 +502,8 @@ pub fn compile_composition(
         g = g.add_node(merge)?;
 
         // Background input: previous merge output (if any).
-        g = g.add_edge(
-            deterministic_edge_id(prev_merge_id, merge_id, InputPortIndex(0)),
+        g = add_synthetic_edge(
+            g,
             prev_merge_id,
             OutputPortIndex(0),
             merge_id,
@@ -500,8 +511,8 @@ pub fn compile_composition(
         )?;
 
         // Foreground input.
-        g = g.add_edge(
-            deterministic_edge_id(foreground_tip, merge_id, InputPortIndex(1)),
+        g = add_synthetic_edge(
+            g,
             foreground_tip,
             OutputPortIndex(0),
             merge_id,
@@ -512,8 +523,8 @@ pub fn compile_composition(
     }
 
     for (source_tip, matte_id) in matte_edges {
-        g = g.add_edge(
-            deterministic_edge_id(source_tip, matte_id, InputPortIndex(1)),
+        g = add_synthetic_edge(
+            g,
             source_tip,
             OutputPortIndex(0),
             matte_id,
@@ -1190,5 +1201,33 @@ mod tests {
         let e1_port1 = deterministic_edge_id(s1, t1, InputPortIndex(1));
         assert_ne!(e1, e1_port1);
         assert_ne!(e1.raw() & (1u64 << 63), 0);
+    }
+
+    #[test]
+    fn compiling_second_composition_with_overlapping_layer_ids_into_same_graph_errors() {
+        let comp_a = Composition::new(
+            CompId::new(1),
+            "Comp A",
+            (64, 64),
+            crate::types::FrameRate::new(24, 1),
+            100,
+        )
+        .add_layer(frame_layer(1));
+        let comp_b = Composition::new(
+            CompId::new(2),
+            "Comp B",
+            (64, 64),
+            crate::types::FrameRate::new(24, 1),
+            100,
+        )
+        .add_layer(frame_layer(1));
+
+        let first = compile_composition(&comp_a, Graph::new()).expect("first compile succeeds");
+        let err = compile_composition(&comp_b, first.graph)
+            .expect_err("overlapping synthetic edge IDs in non-empty graph must error");
+        assert!(
+            matches!(err, CompileError::EdgeIdCollision(_)),
+            "expected EdgeIdCollision, got {err:?}"
+        );
     }
 }

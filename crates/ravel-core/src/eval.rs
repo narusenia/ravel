@@ -56,7 +56,7 @@
 
 use crate::animation::channel::{AnimationChannel, ChannelSource};
 use crate::cache_budget::{SharedCacheBudget, Tier};
-use crate::composition::compile::{NodeRole, deterministic_node_id};
+use crate::composition::compile::NodeRole;
 use crate::composition::{Document, Layer};
 use crate::graph::{Graph, Node, ParameterValue};
 use crate::id::{CompId, InputPortIndex, LayerId, NodeId, OutputPortIndex};
@@ -155,7 +155,7 @@ pub enum EvalError {
     NodeNotFound(NodeId),
 
     /// A node's [`NodeProcessor::process`] returned an error.
-    #[error("processing failed for node {node}: {source:#}")]
+    #[error("processing failed for node {node}: {source}")]
     ProcessFailed {
         node: NodeId,
         #[source]
@@ -2309,10 +2309,12 @@ pub struct Evaluator {
     pull_log: HashMap<NodeKey, Vec<(usize, u64)>>,
     /// Whether the last [`EvalScope::evaluate_sub`] recomputed its root.
     last_sub_fresh: bool,
-    /// Nested scope path → the node whose `process` opened it. Scoped
-    /// invalidation uses this to drop the owner's cached value too, so a
-    /// network edit propagates to the shell chain automatically.
-    scope_owners: HashMap<PathId, NodeKey>,
+    /// Nested scope path → the nodes whose `process` opened it. Scoped
+    /// invalidation uses this to drop every consumer's cached value (e.g. both
+    /// `comp.network` and any shell processor reading a bound `NodeOutput` in
+    /// the same layer scope), so a network edit propagates to the whole shell
+    /// chain automatically.
+    scope_owners: HashMap<PathId, Vec<NodeKey>>,
     /// Live `TimeShift` scopes per owner node, least recently entered first
     /// (see [`MAX_TIME_SHIFT_SCOPES_PER_OWNER`]).
     time_shift_scopes: HashMap<NodeId, Vec<PathId>>,
@@ -2779,7 +2781,15 @@ impl Evaluator {
                             NodeRole::Matte,
                             NodeRole::Merge,
                         ] {
-                            let id = deterministic_node_id(*comp_id, layer.id, role);
+                            let Ok(id) = crate::composition::compile::try_deterministic_node_id(
+                                *comp_id, layer.id, role,
+                            ) else {
+                                // Unencodable layers are never compiled into
+                                // synthetic nodes (e.g. a muted layer with
+                                // `LayerId >= 2^24`), so they hold no cache
+                                // entries to drop.
+                                continue;
+                            };
                             self.store.remove(&NodeKey {
                                 path: ROOT_PATH,
                                 node: id,
@@ -3115,7 +3125,7 @@ impl Evaluator {
             .scope_owners
             .iter()
             .filter(|(owned, _)| segments.starts_with(self.paths.path(**owned)))
-            .map(|(_, owner)| *owner)
+            .flat_map(|(_, owners)| owners.iter().copied())
             .collect();
         for owner in owners {
             self.store.remove(&owner);
@@ -4283,7 +4293,10 @@ impl EvalScope for Evaluator {
             .map_or(0, |(_owner, depth)| depth + 1);
         if let Some((owner, _depth)) = self.processing.last() {
             let owner = *owner;
-            self.scope_owners.insert(self.path_id, owner);
+            let owners = self.scope_owners.entry(self.path_id).or_default();
+            if !owners.contains(&owner) {
+                owners.push(owner);
+            }
             if matches!(segment, PathSegment::Iteration(..)) {
                 let scopes = self.iteration_scopes.entry(owner).or_default();
                 if !scopes.contains(&self.path_id) {
@@ -11145,5 +11158,151 @@ mod tests {
             described.contains("merging two distinct instance sources is unsupported"),
             "must include the root cause message: {described}"
         );
+    }
+
+    #[test]
+    fn deeply_nested_eval_error_display_stays_linear() {
+        let mut err = EvalError::ProcessFailed {
+            node: NodeId::new(1),
+            source: anyhow::anyhow!("leaf failure"),
+        };
+        for depth in 2..=16u64 {
+            err = EvalError::ProcessFailed {
+                node: NodeId::new(depth),
+                source: anyhow::Error::new(err),
+            };
+        }
+        let formatted = err.to_string();
+        assert_eq!(
+            formatted.matches("leaf failure").count(),
+            1,
+            "leaf cause must appear once, not exponentially: len={}",
+            formatted.len()
+        );
+        assert!(
+            formatted.len() < 2048,
+            "nested Display must remain linear in depth, got {} bytes",
+            formatted.len()
+        );
+    }
+
+    #[test]
+    fn multiple_scope_consumers_are_all_invalidated_on_scope_edit() {
+        let comp_id = CompId::new(1);
+        let layer_id = LayerId::new(2);
+        let inner_node = NodeId::new(10);
+        let mut inner = Graph::new()
+            .add_node(Node::new(inner_node, "test.value"))
+            .unwrap();
+        let owner_network = NodeId::new(100);
+        let owner_shell = NodeId::new(101);
+        let outer = Graph::new()
+            .add_node(Node::new(owner_network, "test.pull_sub"))
+            .unwrap()
+            .add_node(Node::new(owner_shell, "test.pull_sub"))
+            .unwrap();
+
+        struct ValueProc(std::sync::Arc<std::sync::atomic::AtomicU32>);
+        impl NodeProcessor for ValueProc {
+            fn process(
+                &self,
+                _node: &Node,
+                _ctx: &EvalContext,
+                _inputs: &[Option<Arc<dyn NodeData>>],
+                _params: &ResolvedParams,
+                _scope: &mut dyn EvalScope,
+            ) -> anyhow::Result<Arc<dyn NodeData>> {
+                Ok(Arc::new(Scalar(
+                    self.0.load(std::sync::atomic::Ordering::SeqCst) as f32,
+                )))
+            }
+        }
+
+        struct PullSubProc {
+            segment: PathSegment,
+            target: NodeId,
+            sub: std::sync::Arc<std::sync::Mutex<Graph>>,
+        }
+        impl NodeProcessor for PullSubProc {
+            fn process(
+                &self,
+                _node: &Node,
+                ctx: &EvalContext,
+                _inputs: &[Option<Arc<dyn NodeData>>],
+                _params: &ResolvedParams,
+                scope: &mut dyn EvalScope,
+            ) -> anyhow::Result<Arc<dyn NodeData>> {
+                let graph = self.sub.lock().unwrap().clone();
+                Ok(scope.evaluate_sub(
+                    self.segment,
+                    &graph,
+                    self.target,
+                    ctx,
+                    Bindings::default(),
+                )?)
+            }
+        }
+
+        let counter = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(1));
+        let sub_holder = std::sync::Arc::new(std::sync::Mutex::new(inner.clone()));
+        let segment = PathSegment::Layer(comp_id, layer_id);
+
+        let mut ev = Evaluator::new();
+        ev.register(inner_node, Arc::new(ValueProc(counter.clone())));
+        let pull_proc = Arc::new(PullSubProc {
+            segment,
+            target: inner_node,
+            sub: sub_holder.clone(),
+        });
+        ev.register(owner_network, pull_proc.clone());
+        ev.register(owner_shell, pull_proc);
+
+        let ctx = EvalContext::new(0, FPS, (16, 16));
+        let r1 = ev.evaluate(&outer, owner_network, &ctx).unwrap();
+        assert_eq!(r1.downcast_ref::<Scalar>().unwrap().0, 1.0);
+        // Second consumer enters the same layer scope after `owner_network`.
+        let r2 = ev.evaluate(&outer, owner_shell, &ctx).unwrap();
+        assert_eq!(r2.downcast_ref::<Scalar>().unwrap().0, 1.0);
+
+        // Simulate a network edit: invalidate the layer scope and bump the value.
+        counter.store(2, std::sync::atomic::Ordering::SeqCst);
+        inner = inner
+            .add_node(Node::new(NodeId::new(11), "test.value"))
+            .unwrap();
+        *sub_holder.lock().unwrap() = inner;
+        ev.invalidate_scope(&[segment]);
+
+        // Both the first owner (`comp.network`) and the second (`comp.transform`)
+        // must recompute rather than serving stale cached results.
+        let after_net = ev.evaluate(&outer, owner_network, &ctx).unwrap();
+        let after_shell = ev.evaluate(&outer, owner_shell, &ctx).unwrap();
+        assert_eq!(after_net.downcast_ref::<Scalar>().unwrap().0, 2.0);
+        assert_eq!(after_shell.downcast_ref::<Scalar>().unwrap().0, 2.0);
+    }
+
+    #[test]
+    fn set_document_invalidation_skips_unencodable_muted_layer() {
+        use crate::composition::Composition;
+        let comp_id = CompId::new(1);
+        let unencodable_id = LayerId::new(crate::composition::compile::MAX_ENCODABLE_LAYER_ID + 1);
+        let mut layer_a = Layer::new(unencodable_id, "Muted High ID", Graph::new());
+        layer_a.muted = true;
+        layer_a.opacity = crate::animation::channel::AnimationChannel::constant(0.5);
+
+        let mut layer_b = layer_a.clone();
+        layer_b.opacity = crate::animation::channel::AnimationChannel::constant(0.8);
+
+        let doc_a = Arc::new(Document::default().with_composition(
+            Composition::new(comp_id, "C", (16, 16), FPS, 100).add_layer(layer_a),
+        ));
+        let doc_b = Arc::new(Document::default().with_composition(
+            Composition::new(comp_id, "C", (16, 16), FPS, 100).add_layer(layer_b),
+        ));
+
+        let mut ev = Evaluator::new();
+        ev.set_document(doc_a);
+        // Must not panic in debug builds when invalidating opacity on an
+        // unencodable muted layer.
+        ev.set_document(doc_b);
     }
 }

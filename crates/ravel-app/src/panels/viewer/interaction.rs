@@ -305,6 +305,7 @@ impl ViewerPanel {
             // A gesture that has not moved yet has corrected nothing:
             // the previous one's guide must not survive into this frame.
             self.snap_guides = SnapGuides::default();
+            let auto_save_guard = Some(Arc::new(project.read(cx).suspend_auto_save(cx)));
             self.move_drag = Some(MoveDrag {
                 pointer_start: pointer,
                 targets: vec![MoveTarget {
@@ -315,6 +316,7 @@ impl ViewerPanel {
                 original_document: document,
                 snap,
                 changed: false,
+                _auto_save_guard: auto_save_guard,
             });
         }
     }
@@ -401,6 +403,7 @@ impl ViewerPanel {
         // A gesture that has not moved yet has corrected nothing: the
         // previous one's guide must not survive into this frame.
         self.snap_guides = SnapGuides::default();
+        let auto_save_guard = Some(Arc::new(project.read(cx).suspend_auto_save(cx)));
         self.move_drag = Some(MoveDrag {
             pointer_start: pointer,
             targets,
@@ -410,6 +413,7 @@ impl ViewerPanel {
                 rect: moved_rect,
             },
             changed: false,
+            _auto_save_guard: auto_save_guard,
         });
     }
 
@@ -501,6 +505,15 @@ impl ViewerPanel {
             return;
         };
         if !drag.changed {
+            // A drag that moved away and returned to zero delta still called
+            // `apply_document`, leaving `DocumentStore`'s uncommitted flag set.
+            // Clear that flag without pushing an undo step so auto-save is not
+            // left blocked.
+            if let Some(project) = self.project(cx) {
+                project.update(cx, |project, cx| {
+                    project.clear_uncommitted_preview_if_unchanged(cx);
+                });
+            }
             cx.notify();
             return;
         }

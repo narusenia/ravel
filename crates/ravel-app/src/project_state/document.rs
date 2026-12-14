@@ -42,6 +42,10 @@ impl DocumentState {
         self.store.has_uncommitted_gesture()
     }
 
+    pub(super) fn clear_uncommitted_if_unchanged(&mut self) -> bool {
+        self.store.clear_uncommitted_if_unchanged()
+    }
+
     /// Monotonically advancing revision bumped on every live document change
     /// (edits, undo/redo, reverts, replacements, and asset rederives).
     pub fn revision(&self) -> u64 {

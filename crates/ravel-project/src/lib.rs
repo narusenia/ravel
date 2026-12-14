@@ -4584,4 +4584,72 @@ mod tests {
             &ExposedValue::Color(Color::new(0.2, 0.4, 0.6, 1.0))
         );
     }
+
+    #[test]
+    fn v16_upgrade_leaves_missing_or_non_channel4_color_declarations_untouched() {
+        use ravel_core::composition::{Composition, Document, Layer};
+        use ravel_core::exposed::{
+            ExposedBinding, ExposedParameter, ExposedParameters, ExposedType, ExposedValue,
+        };
+        use ravel_core::graph::{Graph, Node, ParameterValue};
+        use ravel_core::id::{CompId, LayerId, NodeId};
+        use ravel_core::types::{Color, FrameRate};
+
+        let registry = ravel_nodes::builtin_registry();
+        // A `color.constant` node whose `color` parameter is missing (not yet
+        // backfilled) must NOT be misclassified as non-colour Vec4.
+        let missing_param_id = NodeId::new(10);
+        let missing_param_node = Node::new(missing_param_id, "color.constant");
+        // A node whose bound parameter is a Float rather than Channel4 must
+        // also stay untouched.
+        let float_param_id = NodeId::new(11);
+        let float_param_node = Node::new(float_param_id, "value.constant")
+            .with_param("value", ParameterValue::Float(1.0));
+
+        let net = Graph::new()
+            .add_node(missing_param_node)
+            .unwrap()
+            .add_node(float_param_node)
+            .unwrap();
+        let comp = Composition::new(CompId::new(1), "Main", (64, 64), FrameRate::new(24, 1), 100)
+            .add_layer(Layer::new(LayerId::new(1), "Layer", net));
+        let exposed = ExposedParameters::from_declarations(vec![
+            ExposedParameter::new(
+                "missing_color",
+                ExposedType::Color,
+                ExposedValue::Color(Color::new(0.5, 0.5, 0.5, 1.0)),
+                ExposedBinding::new(missing_param_id, "color"),
+            )
+            .unwrap(),
+            ExposedParameter::new(
+                "wrong_kind",
+                ExposedType::Color,
+                ExposedValue::Color(Color::new(0.1, 0.2, 0.3, 1.0)),
+                ExposedBinding::new(float_param_id, "value"),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let doc = Document::default()
+            .with_composition(comp)
+            .with_exposed_parameters(exposed);
+
+        let upgraded = upgrade::upgrade_exposed_vec4_declarations(doc, &registry);
+        assert_eq!(
+            upgraded
+                .exposed_parameters
+                .get("missing_color")
+                .unwrap()
+                .value_type(),
+            ExposedType::Color
+        );
+        assert_eq!(
+            upgraded
+                .exposed_parameters
+                .get("wrong_kind")
+                .unwrap()
+                .value_type(),
+            ExposedType::Color
+        );
+    }
 }

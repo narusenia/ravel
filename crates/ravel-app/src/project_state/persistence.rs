@@ -11,6 +11,8 @@ use ravel_project::ui_state::UiState;
 use ravel_ui::layout_doc::LayoutDocument;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// Result delivered to a caller waiting for one particular save request.
@@ -26,6 +28,28 @@ pub enum SaveOutcome {
     Failed,
 }
 
+/// Whether a save was explicitly requested by the user or triggered by the
+/// periodic auto-save timer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SaveOrigin {
+    Manual,
+    Auto,
+}
+
+/// RAII guard that suspends periodic auto-save ticks while held (e.g. while an
+/// unsaved-changes confirmation dialog is open or a live pointer gesture is in
+/// progress). Dropping the guard automatically resumes auto-save.
+#[derive(Debug)]
+pub struct AutoSaveSuspensionGuard {
+    counter: Arc<AtomicUsize>,
+}
+
+impl Drop for AutoSaveSuspensionGuard {
+    fn drop(&mut self) {
+        self.counter.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 pub(super) type SaveCompletion = Box<dyn FnOnce(SaveOutcome, &mut App)>;
 
 /// One save request: the destination plus the document snapshot and
@@ -38,6 +62,7 @@ pub(super) struct SaveRequest {
     pub(super) settings: SettingsLayer,
     pub(super) generation: u64,
     pub(super) revision: u64,
+    pub(super) origin: SaveOrigin,
     pub(super) completion: Option<SaveCompletion>,
 }
 
@@ -64,6 +89,8 @@ pub struct PersistenceState {
     pub(super) auto_save_interval: Option<Duration>,
     /// Running periodic auto-save timer task; dropped to cancel.
     pub(super) auto_save_task: Option<Task<()>>,
+    /// Number of active RAII suspension guards preventing auto-save ticks.
+    pub(super) auto_save_suspensions: Arc<AtomicUsize>,
 }
 
 impl PersistenceState {
@@ -78,12 +105,26 @@ impl PersistenceState {
             load_request: 0,
             auto_save_interval: None,
             auto_save_task: None,
+            auto_save_suspensions: Arc::new(AtomicUsize::new(0)),
         }
     }
 
     /// Active periodic auto-save interval, or `None` when disabled.
     pub fn auto_save_interval(&self) -> Option<Duration> {
         self.auto_save_interval
+    }
+
+    /// Suspend periodic auto-save ticks until the returned guard is dropped.
+    pub fn suspend_auto_save(&self) -> AutoSaveSuspensionGuard {
+        self.auto_save_suspensions.fetch_add(1, Ordering::SeqCst);
+        AutoSaveSuspensionGuard {
+            counter: self.auto_save_suspensions.clone(),
+        }
+    }
+
+    /// Whether periodic auto-save ticks are currently suspended.
+    pub fn is_auto_save_suspended(&self) -> bool {
+        self.auto_save_suspensions.load(Ordering::SeqCst) > 0
     }
 
     /// Path of the currently open `.ravprj`, if the document was saved or

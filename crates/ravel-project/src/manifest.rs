@@ -13,12 +13,10 @@ use serde::{Deserialize, Serialize};
 /// Current on-disk project format version produced by this build of Ravel.
 ///
 /// Incremented whenever the layout or schema of a `.ravprj` archive changes in
-/// a way that requires a migration step — and, for v7, v10, v11, v12, v14 and
-/// v15, when an older build must refuse the file rather than silently
-/// corrupting or truncating data (see `migrate_v6_to_v7`, `migrate_v9_to_v10`,
-/// `migrate_v10_to_v11`, `migrate_v11_to_v12`, `migrate_v13_to_v14` and
-/// `migrate_v14_to_v15` in [`crate::migration`]).
-pub const CURRENT_FORMAT_VERSION: u32 = 16;
+/// a way that requires a migration step — and, for v7, v10, v11, v12, v14,
+/// v15 and v17, when an older build must refuse the file rather than silently
+/// corrupting or truncating data (see [`crate::migration`]).
+pub const CURRENT_FORMAT_VERSION: u32 = 17;
 
 /// Rational frame rate stored in the manifest (`{ "num": 30, "den": 1 }`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

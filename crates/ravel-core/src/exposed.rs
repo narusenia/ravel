@@ -671,6 +671,38 @@ impl ExposedParameters {
         Self { entries }
     }
 
+    /// Convert [`ExposedType::Color`] declarations whose binding satisfies
+    /// `should_retype` into [`ExposedType::Vec4`], preserving name,
+    /// description, binding, and the four numeric components
+    /// (`SWEEP-5-17`, `LOW-APP-32`).
+    pub fn retype_color_to_vec4_where(
+        self,
+        mut should_retype: impl FnMut(&ExposedBinding) -> bool,
+    ) -> Self {
+        let entries = self
+            .entries
+            .into_iter()
+            .map(|declaration| {
+                if declaration.value_type() == ExposedType::Color
+                    && let ExposedValue::Color(Color { r, g, b, a }) = declaration.default_value()
+                    && should_retype(declaration.binding())
+                {
+                    let description = declaration.description().to_string();
+                    return ExposedParameter::new(
+                        declaration.name(),
+                        ExposedType::Vec4,
+                        ExposedValue::Vec4(Vec4(*r, *g, *b, *a)),
+                        declaration.binding().clone(),
+                    )
+                    .map(|updated| updated.with_description(description))
+                    .unwrap_or(declaration);
+                }
+                declaration
+            })
+            .collect();
+        Self { entries }
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }

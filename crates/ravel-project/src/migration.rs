@@ -172,6 +172,14 @@ fn apply_step(manifest: &mut Value, from: u32) -> Result<u32, MigrationError> {
             })?;
             Ok(16)
         }
+        16 => {
+            migrate_v16_to_v17(manifest).map_err(|reason| MigrationError::StepFailed {
+                from: 16,
+                to: 17,
+                reason,
+            })?;
+            Ok(17)
+        }
         other => Err(MigrationError::NoStep(other)),
     }
 }
@@ -506,6 +514,19 @@ fn migrate_v14_to_v15(_manifest: &mut Value) -> Result<(), String> {
 /// which maps legacy type keys and populates the corresponding `type` / `dim` /
 /// `op` selector parameters.
 fn migrate_v15_to_v16(_manifest: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// `v16 → v17`: non-colour `Channel4` parameters (such as `constant` with
+/// `type = "vec4"` or `attribute.set` with `type = "vec4"`) now declare
+/// [`ExposedType::Vec4`](ravel_core::exposed::ExposedType::Vec4) instead of
+/// [`ExposedType::Color`](ravel_core::exposed::ExposedType::Color)
+/// (`SWEEP-5-17`, `LOW-APP-32`).
+///
+/// The manifest schema is unchanged; [`super::upgrade::upgrade_exposed_vec4_declarations`]
+/// retypes legacy `Color` declarations bound to non-colour parameters on load
+/// for archives older than v17.
+fn migrate_v16_to_v17(_manifest: &mut Value) -> Result<(), String> {
     Ok(())
 }
 

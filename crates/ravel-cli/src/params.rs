@@ -173,6 +173,11 @@ mod tests {
                 ExposedType::Color,
                 ExposedValue::Color(Color::new(0.0, 0.0, 0.0, 1.0)),
             ),
+            (
+                "weights",
+                ExposedType::Vec4,
+                ExposedValue::Vec4(Vec4(0.0, 0.0, 0.0, 0.0)),
+            ),
         ]);
         let values = parse(
             &[
@@ -182,10 +187,11 @@ mod tests {
                 "count=7".to_string(),
                 "loop_it=true".to_string(),
                 "tint=1,0.5,0.25,1".to_string(),
+                "weights=1,2,3,4".to_string(),
             ],
             &listing,
         )
-        .expect("all four parse");
+        .expect("all five parse");
 
         assert_eq!(values["scale"], ExposedValue::Float(2.0));
         assert_eq!(values["count"], ExposedValue::Int(7));
@@ -193,6 +199,10 @@ mod tests {
         assert_eq!(
             values["tint"],
             ExposedValue::Color(Color::new(1.0, 0.5, 0.25, 1.0))
+        );
+        assert_eq!(
+            values["weights"],
+            ExposedValue::Vec4(Vec4(1.0, 2.0, 3.0, 4.0))
         );
     }
 

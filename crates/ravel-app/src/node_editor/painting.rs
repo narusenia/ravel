@@ -875,9 +875,9 @@ pub(crate) fn eval_readout_rect(
 /// Whether painting `node_id`'s readout at `readout_rect` would overlap any
 /// other visible node in `visible_nodes` (`LOW-APP-23`).
 ///
-/// In vertical flow, each node's input/output port dots protrude by
-/// `BASE_PORT_DOT_R * z` above and below its box, so the overlap check pads
-/// neighboring nodes vertically by that radius too.
+/// Accounts for protruding port dots along the flow axis (`BASE_PORT_DOT_R * z`
+/// on top/bottom in vertical flow, left/right in horizontal flow) so a readout
+/// never paints over a neighboring node's ports either.
 pub(crate) fn eval_readout_overlaps_node(
     node_id: NodeId,
     readout_rect: (f32, f32, f32, f32),
@@ -886,10 +886,9 @@ pub(crate) fn eval_readout_overlaps_node(
     flow: FlowDirection,
 ) -> bool {
     let (rx, ry, rw, rh) = readout_rect;
-    let port_pad = if flow == FlowDirection::Vertical {
-        BASE_PORT_DOT_R * z
-    } else {
-        0.0
+    let (h_port_pad, v_port_pad) = match flow {
+        FlowDirection::Horizontal => (BASE_PORT_DOT_R * z, 0.0),
+        FlowDirection::Vertical => (0.0, BASE_PORT_DOT_R * z),
     };
     let clearance = 1.0 * z;
     let r_left = rx - clearance;
@@ -901,10 +900,10 @@ pub(crate) fn eval_readout_overlaps_node(
         if other_id == node_id {
             return false;
         }
-        let o_left = ox;
-        let o_right = ox + ow;
-        let o_top = oy - port_pad;
-        let o_bottom = oy + oh + port_pad;
+        let o_left = ox - h_port_pad;
+        let o_right = ox + ow + h_port_pad;
+        let o_top = oy - v_port_pad;
+        let o_bottom = oy + oh + v_port_pad;
         r_left < o_right && r_right > o_left && r_top < o_bottom && r_bottom > o_top
     })
 }
@@ -2959,6 +2958,21 @@ mod tests {
         assert!(
             should_paint_eval_readout(side, side_rect, &visible, z, H),
             "side-by-side node with no vertical collision still draws its readout"
+        );
+
+        // Neighbor to the left whose output port dot protrudes into the readout:
+        // top readout starts at x = 200 + BASE_NODE_PAD (208), clearance left = 207.
+        // A neighbor ending at x = 206 has its output port extending to 206 + BASE_PORT_DOT_R (210).
+        let left_neighbor = NodeId::new(4);
+        let right_node = NodeId::new(5);
+        let port_collide_nodes = vec![
+            (left_neighbor, 66.0, 150.0, 140.0, 60.0),
+            (right_node, 200.0, 100.0, 140.0, 60.0),
+        ];
+        let right_rect = eval_readout_rect(200.0, 100.0, 60.0, "3.0ms", z, H);
+        assert!(
+            !should_paint_eval_readout(right_node, right_rect, &port_collide_nodes, z, H),
+            "horizontal readout must not overlap a neighboring node's protruding port dot"
         );
     }
 

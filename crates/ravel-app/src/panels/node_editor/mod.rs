@@ -415,7 +415,7 @@ impl NodeEditorPanel {
                     this.locale_generation = locale_gen;
                     this.add_node_menu = add_node_menu_model(&this.registry);
                     this.palette = None;
-                    this.hover_popover = HoverPopover::default();
+                    this.hover_popover.cancel();
                     if this.context.is_some() {
                         this.refresh_node_labels_only();
                         remeasure = true;

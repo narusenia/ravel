@@ -99,12 +99,14 @@ fn detach_placement_for_drop(
         let dh: f32 = display.size.height.into();
 
         x = if width <= dw {
-            x.clamp(dx, dx + dw - width)
+            let max_x = (dx + (dw - width)).max(dx);
+            x.clamp(dx, max_x)
         } else {
             dx
         };
         y = if height <= dh {
-            y.clamp(dy, dy + dh - height)
+            let max_y = (dy + (dh - height)).max(dy);
+            y.clamp(dy, max_y)
         } else {
             dy
         };
@@ -132,7 +134,14 @@ fn target_display_for_point(
         let dy: f32 = d.origin.y.into();
         let dw: f32 = d.size.width.into();
         let dh: f32 = d.size.height.into();
-        dx.is_finite() && dy.is_finite() && dw.is_finite() && dh.is_finite() && dw > 0.0 && dh > 0.0
+        dx.is_finite()
+            && dy.is_finite()
+            && dw.is_finite()
+            && dh.is_finite()
+            && dw > 0.0
+            && dh > 0.0
+            && (dx + dw).is_finite()
+            && (dy + dh).is_finite()
     };
 
     if let Some(&containing) = displays.iter().filter(usable).find(|d| {
@@ -140,7 +149,7 @@ fn target_display_for_point(
         let dy: f32 = d.origin.y.into();
         let dw: f32 = d.size.width.into();
         let dh: f32 = d.size.height.into();
-        px_x >= dx && px_x <= dx + dw && px_y >= dy && px_y <= dy + dh
+        px_x >= dx && px_x <= (dx + dw).max(dx) && px_y >= dy && px_y <= (dy + dh).max(dy)
     }) {
         return Some(containing);
     }
@@ -151,8 +160,8 @@ fn target_display_for_point(
             let dy: f32 = d.origin.y.into();
             let dw: f32 = d.size.width.into();
             let dh: f32 = d.size.height.into();
-            let cx = px_x.clamp(dx, dx + dw);
-            let cy = px_y.clamp(dy, dy + dh);
+            let cx = px_x.clamp(dx, (dx + dw).max(dx));
+            let cy = px_y.clamp(dy, (dy + dh).max(dy));
             (px_x - cx).powi(2) + (px_y - cy).powi(2)
         };
         dist(a).total_cmp(&dist(b))
@@ -1780,5 +1789,20 @@ mod tests {
             )
             .is_none()
         );
+
+        // Large display coordinates where `(dx + dw) - width` could round below
+        // `dx` in f32 must still clamp cleanly without panicking.
+        let huge_origin = gpui::Bounds::new(
+            gpui::point(gpui::px(16_777_216.0), gpui::px(16_777_216.0)),
+            gpui::size(gpui::px(640.5), gpui::px(480.5)),
+        );
+        let on_huge = super::detach_placement_for_drop(
+            gpui::point(gpui::px(16_777_500.0), gpui::px(16_777_400.0)),
+            super::DETACHED_WINDOW_SIZE,
+            &[huge_origin],
+        )
+        .expect("large display origin must clamp without panicking");
+        assert!(on_huge.x >= 16_777_216.0);
+        assert!(on_huge.y >= 16_777_216.0);
     }
 }

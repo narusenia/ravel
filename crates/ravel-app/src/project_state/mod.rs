@@ -191,11 +191,18 @@ impl ProjectState {
             persistence,
         };
 
-        cx.on_release(|_this, cx| {
+        cx.on_release(|this, cx| {
+            this.persistence.update(cx, |p, _| {
+                p.auto_save_task = None;
+            });
             cx.set_global(crate::panels::ViewerFrame::default());
             cx.set_global(EvalResults::default());
         })
         .detach();
+
+        let auto_save_interval =
+            app_settings::usable_auto_save_interval(&app_settings::resolved(cx));
+        this.reconfigure_auto_save(auto_save_interval, cx);
 
         if !EVAL_DISABLED_FOR_TESTS.load(Ordering::SeqCst) {
             match host_gpu.map_or_else(GpuContext::new_blocking, Ok) {
@@ -568,6 +575,71 @@ impl ProjectState {
         cx.emit(DocumentReplaced {
             workspace_layout: None,
         });
+    }
+
+    /// Configure the periodic auto-save timer from resolved settings.
+    ///
+    /// `None` disables automatic saving and cancels any running timer. Calling
+    /// this with the already-active interval is a no-op so unrelated settings
+    /// re-resolutions do not reset the countdown.
+    pub fn reconfigure_auto_save(&mut self, interval: Option<Duration>, cx: &mut Context<Self>) {
+        let changed = self.persistence.update(cx, |p, _| {
+            if p.auto_save_interval == interval {
+                return false;
+            }
+            p.auto_save_interval = interval;
+            p.auto_save_task = None;
+            true
+        });
+        if !changed {
+            return;
+        }
+        let Some(interval) = interval else {
+            return;
+        };
+        let task = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(interval).await;
+                let still_alive = this
+                    .update(cx, |this, cx| {
+                        this.maybe_auto_save(cx);
+                    })
+                    .is_ok();
+                if !still_alive {
+                    break;
+                }
+            }
+        });
+        self.persistence.update(cx, |p, _| {
+            p.auto_save_task = Some(task);
+        });
+    }
+
+    /// Trigger one automatic save when every precondition holds:
+    ///
+    /// - the project already has a `.ravprj` destination on disk (untitled
+    ///   documents are never written to a guessed path);
+    /// - the document or project settings have unsaved changes;
+    /// - no save is already in flight or queued; and
+    /// - no live mid-gesture edit (`apply_document`) is currently uncommitted.
+    fn maybe_auto_save(&mut self, cx: &mut Context<Self>) {
+        if self.document.read(cx).has_uncommitted_gesture() {
+            return;
+        }
+        let path = {
+            let p = self.persistence.read(cx);
+            if !p.is_dirty() || p.save_in_flight || !p.pending_saves.is_empty() {
+                return;
+            }
+            let Some(path) = p.project_path.clone() else {
+                return;
+            };
+            path
+        };
+        let workspace_layout = crate::workspace::session(cx).and_then(|session| {
+            crate::layout_persist::document_for_embedding(session.read(cx).shell.layout(), cx)
+        });
+        self.enqueue_save(path, workspace_layout, None, cx);
     }
 
     pub fn save_project_to(

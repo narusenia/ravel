@@ -43,6 +43,15 @@ pub const MIN_CACHE_LIMIT_MB: f64 = 1.0;
 /// a number the accounting can only be surprised by.
 pub const MAX_CACHE_LIMIT_MB: f64 = 1024.0 * 1024.0;
 
+/// The smallest auto-save interval a setting may hold, in seconds.
+///
+/// Not zero or one second: rewriting a `.ravprj` archive every second would
+/// continuously thrash the disk and queue saves behind one another.
+pub const MIN_AUTO_SAVE_INTERVAL_SECONDS: u32 = 10;
+
+/// The largest auto-save interval a setting may hold, in seconds (24 hours).
+pub const MAX_AUTO_SAVE_INTERVAL_SECONDS: u32 = 24 * 60 * 60;
+
 /// Read one global settings layer from an explicit path.
 ///
 /// A missing, unreadable, or malformed file is no override. This is the same
@@ -109,6 +118,41 @@ pub fn cache_sim_reserve_ratio(value: f64) -> Option<f32> {
 pub fn cache_root_setting(text: &str) -> Option<&str> {
     let trimmed = text.trim();
     (!trimmed.is_empty() && Path::new(trimmed).is_absolute()).then_some(trimmed)
+}
+
+/// The auto-save interval in seconds `value` names, or `None` when out of bounds.
+///
+/// **The one range check for an auto-save interval**, shared by both settings
+/// application ([`usable_auto_save_interval`]) and any future settings UI
+/// (`SET-9`).
+pub fn auto_save_interval_seconds(value: u32) -> Option<u32> {
+    (MIN_AUTO_SAVE_INTERVAL_SECONDS..=MAX_AUTO_SAVE_INTERVAL_SECONDS)
+        .contains(&value)
+        .then_some(value)
+}
+
+/// The auto-save cadence `settings` imply, or `None` when auto-save is
+/// disabled.
+///
+/// An out-of-range `interval_seconds` in a hand-edited settings file falls back
+/// to the built-in default with a warning, matching [`usable_cache_budget`].
+pub fn usable_auto_save_interval(settings: &ResolvedSettings) -> Option<std::time::Duration> {
+    if !settings.auto_save_enabled {
+        return None;
+    }
+    let seconds = match auto_save_interval_seconds(settings.auto_save_interval_seconds) {
+        Some(seconds) => seconds,
+        None => {
+            let default = ResolvedSettings::default().auto_save_interval_seconds;
+            tracing::warn!(
+                interval_seconds = settings.auto_save_interval_seconds,
+                fallback_seconds = default,
+                "unusable auto-save interval in settings; using the built-in default"
+            );
+            default
+        }
+    };
+    Some(std::time::Duration::from_secs(u64::from(seconds)))
 }
 
 // ===========================================================================
@@ -1096,5 +1140,38 @@ disk_enabled = false
     fn empty_toml_is_empty_layer() {
         let layer = SettingsLayer::from_toml("").unwrap();
         assert_eq!(layer, SettingsLayer::default());
+    }
+
+    #[test]
+    fn usable_auto_save_interval_respects_enabled_flag_and_bounds() {
+        let mut settings = ResolvedSettings::default();
+        assert_eq!(
+            usable_auto_save_interval(&settings),
+            Some(std::time::Duration::from_secs(120))
+        );
+
+        settings.auto_save_interval_seconds = MIN_AUTO_SAVE_INTERVAL_SECONDS;
+        assert_eq!(
+            usable_auto_save_interval(&settings),
+            Some(std::time::Duration::from_secs(u64::from(
+                MIN_AUTO_SAVE_INTERVAL_SECONDS
+            )))
+        );
+
+        settings.auto_save_interval_seconds = 0;
+        assert_eq!(
+            usable_auto_save_interval(&settings),
+            Some(std::time::Duration::from_secs(120))
+        );
+
+        settings.auto_save_interval_seconds = MAX_AUTO_SAVE_INTERVAL_SECONDS + 1;
+        assert_eq!(
+            usable_auto_save_interval(&settings),
+            Some(std::time::Duration::from_secs(120))
+        );
+
+        settings.auto_save_enabled = false;
+        settings.auto_save_interval_seconds = 30;
+        assert_eq!(usable_auto_save_interval(&settings), None);
     }
 }

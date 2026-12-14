@@ -36,6 +36,12 @@ impl DocumentState {
         self.store.document()
     }
 
+    /// Whether the live document currently holds uncommitted mid-gesture
+    /// updates from [`ProjectState::apply_document`].
+    pub fn has_uncommitted_gesture(&self) -> bool {
+        self.store.has_uncommitted_gesture()
+    }
+
     /// Monotonically advancing revision bumped on every live document change
     /// (edits, undo/redo, reverts, replacements, and asset rederives).
     pub fn revision(&self) -> u64 {

@@ -4,13 +4,14 @@
 //! Project file persistence (`.ravprj`) state machine: open path, dirty
 //! tracking, serialized async save queue, and latest-wins async loading.
 
-use gpui::{App, Context};
+use gpui::{App, Context, Task};
 use ravel_core::composition::Document;
 use ravel_project::settings::SettingsLayer;
 use ravel_project::ui_state::UiState;
 use ravel_ui::layout_doc::LayoutDocument;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// Result delivered to a caller waiting for one particular save request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +60,10 @@ pub struct PersistenceState {
     pub(super) pending_saves: VecDeque<SaveRequest>,
     /// Monotonic load-request counter; only the newest load may apply.
     pub(super) load_request: u64,
+    /// Active periodic auto-save interval, or `None` when disabled.
+    pub(super) auto_save_interval: Option<Duration>,
+    /// Running periodic auto-save timer task; dropped to cancel.
+    pub(super) auto_save_task: Option<Task<()>>,
 }
 
 impl PersistenceState {
@@ -71,7 +76,14 @@ impl PersistenceState {
             save_in_flight: false,
             pending_saves: VecDeque::new(),
             load_request: 0,
+            auto_save_interval: None,
+            auto_save_task: None,
         }
+    }
+
+    /// Active periodic auto-save interval, or `None` when disabled.
+    pub fn auto_save_interval(&self) -> Option<Duration> {
+        self.auto_save_interval
     }
 
     /// Path of the currently open `.ravprj`, if the document was saved or

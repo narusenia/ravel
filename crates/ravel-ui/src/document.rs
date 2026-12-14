@@ -55,6 +55,12 @@ impl DocumentStore {
         &self.live
     }
 
+    /// Whether the live document currently holds uncommitted mid-gesture
+    /// updates (`apply` since the last `commit`/`undo`/`redo`/`revert`).
+    pub fn has_uncommitted_gesture(&self) -> bool {
+        self.dirty
+    }
+
     /// Replace the live document without recording history (mid-gesture
     /// updates: parameter scrubs, drag previews).
     pub fn apply(&mut self, document: Document) {

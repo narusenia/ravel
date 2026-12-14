@@ -5990,3 +5990,232 @@ fn scoped_results_are_withheld_when_the_frame_is_not_an_image(cx: &mut TestAppCo
         );
     });
 }
+
+#[gpui::test]
+fn auto_save_writes_dirty_saved_project_after_interval_elapses(cx: &mut TestAppContext) {
+    disable_background_eval_for_tests();
+    let dir = tempfile::tempdir().unwrap();
+    let settings_path = dir.path().join("settings.toml");
+    std::fs::write(
+        &settings_path,
+        "[auto_save]\nenabled = true\ninterval_seconds = 15\n",
+    )
+    .unwrap();
+    let file = crate::app_settings::read_global_settings_at(Some(settings_path));
+    cx.update(|cx| crate::app_settings::install(file, cx));
+
+    let project = cx.new(ProjectState::new);
+    cx.update(|cx| cx.set_global(ProjectStateHandle(project.downgrade())));
+    let path = dir.path().join("project.ravprj");
+
+    // Initial manual save establishes `project_path`.
+    project.update(cx, |project, cx| {
+        project.save_project_to(path.clone(), None, cx);
+    });
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| {
+        assert!(!project.is_dirty(cx));
+        assert_eq!(
+            project.persistence_entity().read(cx).auto_save_interval(),
+            Some(Duration::from_secs(15))
+        );
+    });
+
+    // Make a committed edit so the project is dirty.
+    project.update(cx, |project, cx| {
+        let comp = project.document(cx).root_comp.expect("root comp");
+        let doc = ravel_ui::document::add_layer(project.document(cx), comp, content_layer())
+            .expect("add layer");
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+    });
+    project.read_with(cx, |project, cx| assert!(project.is_dirty(cx)));
+
+    // Before the interval expires, auto-save has not run.
+    cx.background_executor
+        .advance_clock(Duration::from_secs(14));
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| assert!(project.is_dirty(cx)));
+
+    // Crossing the interval triggers auto-save and persists the added layer.
+    cx.background_executor.advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| {
+        assert!(
+            !project.is_dirty(cx),
+            "auto-save must clear dirty state once the archive write succeeds"
+        );
+    });
+    let loaded = ravel_project::ProjectFile::load(&path).expect("load auto-saved project");
+    let root = loaded.document.root_comp.expect("root comp");
+    assert_eq!(
+        loaded.document.get_composition(root).unwrap().layer_count(),
+        1
+    );
+}
+
+#[gpui::test]
+fn auto_save_failure_emits_save_failed_event(cx: &mut TestAppContext) {
+    disable_background_eval_for_tests();
+    let dir = tempfile::tempdir().unwrap();
+    let settings_path = dir.path().join("settings.toml");
+    std::fs::write(
+        &settings_path,
+        "[auto_save]\nenabled = true\ninterval_seconds = 10\n",
+    )
+    .unwrap();
+    let file = crate::app_settings::read_global_settings_at(Some(settings_path));
+    cx.update(|cx| crate::app_settings::install(file, cx));
+
+    let project = cx.new(ProjectState::new);
+    cx.update(|cx| cx.set_global(ProjectStateHandle(project.downgrade())));
+    let recorder = record_events(&project, cx);
+
+    let sub = dir.path().join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    let path = sub.join("project.ravprj");
+
+    project.update(cx, |project, cx| {
+        project.save_project_to(path.clone(), None, cx);
+    });
+    cx.run_until_parked();
+
+    // Replace the parent directory with a regular file so the next write fails.
+    std::fs::remove_dir_all(&sub).unwrap();
+    std::fs::write(&sub, b"blocker").unwrap();
+
+    project.update(cx, |project, cx| {
+        let comp = project.document(cx).root_comp.expect("root comp");
+        let doc = ravel_ui::document::add_layer(project.document(cx), comp, content_layer())
+            .expect("add layer");
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+    });
+
+    cx.background_executor
+        .advance_clock(Duration::from_secs(10));
+    cx.run_until_parked();
+
+    assert!(
+        recorder.read_with(cx, |recorder, _cx| {
+            recorder.0.iter().any(
+                |event| matches!(event, ProjectEvent::SaveFailed { path: failed, .. } if failed == &path),
+            )
+        }),
+        "auto-save write failure must surface through ProjectEvent::SaveFailed"
+    );
+    project.read_with(cx, |project, cx| {
+        assert!(
+            project.is_dirty(cx),
+            "failed auto-save must leave the project marked dirty"
+        );
+    });
+}
+
+#[gpui::test]
+fn auto_save_disabled_in_settings_does_not_save(cx: &mut TestAppContext) {
+    disable_background_eval_for_tests();
+    let dir = tempfile::tempdir().unwrap();
+    let settings_path = dir.path().join("settings.toml");
+    let file = crate::app_settings::read_global_settings_at(Some(settings_path));
+    cx.update(|cx| crate::app_settings::install(file, cx));
+
+    let project = cx.new(ProjectState::new);
+    cx.update(|cx| cx.set_global(ProjectStateHandle(project.downgrade())));
+    let path = dir.path().join("project.ravprj");
+
+    project.update(cx, |project, cx| {
+        project.save_project_to(path.clone(), None, cx);
+    });
+    cx.run_until_parked();
+
+    // Disable auto-save through the live settings path.
+    cx.update(|cx| {
+        crate::app_settings::update(
+            crate::app_settings::SettingsScope::Global,
+            |layer| layer.auto_save.enabled = Some(false),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| {
+        assert_eq!(
+            project.persistence_entity().read(cx).auto_save_interval(),
+            None
+        );
+    });
+
+    project.update(cx, |project, cx| {
+        let comp = project.document(cx).root_comp.expect("root comp");
+        let doc = ravel_ui::document::add_layer(project.document(cx), comp, content_layer())
+            .expect("add layer");
+        project.commit_document(doc, InvalidationHint::Structural, cx);
+    });
+
+    cx.background_executor
+        .advance_clock(Duration::from_secs(600));
+    cx.run_until_parked();
+
+    project.read_with(cx, |project, cx| {
+        assert!(
+            project.is_dirty(cx),
+            "disabled auto-save must not run when time elapses"
+        );
+    });
+    let loaded = ravel_project::ProjectFile::load(&path).expect("load original project");
+    let root = loaded.document.root_comp.expect("root comp");
+    assert_eq!(
+        loaded.document.get_composition(root).unwrap().layer_count(),
+        0
+    );
+}
+
+#[gpui::test]
+fn auto_save_skips_uncommitted_gesture_until_committed(cx: &mut TestAppContext) {
+    disable_background_eval_for_tests();
+    let dir = tempfile::tempdir().unwrap();
+    let settings_path = dir.path().join("settings.toml");
+    std::fs::write(
+        &settings_path,
+        "[auto_save]\nenabled = true\ninterval_seconds = 10\n",
+    )
+    .unwrap();
+    let file = crate::app_settings::read_global_settings_at(Some(settings_path));
+    cx.update(|cx| crate::app_settings::install(file, cx));
+
+    let project = cx.new(ProjectState::new);
+    cx.update(|cx| cx.set_global(ProjectStateHandle(project.downgrade())));
+    let path = dir.path().join("project.ravprj");
+
+    project.update(cx, |project, cx| {
+        project.save_project_to(path.clone(), None, cx);
+    });
+    cx.run_until_parked();
+
+    // A live mid-gesture edit must not be baked onto disk by the timer.
+    let updated = project.update(cx, |project, cx| {
+        let comp = project.document(cx).root_comp.expect("root comp");
+        let doc = ravel_ui::document::add_layer(project.document(cx), comp, content_layer())
+            .expect("add layer");
+        project.apply_document(doc.clone(), InvalidationHint::Structural, cx);
+        doc
+    });
+    cx.background_executor
+        .advance_clock(Duration::from_secs(10));
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| {
+        assert!(
+            project.is_dirty(cx),
+            "uncommitted gesture must not be auto-saved mid-drag"
+        );
+    });
+
+    // Once committed, the next auto-save interval persists it.
+    project.update(cx, |project, cx| {
+        project.commit_document(updated, InvalidationHint::Structural, cx);
+    });
+    cx.background_executor
+        .advance_clock(Duration::from_secs(10));
+    cx.run_until_parked();
+    project.read_with(cx, |project, cx| {
+        assert!(!project.is_dirty(cx));
+    });
+}

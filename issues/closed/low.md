@@ -879,3 +879,43 @@ Viewer の stale ジェスチャークリーンアップに `shape_drag` が漏�
 `bpm_grid` / `loop_ranges` まで遡る。
 
 ---
+
+
+**LOW-UI-04 | bug | Windows の wgpu レンダラが初回サーフェスサイズに 2^31 を要求する（上流）**
+（**解決済み**: `OVERHAUL-4-05` / `SWEEP-5-04`（#688）。原因は `gpui_windows/src/window.rs` の `CreateWindowExW` が `WM_NCCREATE` へ渡す `CW_USEDEFAULT`（`-2^31`）がそのまま `WgpuSurfaceConfig.size` に渡り `u32` キャストで `2147483648` になっていたこと。`narusenia/gpui-ce-ravel` の `50686be0` で `WindowsWindowState::new` の `CW_USEDEFAULT` / 負サイズを 0 へ正規化し、`WgpuRenderer::{new,update_drawable_size}` も `DevicePixels` を `.max(0) as u32` で防御したうえでピンを更新（Windows CI ビルド・テスト緑。Windows 実機 GPU での起動ログ目視は手元が macOS のため未実施））
+gpui-ce フォーク `gpui_wgpu/src/wgpu_renderer.rs`（Ravel 側にコードは無い）
+`ZC-7` の実機確認（PR #390）で、ウィンドウ生成のたびに次が出る:
+`Requested surface size (2147483648, 2147483648) exceeds maximum texture dimension 16384.`
+`2147483648` は 2^31 ちょうどで、実サイズではなく**未初期化ないし
+プレースホルダの値**が伝わっている。レンダラが 16384 にクランプするため
+描画は正常で、実害は確認されていない（実機でテキスト・パネル・Viewer とも
+問題なし）。**Windows で `gpui_platform` の `wgpu` feature を有効にした
+場合のみ**現れる（macOS の Metal レンダラ、Linux の既定経路では出ない）。
+→ フォーク側の問題なので上流 gpui-ce に投げるのが筋。クランプが効いている
+うちは実害が無いため優先度は低いが、**ウィンドウサイズ計算の初期化順序に
+本当のバグがあるなら他の症状も出る**ので、`ZC-7` ステップ 2 で Windows を
+触るときに一度追うこと。
+
+---
+
+**LOW-APP-23 | debt | スプラッシュを閉じた直後に gpui が毎起動 1 回 `window not found` を ERROR で出す**
+（**解決済み**: `OVERHAUL-4-05` / `SWEEP-5-04`（#688）。`narusenia/gpui-ce-ravel` の `50686be0`（`gpui/src/window.rs`）で `Window` に削除ガード `WindowRemovedGuard`（`Arc<AtomicBool>`）を導入し、`remove_window()`・`on_close`・`Drop` 後に届くプラットフォームコールバックおよび `on_appearance_changed` の遅延タスクが `handle.update(...).log_err()` を呼ばず静かに抜けるよう修正。macOS 実機で `ravel` 起動ログを確認し、スプラッシュ終了後の `window not found` が 0 件になったことを確認済み）
+`crates/ravel-app/src/splash.rs`（`dismiss`）、fork の
+`gpui/src/window.rs`（`on_resize` / `on_moved` / `on_appearance_changed` の
+`handle.update(...).log_err()`）
+
+スプラッシュを閉じた直後、gpui 側のプラットフォームコールバックが**既に削除
+済みのウィンドウ**を更新しようとして `ERROR gpui::window: window not found` を
+1 行吐く。`remove_window()` は `removed` フラグを立てるだけで、コールバックの
+後続処理は正常に終わるので**動作には影響しない**。
+
+`cx.defer` で囲んでも消えない（コールバックはプラットフォーム側の都合で
+発火するので、アプリ側に発火順を決める手がない）。既存の分離ウィンドウの
+close 経路（`window_host::close`）も同じ形なので、**元からある挙動が
+起動時に毎回到達可能になった**もの。
+
+→ ERROR レベルなので**毎起動ログが 1 行汚れる**。直すなら fork 側で
+`log_err()` を「削除済みウィンドウなら黙る」形にする（`removed` フラグは
+既にあるので条件は書ける）。アプリ側では塞げない。
+
+---

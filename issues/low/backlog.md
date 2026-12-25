@@ -13,20 +13,6 @@
 
 ## UI レンダリング（軽微）
 
-**LOW-UI-04 | bug | Windows の wgpu レンダラが初回サーフェスサイズに 2^31 を要求する（上流）**
-gpui-ce フォーク `gpui_wgpu/src/wgpu_renderer.rs`（Ravel 側にコードは無い）
-`ZC-7` の実機確認（PR #390）で、ウィンドウ生成のたびに次が出る:
-`Requested surface size (2147483648, 2147483648) exceeds maximum texture dimension 16384.`
-`2147483648` は 2^31 ちょうどで、実サイズではなく**未初期化ないし
-プレースホルダの値**が伝わっている。レンダラが 16384 にクランプするため
-描画は正常で、実害は確認されていない（実機でテキスト・パネル・Viewer とも
-問題なし）。**Windows で `gpui_platform` の `wgpu` feature を有効にした
-場合のみ**現れる（macOS の Metal レンダラ、Linux の既定経路では出ない）。
-→ フォーク側の問題なので上流 gpui-ce に投げるのが筋。クランプが効いている
-うちは実害が無いため優先度は低いが、**ウィンドウサイズ計算の初期化順序に
-本当のバグがあるなら他の症状も出る**ので、`ZC-7` ステップ 2 で Windows を
-触るときに一度追うこと。
-
 ---
 
 ## ravel-app / ravel-ui（軽微なバグ）
@@ -84,25 +70,6 @@ undo の単位にもなる）か。`BpmGrid` は前者、`param_groups` は後�
   パネル内に到達可能な production の `unwrap` / `expect` / インデックス panic は見つからなかった
 
 ---
-
-**LOW-APP-23 | debt | スプラッシュを閉じた直後に gpui が毎起動 1 回 `window not found` を ERROR で出す**
-`crates/ravel-app/src/splash.rs`（`dismiss`）、fork の
-`gpui/src/window.rs`（`on_resize` / `on_moved` / `on_appearance_changed` の
-`handle.update(...).log_err()`）
-
-スプラッシュを閉じた直後、gpui 側のプラットフォームコールバックが**既に削除
-済みのウィンドウ**を更新しようとして `ERROR gpui::window: window not found` を
-1 行吐く。`remove_window()` は `removed` フラグを立てるだけで、コールバックの
-後続処理は正常に終わるので**動作には影響しない**。
-
-`cx.defer` で囲んでも消えない（コールバックはプラットフォーム側の都合で
-発火するので、アプリ側に発火順を決める手がない）。既存の分離ウィンドウの
-close 経路（`window_host::close`）も同じ形なので、**元からある挙動が
-起動時に毎回到達可能になった**もの。
-
-→ ERROR レベルなので**毎起動ログが 1 行汚れる**。直すなら fork 側で
-`log_err()` を「削除済みウィンドウなら黙る」形にする（`removed` フラグは
-既にあるので条件は書ける）。アプリ側では塞げない。
 
 **LOW-APP-33 | bug | bbox が `rasterize` ノードパラメータの基底線幅を見ないので、属性を持たないシェイプが枠から溢れる**
 

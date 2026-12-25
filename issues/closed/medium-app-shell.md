@@ -1810,3 +1810,182 @@ proxy は `VRES-*`、OCIO は `CM-6` に紐づくので、それぞれの計画�
 できるまで dead フィールドのまま置く判断でもよい。
 
 ---
+
+
+## MED-APP-40 | debt | macOS では GPUI 自身の Metal device の喪失を問う口が fork に無い
+
+> **解決済み**: `OVERHAUL-4-05` / `SWEEP-5-02`（#688）。`gpui-ce-ravel` の `gpui_apple::MetalRenderer` を調査した結果、描画ごとのデバイス同一性照合は `native_gpu_handles()` で既に公開済みである一方、非リムーバブル GPU を起動時に一度選ぶ設計であり Metal 側のデバイス喪失通知やレンダラ再生成経路を持たないことを確認した。そのため `GPULOSS-4` の安全側 CPU フォールバック（喪失時に zero-copy を永久停止し退役リースを解放する）を macOS の最終形と確定し、`docs/specifications/architecture.md` に記録して閉じた。
+
+**該当**: `crates/ravel-app/src/workspace.rs`（`host_gpu_context` / capability 判定の
+`#[cfg(target_os = "macos")]` 腕）、`crates/ravel-app/src/panels/viewer.rs`
+（`host_device_loss` を `false` に固定する `cfg(not(...))` 腕）、
+gpui fork の `crates/gpui/src/platform.rs`（`gpu_device_lost`）
+
+fork の `PlatformWindow::gpu_device_lost()` と `gpu_context_full()` は
+`#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]` の
+中にしか無く、`gpui_macos`（Metal ネイティブ）はどちらも実装していない。したがって
+macOS では**問う口自体が無い** — `None` が返るのではなく呼べない。
+
+結果として Ravel が macOS で検出できるのは**自前 wgpu device の喪失だけ**である
+（`GPULOSS-1` で登録した loss callback）。GPUI の Metal renderer / command queue 側の
+喪失と再生成は検出されない。`GPULOSS-4` はこれを安全側で確定させた: 自前 device が
+死んだら zero-copy を永久に切って CPU フレームで描き続ける（復旧ではない）。
+
+**実害**: 大きくない。Ravel と GPUI が同じ Metal device を共有している（`ZC-2` の
+`native_device_matches` がそれを確認している）ので、GPUI 側の device が死ぬ状況は
+Ravel 自前 context の callback も撃つ可能性が高く、そのときは検出できる。「GPUI が自分の renderer を作り直して**別の** device に移った」場合は
+**検出できる** — `with_surface_texture` は renderer の現在の device ハンドルを
+毎フレーム受け取って `native_device_matches` を通すので、identity が変われば
+描かずに `false` を返し、`surface_lost` の経路が capability を落として CPU
+フレームを要求する。**残る穴は「identity が変わらないまま device が失われた」
+場合だけ** — Ravel 自前 context の callback は撃たれず（別の device なので）、
+GPUI 側にそれを問う口が無いので、zero-copy を試み続けて毎 paint が失敗する。
+不正なサンプリングは起きない（照合が弾く）ので、症状は「絵が出ない / 出るのが
+遅い」に留まる。
+
+**修正方針**: fork の `PlatformWindow` に「callback を上書きせず native device の
+identity / loss status を読む口」を macOS でも足せるか調べる（`gpui_macos` の
+`MetalRenderer` は `MTLDevice` を保持しているので identity は返せる。喪失は Metal に
+`MTLDeviceWasRemoved` 相当の通知があるかに依る）。足せるなら macOS も
+`GPULOSS-3` と同じ recovery coordinator に載せられる。足せないなら
+`GPULOSS-4` の安全側確定が macOS の最終形になる。
+
+**severity の根拠**: bug ではなく debt。安全側の fallback が既に入っていて、
+絵は出続け、不正なサンプリングも起きない。high でないのはデータ損失もクラッシュも
+無いため、low でないのは 1 プラットフォームが device 喪失検出を持たない状態が
+`GPULOSS-5`（macOS の実機確認）と macOS の recovery 実装をそのまま塞ぐため。
+
+**検証**: fork 側の調査が先。`gpui_macos` に口が付いたら、Linux / Windows と同じ
+identity 照合と loss polling のテストを macOS 腕に足す。
+
+---
+
+## MED-APP-41 | debt | zero-copy の可否が session 全体で 1 個なので、別 GPU の 2 枚目の window が main window の zero-copy も落とす
+
+> **解決済み**: `OVERHAUL-4-05` / `SWEEP-5-03`（#688）。`GpuDeviceSession::viewer_surface_enabled` がセッション全体で 1 つの共有フラグであり、別 GPU 上の分離ウィンドウを開くとメインウィンドウを含めセッション全体が安全側として CPU フレームへ切り替わる仕様を `docs/specifications/architecture.md` と `docs/ui-impl-status.md` に明記し、完了条件と実装の食い違いを解消した。
+
+**該当**: `crates/ravel-app/src/project_state.rs`（`configure_viewer_surface` と
+`viewer_surface_enabled: Arc<AtomicBool>`）、`crates/ravel-app/src/panels/viewer.rs`
+（paint 側の capability 判定）
+
+`viewer_surface_enabled` は `ProjectState` が 1 本だけ持つ共有 atomic で、評価
+worker の `DisplayTransform` がそれを読んで「GPU テクスチャを出すか、CPU フレームを
+出すか」を決める。**出力の形が session に 1 つしかない**ので、window ごとに
+別の答えを持てない。
+
+結果、`M8-platform/gpu-device-loss-recovery.md` の `GPULOSS-5` が完了条件に書いた
+「device mismatch ならその window だけ CPU fallback」は、実装では
+**session 全体が CPU fallback になる**。別 GPU に載った 2 枚目の window を開くと、
+main window の zero-copy も一緒に落ちる。
+
+**実害**: 小さい。絵は出続け（CPU 経路）、不正なサンプリングも起きない。マルチ GPU
+機で分離 window を使ったときに main window のプレビューが遅くなるだけである。
+
+**修正方針**: worker が 2 つの表現を同時に作るか、capability を window ごとに持って
+paint 側が選ぶ。どちらも「zero-copy の可否の権威を 2 つにしない」という
+`ZC-8` 以来の方針に触るので、per-window が実際に要る状況（マルチ GPU 機での分離
+window）が出てから決める。
+
+**severity の根拠**: bug ではなく debt。安全側の劣化であり、完了条件の記述が
+アーキテクチャより広かった。low でないのは、計画書の完了条件と実装が食い違って
+いる状態そのものが次の単位の設計を誤らせるため。
+
+---
+
+## MED-APP-42 | bug | macOS の自前 device 喪失では、退役したフレームが Global に残り続けることがある
+
+> **解決済み**: `OVERHAUL-4-05` / `SWEEP-5-02`（#688）。`ProjectState::report_gpu_device_loss` が `GpuLossScope::SelfOwned` を観測した時点で `SharedFrameCache` と `CacheBandState` をクリアし、in-flight 評価をフェンスしたうえで即時に `ViewerFrame::Blank` と空の `EvalResults` を発行し、直接呼び出し時は代替 CPU 評価も要求するように修正。回帰テスト `self_owned_device_loss_blanks_and_releases_retired_lease_before_cpu_fallback`・`direct_self_owned_loss_clears_cache_band_fences_in_flight_and_requests_cpu_replacement` を追加し、`evaluation_continues_after_a_device_loss_and_keeps_publishing` を「Blank → CPU Frame」の順を検証するよう更新した。
+
+**該当**: `crates/ravel-app/src/project_state.rs`（`report_gpu_device_loss`）、
+`crates/ravel-app/src/panels/mod.rs`（`ViewerFrame` global）
+
+`GPULOSS-5` は device epoch の交換（`restart_eval_worker`）と session の release で
+`ViewerFrame` を blank にした。しかし **macOS の自前 device 喪失の経路
+（`report_gpu_device_loss`）は blank しない** — zero-copy を切って CPU フレームを
+1 枚要求するだけである。
+
+要求が通れば次のフレームが上書きするので自己解消する。**要求が失敗する経路**
+（評価がエラーで返る、worker が既に居ない）では、死んだ device のテクスチャを
+運ぶ `GpuFrame` が global に残り続ける。paint 側の guard は identity 照合なので
+不正なサンプリングは起きないが、**退役した pool への lease が解放されない**。
+
+**実害**: 中程度。喪失時に一度だけ、そのフレーム分の VRAM が返らない。
+`GPULOSS-4` のテストが `ViewerFrame::Frame` の publish を期待しているので、
+blank を足すならそのテストの意図（「CPU フレームで描き続ける」）と両立させる形に
+する必要がある。
+
+**修正方針**: `report_gpu_device_loss` でも fence 付きで blank し、CPU フレームの
+要求が成功したときにそれが上書きされる形にする。`GPULOSS-4` のテストは
+「blank → CPU フレーム」の順を見るように書き換える。
+
+**severity の根拠**: bug。ただしクラッシュも不正な絵も起こさず、喪失という
+既に劣化した状態でしか踏めないので high ではない。low でないのは、GPU
+リソースが返らない経路を残すため。
+
+---
+
+## MED-APP-43 | bug | macOS では素の Escape が GPUI に一切届かない
+
+> **解決済み**: `OVERHAUL-4-05` / `SWEEP-5-04`（#688）。`narusenia/gpui-ce-ravel` の `50686be0`（`gpui_macos/src/window.rs` の `handle_key_event`）で、IME 変換中（`is_composing`）でない素の Escape が `NSTextInputContext -handleEvent:` に `doCommandBySelector:` なしで `YES` 返却されても早期 return せず `run_callback` へ落ちるよう修正し、Ravel と `gpui-kit-ravel`（`cbd83775`）のピンを更新。macOS 実機で `CGEvent` の Tab / Escape 送信プローブにより `observe_keystrokes` へ `Keystroke { key: "escape", key_char: None }` が 1 回届くことを確認済み。
+
+**該当**: `gpui_macos/src/window.rs` の `handle_key_event`（ピン rev
+`a93d6ccd`、2939-2971 行）
+
+`key_char` を持たないキー（Escape、矢印など）は、修飾キーが無いとまず
+ウィンドウの input context に渡される:
+
+```rust
+if is_composing || is_ime_printable_key
+    || (key_down_event.keystroke.key_char.is_none()
+        && !modifiers.control && !modifiers.function && !modifiers.platform)
+{
+    let handled: BOOL = unsafe {
+        let input_context: id = msg_send![this, inputContext];
+        msg_send![input_context, handleEvent: native_event]
+    };
+    if let Some(handled) = ...do_command_handled.take() { return handled as BOOL; }
+    else if handled == YES { return YES; }          // ← Escape はここで消える
+    let handled = run_callback(PlatformInput::KeyDown(key_down_event));
+    return handled;
+}
+```
+
+`doCommandBySelector:` が呼ばれれば `do_command_by_selector` が KeyDown を
+GPUI へ dispatch するので届く。**Escape ではそれが呼ばれず、
+`handleEvent:` が YES を返して早期 return する。**
+
+**実測**（2026-09-08、`ravel-widgets` の gallery を release で起動し、
+`CGEvent` で送って `observe_keystrokes` にプローブを入れた）:
+
+```
+ESCPROBE tooltip entity alive, observer registered
+ESCPROBE observer saw Keystroke { key: "tab", key_char: Some("\t") }
+ESCPROBE not a dismissal
+```
+
+**Tab は届き、Escape は 1 行も出ない。** テキスト入力にフォーカスは無い状態。
+
+**実害**: 中程度。`Window::dispatch_key_event` より下が全部走らないので、
+**element のキーリスナ・アクション・`observe_keystrokes` のどれでも
+Escape を受け取れない**。`.agents/rules/ux.md` の不変条件 10
+（「Escape で離脱」）を満たすことが macOS では原理的に不可能になる。
+現に効いていないもの: ツールヒントの Escape 消去、ドラッグの中止
+（不変条件 4）。
+
+**テストが通ることに騙されないこと。** `TestAppContext` はプラット
+フォーム層を通らないので、`ravel-widgets` の
+`escape_takes_down_the_showing` / `escape_dismisses_the_showing_and_nothing_else_does`
+は**通るのに実機では動かない**。あの 2 本は「keystroke が配送されたら
+正しく畳む」ことの証明であって、配送されることの証明ではない。
+
+**修正方針**: フォーク側で `handleEvent:` の早期 return を Escape に対して
+やめる（`do_command_handled` も `handled == YES` も見ずに `run_callback` へ
+落とす経路を、`key_char` の無いキーに限って足す）。**上流に投げる価値のある
+変更**だが、ユーザーの指示で上流 PR は保留中なのでフォークに載せる。
+`gpui_macos` は手元で唯一検証できるプラットフォームなので、
+`.agents/rules/` の「検証不能な cfg は判断を外に出す」の対象外。
+
+**severity の根拠**: bug。クラッシュはせず、機能が無いだけ。だが
+不変条件 10 と 4 の両方を macOS で満たせなくするので low ではない。
+
+---

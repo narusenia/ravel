@@ -1873,6 +1873,159 @@ fn self_owned_device_loss_blanks_and_releases_retired_lease_before_cpu_fallback(
     });
 }
 
+/// Worker-backed companion for `MED-APP-42`: when a direct
+/// `report_gpu_device_loss` fires with an active worker (even if zero-copy is
+/// already off and playback is paused), it must clear both `SharedFrameCache`
+/// and `CacheBandState`, fence any outstanding pre-loss generation, and request
+/// a replacement CPU frame so the viewer does not remain stuck on `Blank`.
+#[gpui::test]
+fn direct_self_owned_loss_clears_cache_band_fences_in_flight_and_requests_cpu_replacement(
+    cx: &mut TestAppContext,
+) {
+    use crate::panels::{ViewerFrame, cache_band};
+
+    disable_background_eval_for_tests();
+    cx.executor().allow_parking();
+    let project = cx.new(ProjectState::new);
+    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+
+    // Populate a real worker, cache a frame on CPU (surface disabled), and
+    // confirm both the frame cache and Timeline cache band reflect it.
+    let initial_published = project.update(cx, |project, cx| {
+        project.install_eval_worker(None, EpochHooks::new("worker", &log), 0, cx);
+        let comp = project.document(cx).root_comp.expect("root comp");
+        let document = ravel_ui::document::add_layer(project.document(cx), comp, content_layer())
+            .expect("add layer");
+        project.commit_document(document, InvalidationHint::Structural, cx);
+        project.eval_session.read(cx).published_generation
+    });
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        cx.run_until_parked();
+        if project.read_with(cx, |project, cx| {
+            project.eval_session.read(cx).published_generation
+        }) > initial_published
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "initial worker evaluation never published"
+        );
+        std::thread::yield_now();
+    }
+
+    let (fenced_generation, outstanding_generation) = project.update(cx, |project, cx| {
+        assert!(
+            !cache_band(cx).is_empty(),
+            "fixture expected a non-empty Timeline cache band before loss"
+        );
+        // Submit an in-flight evaluation newer than `published_generation`,
+        // then report a self-owned device loss directly while surface is off.
+        project.request_viewer_eval(InvalidationHint::None, cx);
+        let outstanding = project
+            .eval_session
+            .read(cx)
+            .eval
+            .as_ref()
+            .expect("worker")
+            .latest_generation();
+        let before_fence = project.eval_session.read(cx).published_generation;
+        assert!(outstanding > before_fence);
+
+        assert!(project.gpu_device.update(cx, |gpu, _| {
+            gpu.gpu_state.record_loss(ravel_gpu::GpuLossReason::Unknown)
+        }));
+        project.report_gpu_device_loss(false, cx);
+
+        assert!(
+            matches!(
+                cx.try_global::<ViewerFrame>(),
+                Some(ViewerFrame::Blank { .. })
+            ),
+            "direct self-owned loss must blank ViewerFrame synchronously"
+        );
+        assert!(
+            cache_band(cx).is_empty(),
+            "direct self-owned loss must clear CacheBandState alongside SharedFrameCache"
+        );
+        assert_eq!(
+            project
+                .eval_session
+                .read(cx)
+                .eval
+                .as_ref()
+                .expect("worker")
+                .frame_cache()
+                .stats()
+                .entries,
+            0,
+            "direct self-owned loss must clear SharedFrameCache"
+        );
+        let fenced = project.eval_session.read(cx).published_generation;
+        assert!(
+            fenced >= outstanding,
+            "fence ({fenced}) must cover outstanding pre-loss generation ({outstanding})"
+        );
+        (fenced, outstanding)
+    });
+
+    // Replaying the pre-loss outstanding generation must be rejected by the fence.
+    project.update(cx, |project, cx| {
+        let stale = Arc::new(FrameBuffer::from_f32(1, 1, vec![0.0; 4]));
+        project.on_eval_update(
+            ViewerUpdate::from_eval(EvalUpdate {
+                generation: outstanding_generation,
+                frame: 0,
+                results: vec![(NodeId::next(), Ok(display_frame_leasing(stale)))],
+                scoped: Vec::new(),
+                timings: Vec::new(),
+                provisional: false,
+            }),
+            cx,
+        );
+    });
+    cx.update(|cx| {
+        assert!(
+            matches!(
+                cx.try_global::<ViewerFrame>(),
+                Some(ViewerFrame::Blank { .. })
+            ),
+            "outstanding pre-loss generation bypassed the fence"
+        );
+    });
+
+    // Because `report_gpu_device_loss` requested a replacement CPU evaluation,
+    // the worker publishes a newer generation and replaces `Blank` without any
+    // further user input.
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        cx.run_until_parked();
+        if project.read_with(cx, |project, cx| {
+            project.eval_session.read(cx).published_generation
+        }) > fenced_generation
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "replacement CPU evaluation after direct self-owned loss never published"
+        );
+        std::thread::yield_now();
+    }
+
+    cx.update(|cx| {
+        assert!(
+            matches!(
+                cx.try_global::<ViewerFrame>(),
+                Some(ViewerFrame::Frame { .. })
+            ),
+            "replacement CPU frame did not replace Blank after direct self-owned loss"
+        );
+    });
+}
+
 /// An explicit teardown is not a loss: `record_loss` refuses
 /// [`ravel_gpu::GpuLossReason::Destroyed`], so nothing downstream may
 /// treat a device the owner destroyed as a session that lost its GPU.

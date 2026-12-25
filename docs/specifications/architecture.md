@@ -613,7 +613,7 @@ Ravel は UI フレームワークを**フォークして使う**。これは選
 | 依存 | フォーク | 固定方法 |
 |---|---|---|
 | `gpui` / `gpui_platform` | `narusenia/gpui-ce-ravel` | ピン履歴は [fork-changelog.md](../dev/fork-changelog.md) |
-| `gpui-component` / `gpui-base` / `gpui-kit-assets` | `narusenia/gpui-kit-ravel` | rev `5789c1c` |
+| `gpui-component` / `gpui-base` / `gpui-kit-assets` | `narusenia/gpui-kit-ravel` | ピン履歴は [fork-changelog.md](../dev/fork-changelog.md) |
 
 系譜は `zed-industries/zed` の gpui → gpui-ce（コミュニティ版）→
 `gpui-ce-ravel`。`gpui-component` は上流が Zed の gpui を参照するので、

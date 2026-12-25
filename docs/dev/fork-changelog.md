@@ -20,4 +20,4 @@ Ravel がピン留めしている 2 つのフォーク（`narusenia/gpui-ce-rave
 | 日付 | `rev` / ブランチ | 内容 |
 |---|---|---|
 | 2026-12-25 | `50686be0` (`fix/ravel-macos-escape-window-close-and-wgpu-size`) | macOS の非変換時 Escape が `NSTextInputContext` に握り潰される不具合修正（`MED-APP-43`）；削除済みウィンドウへの遅延プラットフォームコールバックによる `window not found` ERROR 抑止（`LOW-APP-23`）；Windows `WM_NCCREATE` の `CW_USEDEFAULT`（`-2^31`）による初回 wgpu サーフェスサイズ `2^31` 要求を正規化（`LOW-UI-04`） |
-| 2026-12 | `417a30bb` | `gpui-ce` 0.2.2 ベース、wgpu 29 / Windows DX12 共有デバイス・デバッグ bounds 公開・macOS `NSNotFound` センチネル修正を含む現行ピン |
+| 2026-12 | `417a30bb` | `gpui-ce` 0.2.2 ベース、wgpu 29 / Windows DX12 共有デバイス・デバッグ bounds 公開・macOS `NSNotFound` センチネル修正を含む旧ピン |

@@ -274,7 +274,7 @@ Composition を表示・編集し、レイヤー編集は Document 単位 undo �
 | コンプ背景と透過確認 | ✅ | `Composition.background_color` は `comp.background` として評価結果へ合成。表示下地をコンプ背景 / 固定セルのチェッカーボード / 黒単色からセッション内で切替 |
 | 未選択時プレースホルダ | ✅ | `viewer.no_output` locale キー |
 | 再生・スクラブ・タイム同期 | ✅ | PlaybackController が再生/シーク毎に ProjectState へ root comp 評価を要求（latest-wins、ドロップ数カウント）。 |
-| GPU テクスチャ共有（ゼロコピー） | ⚠️ | **macOS / Linux / Windows で実装済み**（`ZC-2`〜`ZC-5`、`ZC-7`、`ZC-8`）。macOS は Metal、Linux / Windows は wgpu の出力テクスチャを surface としてそのまま描き、完了通知の後にプールへ返す。Windows は Ravel が GPUI の wgpu/DX12 renderer feature を有効化する。 |
+| GPU テクスチャ共有（ゼロコピー） | ⚠️ | macOS（Metal）/ Linux・Windows（wgpu）で実装済み（`ZC-2`〜`8`）。可否はセッション単位（詳細は [architecture.md](specifications/architecture.md)）。 |
 | ツールバー（選択/ペン等） | ✅ | 選択 / ペン / 矩形 / 楕円 / 多角形 / 星形 / ハンド / ズーム（`ToolState` Global、REQ-UI-011、`tool-system-plan.md`）。多角形 / 星形は押下点を中心にドラッグ距離を外半径として引く（`TOOLX-4`） |
 | Hand / Zoom ツール | ✅ | Hand は左ドラッグでパン。**一時ハンド（`H` ホールド）と常時ハンド（ツールバー選択）は同じ経路**で、中ボタンドラッグ（どのツール中でも有効）と同じ 1 つの `PanDrag` を使う。Zoom はクリックで拡大 / `Alt`+クリックで縮小 / ドラッグで矩形ズーム。 |
 | 矩形選択 | ✅ | **Select ツールで何も無い場所からドラッグ**すると矩形選択（`TOOLX-2`）。対象はクリック選択と同じ規約で、**ネットワークが開いていればそのノード、開いていなければアクティブコンプのレイヤー**。 |

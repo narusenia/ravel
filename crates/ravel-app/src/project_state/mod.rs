@@ -396,10 +396,37 @@ impl ProjectState {
 
     /// Report a device-loss observation from an existing update path.
     pub fn report_gpu_device_loss(&mut self, detected: bool, cx: &mut Context<Self>) {
+        self.report_gpu_device_loss_inner(detected, true, cx);
+    }
+
+    fn report_gpu_device_loss_inner(
+        &mut self,
+        detected: bool,
+        request_replacement: bool,
+        cx: &mut Context<Self>,
+    ) {
         let scope = self
             .gpu_device
             .update(cx, |device, cx| device.report_loss(detected, cx));
         if let Some(scope) = scope {
+            if scope == GpuLossScope::SelfOwned {
+                // Release any retired GPU frame lease held in `ViewerFrame` or
+                // `FrameCache` immediately, clear the Timeline cache band, and
+                // fence in-flight evaluations so a failed CPU fallback or
+                // absent worker cannot leave a dead GPU texture pinned
+                // (`MED-APP-42` / `SWEEP-5-02`).
+                self.eval_session.update(cx, |eval, cx| {
+                    eval.clear_frame_cache();
+                    eval.clear_cache_band(cx);
+                    eval.fence_in_flight_results();
+                });
+                let blank = self.viewer_blank(cx);
+                cx.set_global(blank);
+                cx.set_global(EvalResults::default());
+                if request_replacement {
+                    self.request_viewer_eval(InvalidationHint::None, cx);
+                }
+            }
             cx.emit(ProjectEvent::GpuDeviceLost(scope));
         }
     }
@@ -1474,7 +1501,7 @@ impl ProjectState {
     }
 
     pub fn request_viewer_eval(&mut self, hint: InvalidationHint, cx: &mut Context<Self>) {
-        self.report_gpu_device_loss(false, cx);
+        self.report_gpu_device_loss_inner(false, false, cx);
         let document = self.document(cx).clone();
         let registry = self.shared_registry(cx);
         let viewer_display = self.viewer_display.read(cx).clone_snapshot_for_eval();

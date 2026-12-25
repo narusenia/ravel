@@ -2652,7 +2652,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.6.0"
-source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=54e13abbe3a5e2f0c6e7734253dde2849d2a8b60#54e13abbe3a5e2f0c6e7734253dde2849d2a8b60"
+source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=cbd837756ddeb6084cabd24709836f48bc9f6112#cbd837756ddeb6084cabd24709836f48bc9f6112"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2688,7 +2688,7 @@ dependencies = [
 [[package]]
 name = "gpui-ce"
 version = "0.2.2"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2761,7 +2761,7 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "0.6.0"
-source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=54e13abbe3a5e2f0c6e7734253dde2849d2a8b60#54e13abbe3a5e2f0c6e7734253dde2849d2a8b60"
+source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=cbd837756ddeb6084cabd24709836f48bc9f6112#cbd837756ddeb6084cabd24709836f48bc9f6112"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2804,7 +2804,7 @@ dependencies = [
 [[package]]
 name = "gpui-component-macros"
 version = "0.6.0"
-source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=54e13abbe3a5e2f0c6e7734253dde2849d2a8b60#54e13abbe3a5e2f0c6e7734253dde2849d2a8b60"
+source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=cbd837756ddeb6084cabd24709836f48bc9f6112#cbd837756ddeb6084cabd24709836f48bc9f6112"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2815,7 +2815,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit-assets"
 version = "0.6.0"
-source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=54e13abbe3a5e2f0c6e7734253dde2849d2a8b60#54e13abbe3a5e2f0c6e7734253dde2849d2a8b60"
+source = "git+https://github.com/narusenia/gpui-kit-ravel?rev=cbd837756ddeb6084cabd24709836f48bc9f6112#cbd837756ddeb6084cabd24709836f48bc9f6112"
 dependencies = [
  "anyhow",
  "gpui-ce",
@@ -2829,7 +2829,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_apple"
 version = "0.1.0"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "anyhow",
  "block",
@@ -2853,7 +2853,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_collections"
 version = "0.2.2"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "gpui_ce_util",
  "indexmap",
@@ -2863,7 +2863,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_derive_refineable"
 version = "0.2.2"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2873,7 +2873,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_linux"
 version = "0.1.0"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -2921,7 +2921,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_macos"
 version = "0.1.0"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -2968,7 +2968,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_macros"
 version = "0.1.0"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "heck 0.5.0",
  "proc-macro2",
@@ -2979,7 +2979,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_media"
 version = "0.2.2"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "anyhow",
  "bindgen",
@@ -2993,7 +2993,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_platform"
 version = "0.1.0"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "console_error_panic_hook",
  "gpui-ce",
@@ -3006,7 +3006,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_refineable"
 version = "0.2.2"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "gpui_ce_derive_refineable",
 ]
@@ -3014,7 +3014,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_scheduler"
 version = "0.2.2"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "async-task",
  "backtrace",
@@ -3030,7 +3030,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_shared_string"
 version = "0.1.0"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "schemars",
  "serde",
@@ -3040,7 +3040,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_sum_tree"
 version = "0.2.2"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "heapless",
  "log",
@@ -3051,7 +3051,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_util"
 version = "0.2.6"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "anyhow",
  "log",
@@ -3061,7 +3061,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_web"
 version = "0.1.0"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -3085,7 +3085,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_wgpu"
 version = "0.1.0"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -3111,7 +3111,7 @@ dependencies = [
 [[package]]
 name = "gpui_ce_windows"
 version = "0.1.0"
-source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=417a30bbf4a0b93ba874ed09654a2591bda6b637#417a30bbf4a0b93ba874ed09654a2591bda6b637"
+source = "git+https://github.com/narusenia/gpui-ce-ravel?rev=50686be01e11da830a2b9482deb76a222bcf7b91#50686be01e11da830a2b9482deb76a222bcf7b91"
 dependencies = [
  "accesskit",
  "accesskit_windows",

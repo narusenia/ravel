@@ -400,6 +400,19 @@ impl ProjectState {
             .gpu_device
             .update(cx, |device, cx| device.report_loss(detected, cx));
         if let Some(scope) = scope {
+            if scope == GpuLossScope::SelfOwned {
+                // Release any retired GPU frame lease held in `ViewerFrame` or
+                // `FrameCache` immediately and fence in-flight evaluations so a
+                // failed CPU fallback or absent worker cannot leave a dead GPU
+                // texture pinned (`MED-APP-42` / `SWEEP-5-02`).
+                self.eval_session.update(cx, |eval, _| {
+                    eval.clear_frame_cache();
+                    eval.fence_in_flight_results();
+                });
+                let blank = self.viewer_blank(cx);
+                cx.set_global(blank);
+                cx.set_global(EvalResults::default());
+            }
             cx.emit(ProjectEvent::GpuDeviceLost(scope));
         }
     }

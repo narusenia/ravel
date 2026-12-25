@@ -612,7 +612,7 @@ Ravel は UI フレームワークを**フォークして使う**。これは選
 
 | 依存 | フォーク | 固定方法 |
 |---|---|---|
-| `gpui` / `gpui_platform` | `narusenia/gpui-ce-ravel` | rev `a93d6cc` |
+| `gpui` / `gpui_platform` | `narusenia/gpui-ce-ravel` | ピン履歴は [fork-changelog.md](../dev/fork-changelog.md) |
 | `gpui-component` / `gpui-base` / `gpui-kit-assets` | `narusenia/gpui-kit-ravel` | rev `5789c1c` |
 
 系譜は `zed-industries/zed` の gpui → gpui-ce（コミュニティ版）→
@@ -703,6 +703,25 @@ Apple Silicon では同じデバイスに落ちるが、**複数 GPU の Mac で
 選びうる**。`context_from_native` はその場合 `None` を返す（照合が失敗する）ので、
 呼び出し側は「共有デバイス無し」として扱う必要がある。複数 GPU での受け渡しは
 未解決の課題として残る（該当機が無いと検証できない）。
+
+**macOS のデバイス喪失方針（`GPULOSS-4` / `MED-APP-40` / `MED-APP-42`）。**
+`gpui_apple::MetalRenderer` は `native_gpu_handles()` で毎描画のデバイス同一性
+照合を提供する一方、非リムーバブル GPU を起動時に一度選択する設計であり、Metal 側の
+デバイス喪失通知やレンダラ再生成経路を持たない（交換可能な代替デバイスが無い）。
+したがって macOS では `GPULOSS-4` の安全側フォールバックを最終形とする: 自前 wgpu
+デバイスの喪失を観測したら `viewer_surface_enabled` をセッション残余にわたって
+`false` に固定し、即時に `FrameCache` クリア・in-flight 結果のフェンス・
+`ViewerFrame::Blank` 発行を行って退役テクスチャのリースを解放したうえで、以降の
+評価を CPU フレーム経路へ落とす（CPU 要求が失敗する・ワーカーが既に無い場合も
+退役リースは残らない）。
+
+**zero-copy 可否のスコープ（`MED-APP-41`）。**
+zero-copy の有効/無効（`GpuDeviceSession::viewer_surface_enabled`）はウィンドウ
+単位ではなく **セッション全体で 1 つ**の共有フラグである。評価ワーカーの出力表現を
+1 系統に保ち権威を二重化しない設計のため、マルチ GPU 機で別 GPU に載った分離
+ウィンドウを開いた場合はメインウィンドウを含むセッション全体が CPU フレームへ
+切り替わる（クロスデバイス描画は起きない）。ウィンドウ単位の独立判定は実機での
+需要が顕在化してから検討する。
 
 ### 上流追従のコスト
 

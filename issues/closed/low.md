@@ -840,3 +840,42 @@ Viewer の stale ジェスチャークリーンアップに `shape_drag` が漏�
 安い**（`ravel-app` が 13 件で最多、パネルが増えるほど伸びる）。
 
 ---
+
+
+**LOW-CORE-04 | bug | `a_load_time_pin_removal_is_logged` が稀に落ちる（機構未特定）**
+（**解決済み**: `OVERHAUL-4-05` / `SWEEP-5-10`（#687）・`SWEEP-5-24`（2026-12-25 利用者判断）。`a_load_time_pin_removal_is_logged` の失敗メッセージに `tracing` サブスクライバの `LevelFilter`・`warn_enabled_inside`・スレッド ID・残存ピン/エッジ数を出す診断を追加し、非再現のためこの区切りで閉じた。将来再発した場合は診断ログを添えて再起票する）
+`crates/ravel-core/src/composition/mod.rs`（`warnings_from` と
+`a_load_time_pin_removal_is_logged`）
+`mise run check` の workspace テストで **1 回だけ**、捕まえた警告文が空で落ちた。
+その後 `ravel-core --lib` 全体を 6 回、`composition::` を 3 回、
+`mise run check` を計 4 回回して再現していない。
+機構の候補は潰してある: `sync_subnet_pins` は単一スレッド（`rayon` も
+`thread::spawn` も無い）、`warnings_from` は `tracing::subscriber::with_default`
+＝スレッドローカルなので並列テストに奪われない、警告に warn-once の
+ガードは無い、`ravel-core` のテストは環境変数を触らない。
+→ **CI で赤を見たらこの項目に追記する。**再現の筋道が立つまで直せない。
+1 回の観測だけで消すには惜しいので記録だけ残す（次に見た人が同じ 20 分を
+使わないため）。
+
+---
+
+**LOW-APP-27 | bug | `ui_state.json` に載る UI 状態を変えてもプロジェクトが dirty にならず、保存確認も出ずに失われる**
+（**解決済み**: `OVERHAUL-4-05` / `SWEEP-5-16`（2026-12-25 利用者判断）。`ui_state.json` に載る UI 状態の変更はプロジェクトを dirty にせず、明示的な Save（および自動保存）に付随して保存される仕様と確定し、`docs/specifications/data-model.md` の `ui_state.json` 節へ明記した）
+`crates/ravel-app/src/project_state.rs:659`（`is_dirty` は `revision != saved_revision` だけを見る）
+`ui_state.json` に永続化される状態 — Timeline の BPM グリッド、コンポジションごとの
+ループ範囲、Properties で畳んだパラメータグループ（`PGRP-3`）、ノード本体の
+パラメータ値表示（`PGRP-5`）— はどれも Global を書くだけで `revision` を
+動かさない。したがって:
+- 保存済みプロジェクトで畳んだ / トグルしたあと**明示的に Save せずに**
+  終了・File ▸ New・File ▸ Open すると、**保存確認が出ない**
+- 次に開くと既定値に戻っている（利用者からは「覚えてくれない」に見える）
+**永続化そのものは動いている**（明示的に Save → Load で残る）。欠けているのは
+「UI 状態も未保存の変更である」という扱い。
+→ 判断が要る: (a) UI 状態の変更も dirty にする（`revision` とは別のフラグでも
+よい。保存確認の条件に足す）、(b) UI 状態は明示保存の対象外と割り切って
+文書にそう書く。**(a) なら「保存しますか」が UI 設定の変更でも出る**ので、
+どちらが望ましいかはプロダクトの判断。
+**備考**: #468（`PGRP-5`）の独立レビューで指摘された。`PGRP-3` から在る形で、
+`bpm_grid` / `loop_ranges` まで遡る。
+
+---

@@ -2,32 +2,6 @@
 
 ---
 
-## MED-APP-10 | debt | 解決済み設定のうち autosave / proxy / OCIO に消費側が無い
-
-**該当**: `crates/ravel-project/src/settings.rs`,
-`crates/ravel-app/src/app_settings.rs:532-541`
-
-**2026-09-07 に範囲を狭めた。** 起票時は「設定レイヤー全体が一切適用されない」
-と書いていたが、その後 `app_settings::install` が `apply(Changed::ALL, cx)` を
-呼ぶ形で配線され、**locale / appearance / cache は適用されている**
-（`ravel_i18n::set_locale` も `apply_resolved_appearance` も走り、
-設定ダイアログからロケールとテーマを選べる）。
-
-残っているのは `apply` が分岐を持たない 2 つ（2026-12-14 の `SWEEP-5-05` / #686 で **autosave** は `ProjectState::reconfigure_auto_save` + `app_settings::apply_resolved_auto_save` として実装・配線済み）:
-
-- ~~**autosave**（`auto_save_interval_seconds`）~~ — **解決済み**（`SWEEP-5-05` / #686。設定 UI 行は `SET-9`）
-- **proxy 再生**（`proxy_resolution`）— 消費側が存在しない
-- **OCIO カラー設定** — 消費側が存在しない（`M4-color/color-management.md` の
-  `CM-6` が開くまで動かない）
-
-`app_settings.rs` の外でこれらの名前が出てこないことで確認できる。
-
-**修正方針**: autosave から着手する（ユーザー価値があり、他に依存しない）。
-proxy は `VRES-*`、OCIO は `CM-6` に紐づくので、それぞれの計画で消費側が
-できるまで dead フィールドのまま置く判断でもよい。
-
----
-
 ## MED-APP-40 | debt | macOS では GPUI 自身の Metal device の喪失を問う口が fork に無い
 
 **該当**: `crates/ravel-app/src/workspace.rs`（`host_gpu_context` / capability 判定の

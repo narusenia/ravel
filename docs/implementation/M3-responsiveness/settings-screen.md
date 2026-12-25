@@ -44,9 +44,9 @@ REQ-UI-006 の受入条件のうち本計画が満たすのは「ダーク/ラ�
 | `locale` | ✅ | ❌ `main.rs:49` が `"en"` 固定で初期化。**日本語ロケールが到達不能** → ✅ `SET-1` / `SET-4` |
 | `appearance.*` | ✅ | ❌ テーマモードとテーマ名がハードコード → ✅ `SET-3` |
 | `playback.frame_rate` | ✅ | ❌ 新規コンプの既定に繋がっていない → ✅ `SET-6` |
-| `auto_save.enabled` / `interval_seconds` | ✅ | ❌ タイマーの実装自体が無い → 依然 ❌（`SET-9`） |
-| `playback.proxy_mode` / `proxy_resolution` | ✅ | ❌ プロキシ生成が未実装 → 依然 ❌（`SET-10`） |
-| `color.ocio_config` / `working_space` / `display_space` | ✅ | ❌ カラー管理が未実装 → 依然 ❌（`SET-11`） |
+| `auto_save.enabled` / `interval_seconds` | ✅ | ❌ タイマーの実装自体が無い → ✅ タイマー本体は `SWEEP-5-05`（#686）で実装済み（設定 UI 行は `SET-9`） |
+| `playback.proxy_mode` / `proxy_resolution` | ✅ | ❌ プロキシ生成が未実装 → `SET-10` 開設まで予約フィールドとしてスキーマのみ維持（UI 未露出、`SWEEP-5-22` 判断） |
+| `color.ocio_config` / `working_space` / `display_space` | ✅ | ❌ カラー管理が未実装 → `SET-11`（`CM-6` 需要ゲート）開設まで予約フィールドとしてスキーマのみ維持（UI 未露出、`SWEEP-5-22` 判断） |
 
 `assets/locales` に日本語があり `ravel_i18n::set_locale()` も存在するのに、
 **ユーザーがそこへ到達する経路が無い**のが当時の状況だった（`SET-1` で解消）。
@@ -340,9 +340,9 @@ Edit ▸ Preferences…                    Composition ▸ Project Settings…
 |---|---|---|
 | `SET-8` | キャッシュ（場所 / VRAM・RAM の上限 / sim 予約率） | **実装済み。** 環境設定の新しい「キャッシュ」ページに 4 項目、すべて `global` 層へ書く。上限と予約率は `ResolvedSettings::cache_budget()` を走行中の `SharedCacheBudget` へ流して即時に効き（起動時・環境設定の編集・プロジェクト層の着脱の 3 経路とも `app_settings::apply`）、場所はキャッシュを作る側が読むので次回起動から効く。**ディスク層の有無と上限は出していない** — `Tier::Disk` に課金する経路がまだ無く、層の実装は `M3-responsiveness/cache.md` の `CACHE-11`（測定ゲート未開）。「出す項目 = 効く項目」の規約どおり、その 2 項目は `CACHE-11` が入るまでこの表に残す |
 | （`SET-8` の残り） | キャッシュのディスク層（有無 / 上限） | `M3-responsiveness/cache.md` の `CACHE-11`（フレームのディスク層）がマージされたら。設定側は `CacheLayer::disk_enabled` / `disk_limit_mb` と `ResolvedSettings::cache_budget()` の変換が既にあるので、足すのは行 2 つとロケール文字列だけ。新しい単位 ID は起こさない |
-| `SET-9` | 自動保存（間隔 / 無効化） | REQ-PROJ-002 の自動保存タイマーが実装されたら |
-| `SET-10` | プロキシ（`proxy_mode` / 解像度） | プロキシ生成（REQ-PROJ-005）が実装されたら |
-| `SET-11` | カラー（OCIO / working / display space） | カラー管理（REQ-RENDER-003）が実装されたら |
+| `SET-9` | 自動保存（間隔 / 無効化） | タイマー本体は `SWEEP-5-05`（#686）で実装済み。設定 UI 行の追加を残す |
+| `SET-10` | プロキシ（`proxy_mode` / 解像度） | プロキシ生成（REQ-PROJ-005）が実装されたら（それまで `settings.rs` の予約フィールドとして互換維持し UI 未露出。`SWEEP-5-22` 判断） |
+| `SET-11` | カラー（OCIO / working / display space） | カラー管理（REQ-RENDER-003 / `CM-6` 需要ゲート）が開いたら（それまで `settings.rs` の予約フィールドとして互換維持し UI 未露出。`SWEEP-5-22` 判断） |
 | `SET-12` | キーバインドの割り当て編集（衝突検出 / chord 入力キャプチャ。REQ-UI-007） | 一覧（`SET-5`）の後。規模が大きいので別計画に切り出す判断もあり |
 | `SET-14` | UI スケーリング（REQ-UI-006） | **調査が前提** — `Theme` は `font_size` / `mono_font_size` を持つが、Ravel のパネルが px 直書きでどれだけ無視しているか未調査。無視されるなら「効く項目」の条件を満たさない |
 | `SET-15` | 色覚多様性テーマ / アニメーション削減（REQ-UI-006） | テーマ資産の追加と、アニメーションを持つ箇所の棚卸しが前提 |

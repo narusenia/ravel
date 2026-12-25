@@ -1781,3 +1781,32 @@ authoritative なレジストリは `ProjectState` が所有している（Viewe
 **修正方針**: `NodeEditorPanel` の設定購読でロケール変更を検知して `node_labels` / `add_node_menu` を再構築する。`ravel-i18n` はスナップショット `Arc<LocaleStore>`（`arc-swap` や世代番号付き読み込み）にしてロック競合とテスト分離の問題を解消する。
 
 ---
+
+
+## MED-APP-10 | debt | 解決済み設定のうち autosave / proxy / OCIO に消費側が無い
+
+> **解決済み**: `OVERHAUL-4-05` / `SWEEP-5-05`（#686）・`SWEEP-5-22`（2026-12-25 利用者判断）。`autosave`（`auto_save_interval_seconds`）は `SWEEP-5-05`（#686）で `ProjectState::reconfigure_auto_save` と `app_settings::apply_resolved_auto_save` を実装・配線済み（設定 UI 行は `SET-9`）。残りの `playback.proxy_resolution` と `color.ocio_config` は既存設定ファイル互換のため `crates/ravel-project/src/settings.rs` に予約フィールドとして残し、消費側（`SET-10` / `SET-11`・`CM-6` 需要ゲート）が開くまで UI 未露出とする方針を `docs/implementation/M3-responsiveness/settings-screen.md` に記録して閉じた。
+
+**該当**: `crates/ravel-project/src/settings.rs`,
+`crates/ravel-app/src/app_settings.rs:532-541`
+
+**2026-09-07 に範囲を狭めた。** 起票時は「設定レイヤー全体が一切適用されない」
+と書いていたが、その後 `app_settings::install` が `apply(Changed::ALL, cx)` を
+呼ぶ形で配線され、**locale / appearance / cache は適用されている**
+（`ravel_i18n::set_locale` も `apply_resolved_appearance` も走り、
+設定ダイアログからロケールとテーマを選べる）。
+
+残っているのは `apply` が分岐を持たない 2 つ（2026-12-14 の `SWEEP-5-05` / #686 で **autosave** は `ProjectState::reconfigure_auto_save` + `app_settings::apply_resolved_auto_save` として実装・配線済み）:
+
+- ~~**autosave**（`auto_save_interval_seconds`）~~ — **解決済み**（`SWEEP-5-05` / #686。設定 UI 行は `SET-9`）
+- **proxy 再生**（`proxy_resolution`）— 消費側が存在しない
+- **OCIO カラー設定** — 消費側が存在しない（`M4-color/color-management.md` の
+  `CM-6` が開くまで動かない）
+
+`app_settings.rs` の外でこれらの名前が出てこないことで確認できる。
+
+**修正方針**: autosave から着手する（ユーザー価値があり、他に依存しない）。
+proxy は `VRES-*`、OCIO は `CM-6` に紐づくので、それぞれの計画で消費側が
+できるまで dead フィールドのまま置く判断でもよい。
+
+---
